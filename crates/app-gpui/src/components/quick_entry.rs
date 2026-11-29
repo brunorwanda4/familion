@@ -43,6 +43,7 @@ pub enum QuickEntryMode {
 
 #[derive(Debug, Clone)]
 pub struct QuickEntryForm {
+    pub editing_tx_id: Option<Uuid>,
     pub mode: QuickEntryMode,
     pub locked_mode: bool,
     pub source_wallet_id: Option<Uuid>,
@@ -58,6 +59,7 @@ pub struct QuickEntryForm {
 impl Default for QuickEntryForm {
     fn default() -> Self {
         Self {
+            editing_tx_id: None,
             mode: QuickEntryMode::Expense,
             locked_mode: false,
             source_wallet_id: None,
@@ -90,6 +92,7 @@ impl QuickEntryDialog {
 
         for saved in &state.categories {
             if saved.kind == kind
+                && saved.is_active
                 && !list
                     .iter()
                     .any(|existing| existing.eq_ignore_ascii_case(&saved.name))
@@ -119,33 +122,44 @@ impl QuickEntryDialog {
         let handover_label = Translator::t(locale, terms::HANDOVER, None);
         let view_for_close = cx.entity().clone();
 
+        let is_editing = form.editing_tx_id.is_some();
         let header_title = match form.mode {
-            QuickEntryMode::Expense => {
-                if is_family {
-                    umuryango_i18n::t(locale, "money_page.modal_log_family_expense")
-                } else {
+            QuickEntryMode::Expense => match (is_editing, is_family) {
+                (true, true) => umuryango_i18n::t(locale, "money_page.modal_edit_family_expense"),
+                (true, false) => {
+                    umuryango_i18n::t(locale, "money_page.modal_edit_personal_expense")
+                }
+                (false, true) => umuryango_i18n::t(locale, "money_page.modal_log_family_expense"),
+                (false, false) => {
                     umuryango_i18n::t(locale, "money_page.modal_log_personal_expense")
                 }
-            }
-            QuickEntryMode::Income => {
-                if is_family {
-                    umuryango_i18n::t(locale, "money_page.modal_add_family_income")
-                } else {
-                    umuryango_i18n::t(locale, "money_page.modal_add_personal_income")
-                }
-            }
+            },
+            QuickEntryMode::Income => match (is_editing, is_family) {
+                (true, true) => umuryango_i18n::t(locale, "money_page.modal_edit_family_income"),
+                (true, false) => umuryango_i18n::t(locale, "money_page.modal_edit_personal_income"),
+                (false, true) => umuryango_i18n::t(locale, "money_page.modal_add_family_income"),
+                (false, false) => umuryango_i18n::t(locale, "money_page.modal_add_personal_income"),
+            },
             QuickEntryMode::Handover => to_preset_uppercase(&handover_label),
         };
 
         let save_label = if is_busy {
             umuryango_i18n::t(locale, "common.loading")
         } else {
-            match form.mode {
-                QuickEntryMode::Expense => {
+            match (form.mode, is_editing) {
+                (QuickEntryMode::Expense, true) => {
+                    umuryango_i18n::t(locale, "money_page.modal_update_expense")
+                }
+                (QuickEntryMode::Expense, false) => {
                     umuryango_i18n::t(locale, "money_page.modal_save_expense")
                 }
-                QuickEntryMode::Income => umuryango_i18n::t(locale, "money_page.modal_save_income"),
-                QuickEntryMode::Handover => umuryango_i18n::t(locale, "common.confirm"),
+                (QuickEntryMode::Income, true) => {
+                    umuryango_i18n::t(locale, "money_page.modal_update_income")
+                }
+                (QuickEntryMode::Income, false) => {
+                    umuryango_i18n::t(locale, "money_page.modal_save_income")
+                }
+                (QuickEntryMode::Handover, _) => umuryango_i18n::t(locale, "common.confirm"),
             }
         };
 

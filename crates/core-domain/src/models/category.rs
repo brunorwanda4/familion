@@ -5,6 +5,10 @@ use uuid::Uuid;
 
 use crate::scope::LedgerScope;
 
+const fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 #[schema(example = "expense")]
@@ -47,5 +51,10 @@ pub struct MoneyCategory {
     pub kind: CategoryKind,
     #[schema(example = "School Fees")]
     pub name: String,
+    #[serde(default)]
+    #[schema(value_type = Option<String>, format = "uuid")]
+    pub created_by: Option<Uuid>,
+    #[serde(default = "default_true")]
+    pub is_active: bool,
     pub created_at: DateTime<Utc>,
 }

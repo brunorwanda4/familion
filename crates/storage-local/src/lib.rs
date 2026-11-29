@@ -39,11 +39,14 @@ mod tests {
 
         let family_id = Uuid::new_v4();
         let scope = LedgerScope::Family { family_id };
+        let creator_id = Uuid::new_v4();
         let income_cat = MoneyCategory {
             id: Uuid::new_v4(),
             scope,
             kind: CategoryKind::Income,
             name: "Coffee Harvest".to_string(),
+            created_by: Some(creator_id),
+            is_active: true,
             created_at: Utc::now(),
         };
         let expense_cat = MoneyCategory {
@@ -51,6 +54,8 @@ mod tests {
             scope,
             kind: CategoryKind::Expense,
             name: "School Fees".to_string(),
+            created_by: Some(creator_id),
+            is_active: false,
             created_at: Utc::now(),
         };
 

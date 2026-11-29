@@ -199,6 +199,7 @@ pub struct AppState {
 
     // Money Category AlertDialog state
     pub active_category_dialog: Option<String>,
+    pub editing_category_id: Option<Uuid>,
     pub category_form_kind: CategoryKind,
     pub category_form_name: String,
 
@@ -285,6 +286,7 @@ impl Default for AppState {
             entity_form: EntityFormState::default(),
 
             active_category_dialog: None,
+            editing_category_id: None,
             category_form_kind: CategoryKind::Expense,
             category_form_name: String::new(),
 
@@ -700,6 +702,96 @@ impl AppState {
         }
         self.categories
             .sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    }
+
+    pub fn is_own_category(&self, cat: &MoneyCategory) -> bool {
+        cat.created_by
+            .map(|uid| uid == self.user_id)
+            .unwrap_or(!self.active_scope.is_family())
+    }
+
+    pub fn is_own_transaction(&self, tx: &Transaction) -> bool {
+        tx.authorized_by == self.user_id
+            && matches!(
+                tx.tx_type,
+                TransactionType::Income | TransactionType::Expense
+            )
+    }
+
+    pub fn update_money_category_local(
+        &mut self,
+        category: MoneyCategory,
+        previous_name: Option<&str>,
+        db: Option<&LocalDatabase>,
+        enqueue_sync: bool,
+    ) {
+        if let Some(old) = previous_name
+            && !old.trim().eq_ignore_ascii_case(category.name.trim())
+        {
+            for tx in &mut self.transactions {
+                if tx.category.trim().eq_ignore_ascii_case(old.trim()) {
+                    tx.category = category.name.clone();
+                }
+            }
+        }
+
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(database) = db {
+            let repo = CacheRepository::new(database);
+            let _ = repo.upsert_money_category(&category);
+            if let Some(old) = previous_name
+                && !old.trim().eq_ignore_ascii_case(category.name.trim())
+            {
+                let _ =
+                    repo.rename_category_in_transactions(&self.active_scope, old, &category.name);
+            }
+            if enqueue_sync {
+                let queue = SyncQueueRepository::new(database);
+                let _ = queue.enqueue(&SyncMutation::UpdateCategory {
+                    category_id: category.id,
+                    kind: category.kind,
+                    name: category.name.clone(),
+                    is_active: category.is_active,
+                });
+                if let Ok(st) = queue.sync_status(false) {
+                    self.sync_status = st;
+                }
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = (db, enqueue_sync);
+
+        if let Some(existing) = self.categories.iter_mut().find(|c| c.id == category.id) {
+            *existing = category;
+        } else {
+            self.categories.push(category);
+        }
+        self.categories
+            .sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    }
+
+    pub fn delete_money_category_local(
+        &mut self,
+        category_id: Uuid,
+        db: Option<&LocalDatabase>,
+        enqueue_sync: bool,
+    ) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(database) = db {
+            let repo = CacheRepository::new(database);
+            let _ = repo.delete_money_category(category_id);
+            if enqueue_sync {
+                let queue = SyncQueueRepository::new(database);
+                let _ = queue.enqueue(&SyncMutation::DeleteCategory { category_id });
+                if let Ok(st) = queue.sync_status(false) {
+                    self.sync_status = st;
+                }
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = (db, enqueue_sync);
+
+        self.categories.retain(|c| c.id != category_id);
     }
 
     /// Resolves the custodian display name for a wallet from real PostgreSQL metadata.

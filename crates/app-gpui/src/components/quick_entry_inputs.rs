@@ -61,6 +61,16 @@ impl QuickEntryInputs {
             .update(cx, |input, cx| input.set_value(val, window, cx));
     }
 
+    pub fn set_description(&self, val: &str, window: &mut Window, cx: &mut Context<RootView>) {
+        self.description
+            .update(cx, |input, cx| input.set_value(val, window, cx));
+    }
+
+    pub fn set_paid_to(&self, val: &str, window: &mut Window, cx: &mut Context<RootView>) {
+        self.paid_to
+            .update(cx, |input, cx| input.set_value(val, window, cx));
+    }
+
     pub fn set_description_placeholder(
         &self,
         placeholder: impl Into<SharedString>,

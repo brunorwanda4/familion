@@ -20,6 +20,15 @@ pub enum SyncMutation {
         kind: CategoryKind,
         name: String,
     },
+    UpdateCategory {
+        category_id: Uuid,
+        kind: CategoryKind,
+        name: String,
+        is_active: bool,
+    },
+    DeleteCategory {
+        category_id: Uuid,
+    },
     CreateTransaction {
         idempotency_key: Uuid,
         scope: String, // "personal" or "family"
@@ -33,6 +42,17 @@ pub enum SyncMutation {
         paid_to: Option<String>,
         receipt_url: Option<String>,
         tx_date: Option<DateTime<Utc>>,
+    },
+    UpdateTransaction {
+        transaction_id: Uuid,
+        source_wallet_id: Uuid,
+        tx_type: TransactionType,
+        amount: Decimal,
+        category: String,
+        description: Option<String>,
+    },
+    DeleteTransaction {
+        transaction_id: Uuid,
     },
     CreateHandover {
         idempotency_key: Uuid,
@@ -79,7 +99,11 @@ impl<'a> SyncQueueRepository<'a> {
         let id = Uuid::new_v4();
         let action_name = match mutation {
             SyncMutation::CreateCategory { .. } => "create_category",
+            SyncMutation::UpdateCategory { .. } => "update_category",
+            SyncMutation::DeleteCategory { .. } => "delete_category",
             SyncMutation::CreateTransaction { .. } => "create_transaction",
+            SyncMutation::UpdateTransaction { .. } => "update_transaction",
+            SyncMutation::DeleteTransaction { .. } => "delete_transaction",
             SyncMutation::CreateHandover { .. } => "create_handover",
             SyncMutation::RepayLoan { .. } => "repay_loan",
             SyncMutation::AllocatePlan { .. } => "allocate_plan",

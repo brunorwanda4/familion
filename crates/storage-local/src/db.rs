@@ -63,7 +63,6 @@ impl LocalDatabase {
     }
 
     fn init_schema(&self) -> Result<()> {
-        // Automatic migration if old user_theme_prefs schema is present
         let has_old_theme = self
             .conn
             .prepare("SELECT crimson_deep FROM user_theme_prefs LIMIT 1")
@@ -103,6 +102,7 @@ impl LocalDatabase {
                 user_id TEXT,
                 kind TEXT NOT NULL, -- 'income' or 'expense'
                 name TEXT NOT NULL,
+                is_active INTEGER NOT NULL DEFAULT 1,
                 created_at TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_money_categories_scope
@@ -220,6 +220,19 @@ impl LocalDatabase {
             CREATE INDEX IF NOT EXISTS idx_sync_queue_status ON sync_queue(status, created_at ASC);
             "#,
         )?;
+
+        // Safe upgrade for existing local SQLite databases created prior to is_active on money_categories
+        if self
+            .conn
+            .prepare("SELECT is_active FROM money_categories LIMIT 1")
+            .is_err()
+        {
+            let _ = self.conn.execute(
+                "ALTER TABLE money_categories ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1",
+                [],
+            );
+        }
+
         Ok(())
     }
 }

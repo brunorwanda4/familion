@@ -43,6 +43,8 @@ fn test_save_money_category_local_persists_and_sorts() {
         scope,
         kind: CategoryKind::Expense,
         name: "School Fees".to_string(),
+        created_by: Some(user_id),
+        is_active: true,
         created_at: Utc::now(),
     };
     let cat_income = MoneyCategory {
@@ -50,6 +52,8 @@ fn test_save_money_category_local_persists_and_sorts() {
         scope,
         kind: CategoryKind::Income,
         name: "Coffee Harvest".to_string(),
+        created_by: Some(user_id),
+        is_active: true,
         created_at: Utc::now(),
     };
 

@@ -1,4 +1,5 @@
 pub mod analytics;
+pub mod categories;
 pub mod table;
 
 use gpui_kit::prelude::*;
@@ -15,9 +16,9 @@ use crate::components::money::{MoneyCategoryForm, MoneyCategoryInputs};
 use crate::components::quick_entry::QuickEntryMode;
 use crate::hooks::use_mobile::Breakpoint;
 use crate::screens::transactions::analytics::{
-    compute_money_metrics, format_rwf, render_cashflow_card, render_categories_tab,
-    render_category_share_card,
+    compute_money_metrics, format_rwf, render_cashflow_card, render_category_share_card,
 };
+use crate::screens::transactions::categories::render_categories_tab;
 use crate::screens::transactions::table::{ActivityTableMode, render_activity_table_card};
 use crate::state::{AppState, MoneyTab};
 use crate::theme::SemanticTheme;

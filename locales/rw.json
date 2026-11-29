@@ -327,7 +327,19 @@
     "name_placeholder": "urugero: Minerval, Umushahara, Umusaruro",
     "saved_toast": "Icyiciro '{name}' cyabitswe neza!",
     "name_required": "Izina ry'icyiciro rirakenewe.",
-    "duplicate_error": "Icyiciro '{name}' gisanzwe gihari kuri ubu bwoko."
+    "duplicate_error": "Icyiciro '{name}' gisanzwe gihari kuri ubu bwoko.",
+    "edit_dialog_title": "Vugurura Icyiciro cy'Amafaranga",
+    "update_action": "Vugurura",
+    "disable_action": "Hagarika",
+    "enable_action": "Subizaho",
+    "delete_action": "Siba",
+    "status_disabled": "Kyahagaritswe",
+    "updated_toast": "Icyiciro \"{name}\" cyavuguruwe.",
+    "disabled_toast": "Icyiciro \"{name}\" cyahagaritswe.",
+    "enabled_toast": "Icyiciro \"{name}\" cyasubijweho.",
+    "deleted_toast": "Icyiciro \"{name}\" cyasibwe.",
+    "cannot_delete_in_use": "Ntushobora gusiba icyiciro \"{name}\" kuko gifitanye isano n'amafaranga yanditswe. Gihagarike gusa.",
+    "only_own_category_error": "Ushobora guhindura gusa ibyiciro wowe ubwawe wiremeye."
   },
   "report": {
     "title": "Raporo",
@@ -635,6 +647,18 @@
     "modal_wallet_label": "KONTI",
     "modal_save_expense": "Bika Ayasohotse",
     "modal_save_income": "Bika Ayinjiye",
-    "self_actor": "Njyewe"
+    "self_actor": "Njyewe",
+    "col_actions": "IBIKORWA",
+    "action_update": "Vugurura",
+    "action_remove": "Siba",
+    "modal_edit_family_expense": "VUGURURA AMAFARANGA YASOHOTSE MU MURYANGO",
+    "modal_edit_personal_expense": "VUGURURA AMAFARANGA YASOHOTSE",
+    "modal_edit_family_income": "VUGURURA AMAFARANGA YINJIYE MU MURYANGO",
+    "modal_edit_personal_income": "VUGURURA AMAFARANGA YINJIYE",
+    "modal_update_expense": "Vugurura Ayasohotse",
+    "modal_update_income": "Vugurura Ayinjiye",
+    "entry_updated_toast": "Icyanditswe cyavuguruwe.",
+    "entry_removed_toast": "Icyanditswe cyasibwe.",
+    "only_own_entry_error": "Ushobora kuvugurura cyangwa gusiba amafaranga wowe ubwawe wanditse gusa."
   }
 }

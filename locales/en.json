@@ -327,7 +327,19 @@
     "name_placeholder": "e.g. School Fees, Salary, Harvest",
     "saved_toast": "Category '{name}' saved successfully!",
     "name_required": "Category name is required.",
-    "duplicate_error": "Category '{name}' already exists for this type."
+    "duplicate_error": "Category '{name}' already exists for this type.",
+    "edit_dialog_title": "Update Money Category",
+    "update_action": "Update",
+    "disable_action": "Disable",
+    "enable_action": "Enable",
+    "delete_action": "Delete",
+    "status_disabled": "Disabled",
+    "updated_toast": "Category \"{name}\" updated.",
+    "disabled_toast": "Category \"{name}\" disabled.",
+    "enabled_toast": "Category \"{name}\" enabled.",
+    "deleted_toast": "Category \"{name}\" deleted.",
+    "cannot_delete_in_use": "Cannot delete category \"{name}\" because it is linked to existing transactions. Disable it instead.",
+    "only_own_category_error": "You can only modify categories that you created."
   },
   "report": {
     "title": "Reports",
@@ -635,6 +647,18 @@
     "modal_wallet_label": "WALLET",
     "modal_save_expense": "Save Expense",
     "modal_save_income": "Save Income",
-    "self_actor": "Me"
+    "self_actor": "Me",
+    "col_actions": "ACTIONS",
+    "action_update": "Update",
+    "action_remove": "Remove",
+    "modal_edit_family_expense": "UPDATE FAMILY EXPENSE",
+    "modal_edit_personal_expense": "UPDATE EXPENSE",
+    "modal_edit_family_income": "UPDATE FAMILY INCOME",
+    "modal_edit_personal_income": "UPDATE INCOME",
+    "modal_update_expense": "Update Expense",
+    "modal_update_income": "Update Income",
+    "entry_updated_toast": "Entry updated.",
+    "entry_removed_toast": "Entry removed.",
+    "only_own_entry_error": "You can only update or remove money entries that you entered."
   }
 }

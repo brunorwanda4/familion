@@ -163,42 +163,50 @@ pub fn render_activity_table_card(
                             TableHead::new()
                                 .label(t(locale, "money_page.col_date"))
                                 .flex_none()
-                                .w(px(120.0))
+                                .w(px(114.0))
                                 .theme(theme),
                         )
                         .child(
                             TableHead::new()
                                 .label(t(locale, "money_page.col_description"))
                                 .flex_1()
-                                .min_w(px(210.0))
+                                .min_w(px(190.0))
                                 .theme(theme),
                         )
                         .child(
                             TableHead::new()
                                 .label(t(locale, "money_page.col_category"))
                                 .flex_none()
-                                .w(px(184.0))
+                                .w(px(168.0))
                                 .theme(theme),
                         )
                         .child(
                             TableHead::new()
                                 .label(t(locale, "money_page.col_wallet"))
                                 .flex_none()
-                                .w(px(168.0))
+                                .w(px(154.0))
                                 .theme(theme),
                         )
                         .children(is_family.then(|| {
                             TableHead::new()
                                 .label(actor_col_label)
                                 .flex_none()
-                                .w(px(164.0))
+                                .w(px(150.0))
                                 .theme(theme)
                         }))
                         .child(
                             TableHead::new()
                                 .label(t(locale, "money_page.col_amount"))
                                 .flex_none()
-                                .w(px(152.0))
+                                .w(px(144.0))
+                                .align_right()
+                                .theme(theme),
+                        )
+                        .child(
+                            TableHead::new()
+                                .label(t(locale, "money_page.col_actions"))
+                                .flex_none()
+                                .w(px(184.0))
                                 .align_right()
                                 .theme(theme),
                         ),
@@ -206,7 +214,16 @@ pub fn render_activity_table_card(
             )
             .child(
                 TableBody::new().children(filtered.into_iter().enumerate().map(|(idx, tx)| {
-                    render_tx_row(idx, idx + 1 == row_count, tx, state, is_family, theme)
+                    render_tx_row(
+                        table_id,
+                        idx,
+                        idx + 1 == row_count,
+                        tx,
+                        state,
+                        is_family,
+                        theme,
+                        cx,
+                    )
                 })),
             )
             .into_any_element()
@@ -250,14 +267,18 @@ pub fn render_activity_table_card(
         .child(body)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_tx_row(
+    table_id: &'static str,
     idx: usize,
     is_last: bool,
     tx: &Transaction,
     state: &AppState,
     is_family: bool,
     theme: &SemanticTheme,
+    cx: &Context<RootView>,
 ) -> impl IntoElement {
+    let locale = state.locale;
     let date_str = tx.tx_date.format("%d %b %Y").to_string();
     let desc = tx
         .description
@@ -305,20 +326,61 @@ fn render_tx_row(
 
     let actor_str = state.actor_name(tx.authorized_by).unwrap_or_else(|| {
         if tx.authorized_by == state.user_id {
-            t(state.locale, "money_page.self_actor")
+            t(locale, "money_page.self_actor")
         } else {
             "—".to_string()
         }
     });
 
+    let tx_id = tx.id;
+    let actions_cell = if state.is_own_transaction(tx) {
+        div()
+            .w_full()
+            .flex()
+            .flex_row()
+            .justify_end()
+            .items_center()
+            .gap(px(6.0))
+            .child(
+                Button::new(format!("{table_id}-tx-edit-{idx}"))
+                    .outline()
+                    .size(ButtonSize::Xs)
+                    .label(t(locale, "money_page.action_update"))
+                    .theme(theme)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_edit_money_entry(tx_id, window, cx);
+                    })),
+            )
+            .child(
+                Button::new(format!("{table_id}-tx-del-{idx}"))
+                    .destructive()
+                    .size(ButtonSize::Xs)
+                    .label(t(locale, "money_page.action_remove"))
+                    .theme(theme)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.delete_money_entry(tx_id, cx);
+                    })),
+            )
+            .into_any_element()
+    } else {
+        div()
+            .w_full()
+            .flex()
+            .justify_end()
+            .text_xs()
+            .text_color(theme.text_muted)
+            .child("—")
+            .into_any_element()
+    };
+
     TableRow::new()
-        .id(format!("money-tx-row-{idx}"))
+        .id(format!("{table_id}-tx-row-{idx}"))
         .last(is_last)
         .theme(theme)
         .child(
             TableCell::new()
                 .flex_none()
-                .w(px(120.0))
+                .w(px(114.0))
                 .text_xs()
                 .text_color(theme.text_muted)
                 .text(date_str)
@@ -327,7 +389,7 @@ fn render_tx_row(
         .child(
             TableCell::new()
                 .flex_1()
-                .min_w(px(210.0))
+                .min_w(px(190.0))
                 .theme(theme)
                 .child(
                     div()
@@ -340,7 +402,7 @@ fn render_tx_row(
         .child(
             TableCell::new()
                 .flex_none()
-                .w(px(184.0))
+                .w(px(168.0))
                 .theme(theme)
                 .child(
                     div()
@@ -359,7 +421,7 @@ fn render_tx_row(
         .child(
             TableCell::new()
                 .flex_none()
-                .w(px(168.0))
+                .w(px(154.0))
                 .theme(theme)
                 .child(
                     div()
@@ -373,7 +435,7 @@ fn render_tx_row(
         .children(is_family.then(|| {
             TableCell::new()
                 .flex_none()
-                .w(px(164.0))
+                .w(px(150.0))
                 .theme(theme)
                 .child(
                     div()
@@ -386,7 +448,7 @@ fn render_tx_row(
         .child(
             TableCell::new()
                 .flex_none()
-                .w(px(152.0))
+                .w(px(144.0))
                 .align_right()
                 .theme(theme)
                 .child(
@@ -396,5 +458,13 @@ fn render_tx_row(
                         .text_color(amt_color)
                         .child(format!("{amt_prefix}{} RWF", format_rwf(tx.amount))),
                 ),
+        )
+        .child(
+            TableCell::new()
+                .flex_none()
+                .w(px(184.0))
+                .align_right()
+                .theme(theme)
+                .child(actions_cell),
         )
 }

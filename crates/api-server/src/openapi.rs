@@ -6,7 +6,10 @@ use utoipa::{
 use crate::error::LocalizedErrorResponse;
 use crate::handlers::{
     auth::{self, AuthResponse, LoginPayload, RegisterPayload, UpdateLocalePayload},
-    categories::{self, CreateCategoryPayload, ListCategoriesQuery},
+    categories::{
+        self, CreateCategoryPayload, DeleteCategoryResponse, ListCategoriesQuery,
+        UpdateCategoryPayload,
+    },
     families::{
         self, CreateFamilyRequest, CreateFamilyResponse, FamilyMemberView, FamilyWithRole,
         InviteMemberRequest, JoinFamilyRequest, JoinFamilyResponse, UpdateMemberRoleRequest,
@@ -24,6 +27,7 @@ use crate::handlers::{
     reports::{
         self, CreateShareLinkPayload, ReportSummaryQuery, ShareLinkResponse, SummaryReportResponse,
     },
+    transaction_mutations::{self, DeleteTransactionResponse, UpdateTransactionPayload},
     transactions::{
         self, CreateTransactionPayload, ListTransactionsQuery, TransactionExecutionResult,
     },
@@ -78,8 +82,12 @@ impl Modify for SecurityAddon {
         wallets::create_wallet,
         categories::list_categories,
         categories::create_category,
+        categories::update_category,
+        categories::delete_category,
         transactions::create_transaction,
         transactions::list_transactions,
+        transaction_mutations::update_transaction,
+        transaction_mutations::delete_transaction,
         projects::list_projects,
         projects::create_project,
         projects::list_loans,
@@ -138,7 +146,11 @@ impl Modify for SecurityAddon {
             CustodyWalletView,
             ListCategoriesQuery,
             CreateCategoryPayload,
+            UpdateCategoryPayload,
+            DeleteCategoryResponse,
             CreateTransactionPayload,
+            UpdateTransactionPayload,
+            DeleteTransactionResponse,
             ListTransactionsQuery,
             TransactionExecutionResult,
             ListProjectsQuery,

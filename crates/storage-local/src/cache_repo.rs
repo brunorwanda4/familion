@@ -248,17 +248,27 @@ impl<'a> CacheRepository<'a> {
 
     pub fn upsert_money_category(&self, cat: &MoneyCategory) -> Result<()> {
         let (scope_type, fid_str, uid_str) = match cat.scope {
-            LedgerScope::Personal { user_id } => ("personal", None, Some(user_id.to_string())),
-            LedgerScope::Family { family_id } => ("family", Some(family_id.to_string()), None),
+            LedgerScope::Personal { user_id } => (
+                "personal",
+                None,
+                Some(cat.created_by.unwrap_or(user_id).to_string()),
+            ),
+            LedgerScope::Family { family_id } => (
+                "family",
+                Some(family_id.to_string()),
+                cat.created_by.map(|u| u.to_string()),
+            ),
         };
 
         self.db.conn().execute(
             r#"
-            INSERT INTO money_categories (id, scope_type, family_id, user_id, kind, name, created_at)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            INSERT INTO money_categories (id, scope_type, family_id, user_id, kind, name, is_active, created_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
             ON CONFLICT(id) DO UPDATE SET
+                user_id = COALESCE(excluded.user_id, money_categories.user_id),
                 kind = excluded.kind,
-                name = excluded.name
+                name = excluded.name,
+                is_active = excluded.is_active
             "#,
             params![
                 cat.id.to_string(),
@@ -267,10 +277,43 @@ impl<'a> CacheRepository<'a> {
                 uid_str,
                 cat.kind.as_str(),
                 cat.name,
+                if cat.is_active { 1 } else { 0 },
                 cat.created_at.to_rfc3339(),
             ],
         )?;
 
+        Ok(())
+    }
+
+    pub fn delete_money_category(&self, id: Uuid) -> Result<()> {
+        self.db.conn().execute(
+            "DELETE FROM money_categories WHERE id = ?1",
+            params![id.to_string()],
+        )?;
+        Ok(())
+    }
+
+    pub fn rename_category_in_transactions(
+        &self,
+        scope: &LedgerScope,
+        old_name: &str,
+        new_name: &str,
+    ) -> Result<()> {
+        let (scope_type, fid_str, uid_str) = match scope {
+            LedgerScope::Personal { user_id } => ("personal", None, Some(user_id.to_string())),
+            LedgerScope::Family { family_id } => ("family", Some(family_id.to_string()), None),
+        };
+        self.db.conn().execute(
+            r#"
+            UPDATE transactions
+            SET category = ?1
+            WHERE scope_type = ?2
+              AND (?3 IS NULL OR family_id = ?3)
+              AND (?4 IS NULL OR user_id = ?4)
+              AND LOWER(TRIM(category)) = LOWER(TRIM(?5))
+            "#,
+            params![new_name, scope_type, fid_str, uid_str, old_name],
+        )?;
         Ok(())
     }
 
@@ -282,7 +325,7 @@ impl<'a> CacheRepository<'a> {
 
         let mut stmt = self.db.conn().prepare(
             r#"
-            SELECT id, scope_type, family_id, user_id, kind, name, created_at
+            SELECT id, scope_type, family_id, user_id, kind, name, is_active, created_at
             FROM money_categories
             WHERE scope_type = ?1
               AND (?2 IS NULL OR family_id = ?2)
@@ -298,8 +341,10 @@ impl<'a> CacheRepository<'a> {
             let user_id: Option<String> = row.get(3)?;
             let kind_str: String = row.get(4)?;
             let name: String = row.get(5)?;
-            let created_at_str: String = row.get(6)?;
+            let is_active_int: i32 = row.get(6)?;
+            let created_at_str: String = row.get(7)?;
 
+            let created_by = user_id.as_deref().and_then(|s| Uuid::from_str(s).ok());
             let scope = if scope_type == "family" {
                 LedgerScope::Family {
                     family_id: family_id
@@ -308,9 +353,7 @@ impl<'a> CacheRepository<'a> {
                 }
             } else {
                 LedgerScope::Personal {
-                    user_id: user_id
-                        .and_then(|s| Uuid::from_str(&s).ok())
-                        .unwrap_or_default(),
+                    user_id: created_by.unwrap_or_default(),
                 }
             };
 
@@ -319,6 +362,8 @@ impl<'a> CacheRepository<'a> {
                 scope,
                 kind: CategoryKind::from_db_str(&kind_str),
                 name,
+                created_by,
+                is_active: is_active_int != 0,
                 created_at: DateTime::parse_from_rfc3339(&created_at_str)
                     .map(|dt| dt.with_timezone(&Utc))
                     .unwrap_or_else(|_| Utc::now()),
@@ -358,7 +403,14 @@ impl<'a> CacheRepository<'a> {
                 receipt_url, tx_date, created_at
             )
             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, NULL, ?14, ?15)
-            ON CONFLICT(id) DO NOTHING
+            ON CONFLICT(id) DO UPDATE SET
+                source_wallet_id = excluded.source_wallet_id,
+                destination_wallet_id = excluded.destination_wallet_id,
+                tx_type = excluded.tx_type,
+                amount = excluded.amount,
+                category = excluded.category,
+                description = excluded.description,
+                paid_to = excluded.paid_to
             "#,
             params![
                 tx.id.to_string(),
@@ -379,6 +431,14 @@ impl<'a> CacheRepository<'a> {
             ],
         )?;
 
+        Ok(())
+    }
+
+    pub fn delete_transaction(&self, id: Uuid) -> Result<()> {
+        self.db.conn().execute(
+            "DELETE FROM transactions WHERE id = ?1",
+            params![id.to_string()],
+        )?;
         Ok(())
     }
 

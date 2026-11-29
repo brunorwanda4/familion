@@ -155,6 +155,13 @@ pub struct CreateCategoryRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateCategoryRequest {
+    pub kind: CategoryKind,
+    pub name: String,
+    pub is_active: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CustodyWalletView {
     pub id: Uuid,
     pub scope: LedgerScope,
@@ -204,6 +211,22 @@ pub struct CreateTransactionRequest {
     pub receipt_url: Option<String>,
     pub tx_date: Option<DateTime<Utc>>,
     pub idempotency_key: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateTransactionRequest {
+    pub source_wallet_id: Uuid,
+    pub tx_type: TransactionType,
+    pub amount: Decimal,
+    pub category: String,
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeleteTransactionResponse {
+    pub deleted_id: Uuid,
+    pub wallet_id: Uuid,
+    pub wallet_balance: Decimal,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -638,6 +661,48 @@ impl ApiClient {
         Self::handle_response(resp).await
     }
 
+    pub async fn update_category(
+        &self,
+        category_id: Uuid,
+        req: &UpdateCategoryRequest,
+    ) -> Result<MoneyCategory, ApiClientError> {
+        let url = format!(
+            "{}{}/{}",
+            self.base_url,
+            ApiEndpoints::CATEGORIES,
+            category_id
+        );
+        let resp = self
+            .http
+            .put(&url)
+            .headers(self.build_headers(None).await)
+            .json(req)
+            .send()
+            .await?;
+        Self::handle_response(resp).await
+    }
+
+    pub async fn delete_category(&self, category_id: Uuid) -> Result<(), ApiClientError> {
+        let url = format!(
+            "{}{}/{}",
+            self.base_url,
+            ApiEndpoints::CATEGORIES,
+            category_id
+        );
+        let resp = self
+            .http
+            .delete(&url)
+            .headers(self.build_headers(None).await)
+            .send()
+            .await?;
+        if resp.status().is_success() {
+            Ok(())
+        } else {
+            Self::handle_response::<serde_json::Value>(resp).await?;
+            Ok(())
+        }
+    }
+
     // ================= TRANSACTIONS =================
 
     pub async fn list_transactions(
@@ -670,6 +735,46 @@ impl ApiClient {
             .post(&url)
             .headers(self.build_headers(req.idempotency_key).await)
             .json(req)
+            .send()
+            .await?;
+        Self::handle_response(resp).await
+    }
+
+    pub async fn update_transaction(
+        &self,
+        transaction_id: Uuid,
+        req: &UpdateTransactionRequest,
+    ) -> Result<TransactionExecutionResult, ApiClientError> {
+        let url = format!(
+            "{}{}/{}",
+            self.base_url,
+            ApiEndpoints::TRANSACTIONS,
+            transaction_id
+        );
+        let resp = self
+            .http
+            .put(&url)
+            .headers(self.build_headers(None).await)
+            .json(req)
+            .send()
+            .await?;
+        Self::handle_response(resp).await
+    }
+
+    pub async fn delete_transaction(
+        &self,
+        transaction_id: Uuid,
+    ) -> Result<DeleteTransactionResponse, ApiClientError> {
+        let url = format!(
+            "{}{}/{}",
+            self.base_url,
+            ApiEndpoints::TRANSACTIONS,
+            transaction_id
+        );
+        let resp = self
+            .http
+            .delete(&url)
+            .headers(self.build_headers(None).await)
             .send()
             .await?;
         Self::handle_response(resp).await
