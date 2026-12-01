@@ -1,5 +1,9 @@
 # Architecture Context — Umuryango Ledger
 
+> **CURRENT DEVELOPMENT FOCUS — APP ONLY (`web/` DEFERRED):**
+> Active work targets the **Rust application and backend** (`crates/app-gpui`, `crates/api-server`, `crates/api-client`, `crates/core-domain`, `crates/storage-local`, `crates/i18n`, `locales/`, `migrations/`).
+> **`web/` (Next.js) is frozen for the next phase.** Do not build or modify anything in `web/` until the user explicitly moves to the Web phase.
+
 ## 1. System Vision & Architecture Paradigm
 `umuryango-ledger` is built on a **Local-First, High-Trust Monorepo** designed for Rwandan family financial accountability. It bridges modern digital finance (Mobile Money / MTN MoMo, Airtel Money, Bank of Kigali) with traditional, elder-friendly custody principles.
 
@@ -8,7 +12,7 @@ Every financial unit is tied to a specific human or account custodian. No money 
 ### The Unified UI Rule: 100% App UI Lives Exclusively in GPUI (Rust)
 To maintain complete behavioral and visual parity, **100% of the application user interface is built only in Rust GPUI (`crates/app-gpui`)**. The app runs natively on Windows, macOS, Linux, and Android, and runs on the web inside WebAssembly (`wasm32-unknown-unknown`) hosted at `/app`.
 
-Next.js (`web/`) is **strictly for public visitors and reports**:
+Next.js (`web/`) is **strictly for public visitors and reports** *(and is currently deferred until the Web phase)*:
 - `/` or `/[locale]`: Visitor landing page explaining custody features with an "Open App" button linking to `/app`.
 - `/report/[token]`: Mother's Report zero-login read-only link for family elders.
 - `/app`: Full-screen (`100vw x 100vh`) GPUI WebAssembly host page rendering onto `<canvas id="gpui-canvas">`.
@@ -28,8 +32,8 @@ umuryango-ledger/
 │   ├── api-client/        # Shared async HTTP & WebSocket client for native & web
 │   ├── api-server/        # Actix-web 4, PostgreSQL (SQLx 0.8), JWT, WebSocket hub
 │   ├── wasm-bridge/       # Wasm-bindgen bindings for Next.js web client
-│   └── app-gpui/          # 100% app UI: Desktop, Android & Browser WebAssembly (/app)
-├── web/                   # Public visitor landing page, Mom's Report view & /app WASM host
+│   └── app-gpui/          # 100% app UI: Desktop, Android & Browser WebAssembly (/app) [ACTIVE FOCUS]
+├── web/                   # [FROZEN / NEXT PHASE] Public visitor landing page, Mom's Report view & /app WASM host
 ├── locales/               # Bilingual structured JSON translations (rw.json & en.json)
 └── migrations/            # Production PostgreSQL SQLx database migrations
 ```
@@ -86,7 +90,8 @@ umuryango-ledger/
 - Native cross-platform updater engine (`crates/app-gpui/src/updater/`).
 - Theme-aware FontAwesome SVG vector icon catalog (`app_icon`, `AppIcon`).
 
-### `web/` (Public Visitor Portal & WASM Host)
+### `web/` (Public Visitor Portal & WASM Host — *Frozen / Next Phase*)
+- **Status:** Deferred for the next phase after app completion. Do **not** edit or build features here during the App-Only phase.
 - Next.js 16 (App Router) with Turbopack, React 19, Tailwind CSS v4, Bun 1.4+.
 - Directly imports `locales/en.json` and `locales/rw.json` via `@/lib/i18n` with typed `useTranslation` and `t()`.
 - Public landing page (`/` or `/[locale]`) directing visitors to `/app`.

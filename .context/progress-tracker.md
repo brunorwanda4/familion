@@ -2,6 +2,10 @@
 
 This document tracks completed milestones, in-progress tasks, and upcoming roadmap items across all components of `umuryango-ledger`.
 
+> **CURRENT ACTIVE PHASE — APP ONLY (`web/` FROZEN):**
+> Development is focused **exclusively on the Rust app and backend** (`crates/app-gpui`, `crates/api-server`, `crates/api-client`, `crates/core-domain`, `crates/storage-local`, `crates/i18n`, `locales/`, `migrations/`).
+> **Do NOT touch, build, or add UI/features inside `web/`** until the user explicitly begins the Web phase.
+
 > **AGENT INSTRUCTION:** On every commit, append a new entry to the Commit Log below with the commit hash, summary, and verification status.
 
 ---
@@ -16,8 +20,8 @@ This document tracks completed milestones, in-progress tasks, and upcoming roadm
 | **`crates/api-client`** | **DONE** | Typed asynchronous HTTP client and WebSocket streaming client for Rust native apps. Rust 2024 edition. |
 | **`crates/api-server`** | **DONE** | Actix-web 4 backend, Argon2id auth, JWT middleware, atomic SQLx handovers, custom money categories (`/api/v1/categories`), zero-login magic links, `FamilyHub` WebSocket broadcasting, release manifests (`/api/v1/releases`), OTA bundle serving (`/api/v1/ota`), phone-based auth, 4-char family invite codes, phone pre-invites, and interactive Swagger UI / OpenAPI 3.1 documentation via `utoipa 6.0` and `utoipa-swagger-ui 10.0` at `/swagger-ui/`. Rust 2024 edition. |
 | **`crates/wasm-bridge`** | **DONE** | `cdylib` WASM export with `validate_offline_tx`, `get_localized_translation`, `translate`, `calculate_balance_breakdown`, `render_mothers_report_wasm`. Backed directly by `crates/i18n`. Rust 2024 edition. |
-| **`crates/app-gpui`** | **DONE** | Unified application UI across desktop, mobile, and browser WebAssembly (`wasm32-unknown-unknown`). 100% of the interactive app screens (Auth, Onboarding, Dashboard, Transactions, Reports, Projects, Loans, Members, Settings), Android bottom `AppFooter` with slide-over sidebar, workspace navbar & command palette, custom `MoneyCategoryForm`, feature components, dialogs, sheets, toasts, and update banners compose shared `--preset b1oaDsAa` primitives from `src/common/`. Exposes `mount_gpui_app` entry point for WebAssembly `<canvas id="gpui-canvas">`. Rust 2024 edition. |
-| **`web/`** | **DONE** | Public visitor landing page (`/` or `/[locale]`), Mom's zero-login report link (`/report/[token]`), and full-screen (`100vw x 100vh`) GPUI WebAssembly host page (`/app`). All React app pages removed so 100% of the app UI is powered by GPUI via WASM. Powered exclusively by **Bun 1.4+** (`bun.lock`, `bun --bun`). |
+| **`crates/app-gpui`** | **ACTIVE (APP-ONLY PHASE)** | Unified application UI across desktop, mobile, and browser WebAssembly (`wasm32-unknown-unknown`). 100% of the interactive app screens (Auth, Onboarding, Dashboard, Transactions, Reports, Projects, Loans, Members, Settings), Android bottom `AppFooter` with slide-over sidebar, workspace navbar & command palette, custom `MoneyCategoryForm`, feature components, dialogs, sheets, toasts, and update banners compose shared `--preset b1oaDsAa` primitives from `src/common/`. Exposes `mount_gpui_app` entry point for WebAssembly `<canvas id="gpui-canvas">`. Rust 2024 edition. |
+| **`web/`** | **FROZEN (NEXT PHASE — DO NOT MODIFY FOR NOW)** | Deferred until the App-Only phase is complete. Public visitor landing page (`/` or `/[locale]`), Mom's zero-login report link (`/report/[token]`), and full-screen (`100vw x 100vh`) GPUI WebAssembly host page (`/app`). Powered exclusively by **Bun 1.4+** (`bun.lock`, `bun --bun`). |
 | **`migrations/`** | **DONE** | PostgreSQL migrations with schema for users, families, wallets, transactions, handovers, projects, loans, magic tokens, `app_releases`, `ota_bundles`, `family_phone_invites`, and `money_categories`. |
 | **`.github/workflows`** | **DONE** | Automated cross-platform release workflow (`release.yml`) compiling Windows, Linux, macOS, and Android APK binaries with SHA-256 verification and automatic API release registration. |
 | **`crates/api-server/tests`** | **DONE** | End-to-end integration tests (`e2e_offline_sync.rs`) with simulated network dropout proxy (`FaultyNetworkProxy`), verifying chronological offline sync, mid-sync dropout idempotency, custody rollback, batch recovery, and live WebSocket broadcast in `rw` and `en`. |

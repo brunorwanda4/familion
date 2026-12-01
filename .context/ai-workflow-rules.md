@@ -2,14 +2,19 @@
 
 This document establishes the mandatory protocol that every AI agent must execute sequentially on every task.
 
+> **ACTIVE PHASE DIRECTIVE — APP ONLY (`web/` FROZEN):**
+> Until the user explicitly instructs to start the **Web phase**, focus **100% on the Rust app and backend** (`crates/app-gpui`, `crates/api-server`, `crates/api-client`, `crates/core-domain`, `crates/storage-local`, `crates/i18n`, `locales/`, `migrations/`).
+> **Never touch, add, modify, or build features inside `web/`** during the App-Only phase.
+
 ---
 
 ## 1. Pre-Task Preparation Protocol
 Before generating or modifying any code:
-1. **Read Progress State:** Open [`.context/progress-tracker.md`](file:///.context/progress-tracker.md) to understand current milestones, what was completed in preceding commits, and what is currently pending.
-2. **Consult Feature Specifications:** Open the relevant document in [`.context/feature-specs/`](file:///.context/feature-specs/) to understand the mathematical formulas, database columns, and validation invariants.
-3. **Audit Existing Components:** Scan existing components in `crates/app-gpui/src/components/` and `web/src/components/`. If a button, card, modal, or input already exists, reuse or extend it. Never build duplicate one-off primitives.
-4. **Use Bun Exclusively for JS/TS:** Always invoke `bun`, `bunx`, and `bun test` when touching `web/` or writing scripts. Never invoke `npm`, `npx`, `yarn`, or `pnpm`.
+1. **Confirm Active Scope (App-Only Phase):** Verify the task targets the Rust app/backend (`crates/`). Do **not** make changes in `web/` unless the user explicitly asks to work on Web.
+2. **Read Progress State:** Open [`.context/progress-tracker.md`](file:///.context/progress-tracker.md) to understand current milestones, what was completed in preceding commits, and what is currently pending.
+3. **Consult Feature Specifications:** Open the relevant document in [`.context/feature-specs/`](file:///.context/feature-specs/) to understand the mathematical formulas, database columns, and validation invariants.
+4. **Audit Existing Components:** Scan existing components in `crates/app-gpui/src/common/` and `crates/app-gpui/src/components/`. If a button, card, modal, or input already exists, reuse or extend it. Never build duplicate one-off primitives. (Do not scan or modify `web/src/components/` during the App-Only phase.)
+5. **Use Bun Exclusively for JS/TS (Web Phase Only):** When explicitly touching `web/` or writing JS/TS scripts, invoke `bun`, `bunx`, and `bun test`. Never invoke `npm`, `npx`, `yarn`, or `pnpm`.
 
 ---
 
@@ -26,13 +31,13 @@ Before generating or modifying any code:
 - In SQL: Use `BIGINT` or `NUMERIC(18, 2)`.
 
 ### C. Bilingual First
-- Every new user-facing string or API error must be declared in both `locales/en.ftl` and `locales/rw.ftl`.
+- Every new user-facing string or API error must be declared in both `locales/en.json` and `locales/rw.json`.
 - Add test assertions checking both languages for new errors or report sections.
 
 ### D. Zero-Bloat and Zero-Emoji Policy
 - Do not render placeholder buttons that do not trigger real state mutations.
 - Every button, input, toggle, and link must be fully functional.
-- Zero emojis in UI or logs; use vector icons (`lucide-react` in web, `gpui-kit` / SVG in GPUI).
+- Zero emojis in UI or logs; use vector icons (`gpui-kit` / SVG in GPUI; `lucide-react` in web when in Web phase).
 
 ### E. Bun Runtime & Lockfile Discipline
 - The web application and any Node/TypeScript tool runs exclusively on **Bun** (`1.4+`).
@@ -52,10 +57,11 @@ Before proposing changes or creating a commit, run the required verification com
    ```bash
    cargo test --workspace
    ```
-3. **Web Application Typecheck, Unit Tests & Production Build (Bun):**
+3. **Web Application Typecheck, Unit Tests & Production Build (Only when `web/` is explicitly modified in the Web phase):**
    ```bash
    cd web && bun run typecheck && bun test && bun run build
    ```
+   *(During the active App-Only phase, do NOT modify `web/` and focus verification on the Rust workspace.)*
 
 Do not proceed to commit if any test fails or any compilation error is emitted.
 

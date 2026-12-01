@@ -2,6 +2,10 @@
 
 > **MANDATORY READING:** Every AI agent operating in this repository must read this document and the referenced context files in `.context/` before planning, creating, modifying, or refactoring any code.
 
+> **CURRENT ACTIVE PHASE — APP ONLY (`web/` IS FROZEN):**
+> Focus **exclusively on the Rust app and backend** (`crates/app-gpui`, `crates/api-server`, `crates/api-client`, `crates/core-domain`, `crates/storage-local`, `crates/i18n`, `locales/`, `migrations/`).
+> **DO NOT create, modify, refactor, or build anything inside `web/`** (Next.js / React / Tailwind / web components) until the user explicitly states they are moving to the **Web phase**. Building app features inside `web/` is a mistake and strictly forbidden right now.
+
 ---
 
 ## 1. Required Context Reading Order
@@ -14,7 +18,7 @@ Before performing any task, examine:
 
 ---
 
-## 2. Nine Non-Negotiable Core Rules
+## 2. Ten Non-Negotiable Core Rules
 
 ### Rule 1: Less Is More (Zero Bloat & Zero Dead UI)
 - Never create placeholder buttons, disabled links that do nothing, or filler text.
@@ -22,8 +26,8 @@ Before performing any task, examine:
 - Eliminate decorative fluff and redundant labels. High density, high clarity, and purposeful interaction only.
 
 ### Rule 2: Strict Component Reuse
-- **Rust GPUI (`crates/app-gpui`):** Use shared components and charts from `gpui-kit`. Never duplicate one-off cards, inputs, or button primitives.
-- **Next.js Web (`web/src/components/`):** Reuse shared UI primitives and existing layouts. Never duplicate one-off modals, cards, or form inputs.
+- **Rust GPUI (`crates/app-gpui`):** Use shared components and charts from `gpui-kit` and `crates/app-gpui/src/common/`. Never duplicate one-off cards, inputs, or button primitives.
+- **Next.js Web (`web/src/components/` — Frozen in App-Only Phase):** Only when explicitly working on `web/` in the Web phase, reuse shared UI primitives and existing layouts.
 
 ### Rule 3: Strict Color Discipline (Customizable 10-Color System with Red Primary)
 Never hardcode arbitrary hex colors in stylesheets or component code. Use only semantic tokens initialized from the 10-color red primary palette:
@@ -44,7 +48,7 @@ Plus semantic status tokens: `error` (`#e5383b`), `success` (`#2a9d8f`), `warnin
 - Break down monolithic files into focused, pure, reusable modules and helper functions immediately.
 
 ### Rule 6: Mandatory Git Commits Per Change
-- Every single logical change or feature must pass checks (`cargo check`, `cargo test`, `bun run typecheck`, `bun test`, `bun run build`).
+- Every single logical change or feature must pass checks (`cargo check --workspace`, `cargo test --workspace`; and `bun run typecheck && bun test && bun run build` only when `web/` is in scope and modified).
 - Commit immediately with a clean Conventional Commit message (e.g., `feat(wallets): add custody handover validation`).
 - Immediately update [`.context/progress-tracker.md`](file:///.context/progress-tracker.md) with the commit hash and summary.
 
@@ -70,6 +74,11 @@ Plus semantic status tokens: `error` (`#e5383b`), `success` (`#2a9d8f`), `warnin
   - `/report/[token]` (or `/[locale]/report/[token]`): Mom's zero-login web report link.
   - `/app`: full-screen (`100vw x 100vh`) GPUI WebAssembly host page hosting `<canvas id="gpui-canvas">`.
 
+### Rule 10: Active Phase Lock — App-Only Focus (`web/` Frozen Until Next Phase)
+- **Build App Only First:** Development is currently in the **App-Only Phase**. Work strictly on the Rust application (`crates/app-gpui`) and supporting Rust crates (`crates/api-server`, `crates/api-client`, `crates/core-domain`, `crates/storage-local`, `crates/i18n`, `locales/`, `migrations/`).
+- **Zero Unrequested `web/` Edits:** Do NOT create, edit, or duplicate any files, components, routes, splash screens, or UI inside `web/` unless the user explicitly says to work on `web/`.
+- **Web Comes Next:** Once the native GPUI app and backend are complete, the user will explicitly unlock the Web phase. Keep `web/` untouched until then.
+
 ---
 
 ## 3. Technology Stack Reference
@@ -79,7 +88,7 @@ Plus semantic status tokens: `error` (`#e5383b`), `success` (`#2a9d8f`), `warnin
 | **Backend API** | Rust 2024 (edition 2024, resolver 3), Actix-web 4, SQLx 0.8 (PostgreSQL 16), Argon2id, JWT, `actix-ws` |
 | **Desktop / Mobile UI & Web App** | Rust, `gpui`, `gpui-kit` components and charts, Android safe area insets, WebAssembly (`wasm32-unknown-unknown`) |
 | **Offline Storage** | SQLite (`rusqlite` bundled on native, in-memory facade on web), optimistic sync queue |
-| **Public Web & Report Portal**| Next.js 16 (App Router), Bun 1.4+, React 19, Tailwind CSS v4, WebAssembly bridge |
+| **Public Web & Report Portal**| Next.js 16 (App Router), Bun 1.4+, React 19, Tailwind CSS v4, WebAssembly bridge *(Deferred until Web phase)* |
 | **Localization** | Centralized JSON translation bundles (`locales/en.json`, `locales/rw.json`), `crates/i18n` with OnceLock fast dot-path lookup & fallback, `@/lib/i18n` in Next.js |
 | **Typography** | `Archivo` Google Font family |
 
