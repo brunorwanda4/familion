@@ -1,9 +1,9 @@
 use actix_cors::Cors;
-use actix_web::{App, HttpServer, web};
+use actix_web::{App, HttpServer, web, middleware::from_fn};
 use sqlx::postgres::PgPoolOptions;
 use std::env;
 use tracing_actix_web::TracingLogger;
-use umuryango_api_server::{AppState, configure_app};
+use umuryango_api_server::{AppState, configure_app, middleware::request_log};
 
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
@@ -47,6 +47,7 @@ async fn main() -> std::io::Result<()> {
         let cors = Cors::permissive();
 
         App::new()
+            .wrap(from_fn(request_log::request_log))
             .wrap(cors)
             .wrap(TracingLogger::default())
             .app_data(web::Data::new(app_state.clone()))

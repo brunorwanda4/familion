@@ -1,5 +1,6 @@
 pub mod auth_guard;
 pub mod locale_extractor;
+pub mod request_log;
 pub mod scope_guard;
 
 #[allow(unused_imports)]
