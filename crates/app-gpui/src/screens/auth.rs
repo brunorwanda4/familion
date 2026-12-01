@@ -1,12 +1,16 @@
+use std::time::Duration;
+
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Context, ElementId, InteractiveElement, IntoElement, ParentElement, Styled, Window, div, px,
+    Animation, AnimationExt as _, Context, ElementId, InteractiveElement, IntoElement,
+    ParentElement, Styled, Window, div, ease_out_quint, px,
 };
 
 use super::auth_backdrop::AuthBackdrop;
 use super::auth_footer::{render_auth_footer, render_terms_dialog};
 use super::auth_inputs::AuthInputs;
-use super::auth_views::{render_login_view, render_register_view, render_welcome_view};
+use super::auth_register::render_register_view;
+use super::auth_views::{render_login_view, render_welcome_view};
 use crate::RootView;
 use crate::common::utils::StyleComposeExt as _;
 use crate::common::{Button, ButtonSize};
@@ -109,17 +113,39 @@ impl AuthScreen {
             is_register,
         );
 
-        let body_content = match state.auth_view_mode {
-            AuthViewMode::Welcome => {
-                render_welcome_view(state, inputs, layout, theme, window, cx).into_any_element()
-            }
-            AuthViewMode::Login => {
-                render_login_view(state, inputs, layout, theme, window, cx).into_any_element()
-            }
-            AuthViewMode::Register => {
-                render_register_view(state, inputs, layout, theme, window, cx).into_any_element()
-            }
+        let (mode_key, raw_body) = match state.auth_view_mode {
+            AuthViewMode::Welcome => (
+                "welcome",
+                render_welcome_view(state, inputs, layout, theme, window, cx).into_any_element(),
+            ),
+            AuthViewMode::Login => (
+                "login",
+                render_login_view(state, inputs, layout, theme, window, cx).into_any_element(),
+            ),
+            AuthViewMode::Register => (
+                "register",
+                render_register_view(state, inputs, layout, theme, cx).into_any_element(),
+            ),
         };
+
+        let dir = if state.auth_step_direction < 0 {
+            -1.0
+        } else {
+            1.0
+        };
+        let body_content = div()
+            .w_full()
+            .flex()
+            .justify_center()
+            .child(raw_body)
+            .with_animation(
+                ElementId::Name(format!("auth-view-anim-{mode_key}").into()),
+                Animation::new(Duration::from_millis(220)).with_easing(ease_out_quint()),
+                move |el, delta| {
+                    let shift = (1.0 - delta) * 20.0 * dir;
+                    el.ml(px(shift)).mr(px(-shift)).opacity(delta)
+                },
+            );
 
         div()
             .id(id)
@@ -280,6 +306,30 @@ mod tests {
             "auth.google_auth_failed",
             "auth.google_auth_cancelled",
             "auth.google_auth_not_configured",
+            "auth.google_complete_registration",
+            "auth.google_signup_expired",
+            "auth.register_step1_desc",
+            "auth.register_step2_desc",
+            "auth.register_step3_desc",
+            "auth.age_label",
+            "auth.dob_day",
+            "auth.dob_month",
+            "auth.dob_year",
+            "auth.dob_required",
+            "auth.dob_invalid",
+            "auth.email_already_exists",
+            "auth.month_1",
+            "auth.month_2",
+            "auth.month_3",
+            "auth.month_4",
+            "auth.month_5",
+            "auth.month_6",
+            "auth.month_7",
+            "auth.month_8",
+            "auth.month_9",
+            "auth.month_10",
+            "auth.month_11",
+            "auth.month_12",
             "auth.phone_required",
             "auth.phone_invalid",
             "auth.password_required",

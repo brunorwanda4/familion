@@ -1,8 +1,10 @@
 use chrono::{DateTime, Utc};
 use dashmap::DashMap;
+use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::sync::Arc;
 use umuryango_i18n::Locale;
+use utoipa::ToSchema;
 
 use crate::handlers::auth::AuthResponse;
 use crate::realtime::FamilyHub;
@@ -37,6 +39,16 @@ impl GoogleOAuthConfig {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
+pub struct GoogleProfilePrefill {
+    #[schema(example = "Bruno Hapiman")]
+    pub full_name: String,
+    #[serde(default)]
+    #[schema(example = "bruno@gmail.com")]
+    pub email: Option<String>,
+    pub google_signup_token: String,
+}
+
 #[derive(Debug, Clone)]
 pub enum GoogleOAuthSessionStatus {
     Pending,
@@ -44,6 +56,7 @@ pub enum GoogleOAuthSessionStatus {
         auth: AuthResponse,
         is_new_account: bool,
     },
+    NeedsRegistration(GoogleProfilePrefill),
     Failed(String),
 }
 

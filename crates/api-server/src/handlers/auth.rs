@@ -3,7 +3,7 @@ use argon2::{
     Argon2,
     password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng},
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::str::FromStr;
@@ -13,6 +13,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::error::{ApiError, LocalizedErrorResponse};
+use crate::handlers::auth_oauth::decode_google_signup_token;
 use crate::middleware::{AuthenticatedUser, RequestLocale, create_jwt};
 use crate::state::AppState;
 
@@ -34,6 +35,14 @@ pub fn normalize_phone(raw: &str) -> String {
     }
 }
 
+pub(crate) fn is_valid_birth_date(dob: NaiveDate, today: NaiveDate) -> bool {
+    let mut age = today.year() - dob.year();
+    if (today.month(), today.day()) < (dob.month(), dob.day()) {
+        age -= 1;
+    }
+    (13..=120).contains(&age)
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct RegisterPayload {
     #[schema(example = "Bruno Hapiman")]
@@ -44,12 +53,15 @@ pub struct RegisterPayload {
     pub phone_number: Option<String>,
     #[schema(example = "MALE")]
     pub gender: Option<String>,
+    #[schema(example = "1998-05-14")]
+    pub birth_date: Option<NaiveDate>,
     #[schema(example = "Secret123!")]
     pub password: String,
     #[schema(example = "Secret123!")]
     pub confirm_password: Option<String>,
     #[schema(example = "bruno@example.rw")]
     pub email: Option<String>,
+    pub google_signup_token: Option<String>,
     #[schema(example = "rw")]
     pub preferred_locale: Option<Locale>,
 }
@@ -87,6 +99,7 @@ pub(crate) struct AuthUserRecord {
     pub email: Option<String>,
     pub phone: String,
     pub gender: String,
+    pub birth_date: Option<NaiveDate>,
     pub full_name: String,
     pub preferred_locale: String,
     pub is_active: bool,
@@ -224,6 +237,7 @@ pub(crate) async fn load_auth_response_for_user(
         phone: user_row.phone,
         phone_number,
         gender: user_row.gender,
+        birth_date: user_row.birth_date,
         full_name: user_row.full_name,
         preferred_locale: user_locale,
         is_active: user_row.is_active,
@@ -271,6 +285,38 @@ pub async fn register(
         return Err(ApiError::conflict(msg, loc));
     }
 
+    if let Some(dob) = payload.birth_date
+        && !is_valid_birth_date(dob, Utc::now().date_naive())
+    {
+        return Err(ApiError::conflict(
+            umuryango_i18n::t(loc, "auth.dob_invalid"),
+            loc,
+        ));
+    }
+
+    let (google_id, verified_google_email) = if let Some(tok) = payload
+        .google_signup_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let claims = decode_google_signup_token(tok, &data.jwt_secret).map_err(|_| {
+            ApiError::conflict(umuryango_i18n::t(loc, "auth.google_signup_expired"), loc)
+        })?;
+        (Some(claims.sub), claims.email)
+    } else {
+        (None, None)
+    };
+
+    let effective_email = verified_google_email.or_else(|| {
+        payload
+            .email
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    });
+
     let raw_phone = payload
         .phone
         .as_deref()
@@ -278,7 +324,7 @@ pub async fn register(
         .unwrap_or("")
         .trim();
 
-    if raw_phone.is_empty() && payload.email.is_none() {
+    if raw_phone.is_empty() && effective_email.is_none() {
         let msg = if loc == Locale::Rw {
             "Ugomba gutanga nimero ya telefoni cyangwa imeri."
         } else {
@@ -320,6 +366,37 @@ pub async fn register(
         }
     }
 
+    if let Some(ref gid) = google_id {
+        let existing =
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM users WHERE google_id = $1")
+                .bind(gid)
+                .fetch_one(&data.db)
+                .await
+                .map_err(|e| ApiError::database(e, loc))?;
+        if existing > 0 {
+            return Err(ApiError::conflict(
+                umuryango_i18n::t(loc, "auth.email_already_exists"),
+                loc,
+            ));
+        }
+    }
+
+    if let Some(ref email) = effective_email {
+        let existing = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM users WHERE LOWER(email) = LOWER($1)",
+        )
+        .bind(email)
+        .fetch_one(&data.db)
+        .await
+        .map_err(|e| ApiError::database(e, loc))?;
+        if existing > 0 {
+            return Err(ApiError::conflict(
+                umuryango_i18n::t(loc, "auth.email_already_exists"),
+                loc,
+            ));
+        }
+    }
+
     // Hash password using Argon2id
     let salt = SaltString::generate(&mut OsRng);
     let argon2 = Argon2::default();
@@ -341,15 +418,17 @@ pub async fn register(
     // Insert user
     sqlx::query(
         r#"
-        INSERT INTO users (id, email, phone, full_name, gender, password_hash, preferred_locale, is_active, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7::app_locale, TRUE, $8, $8)
+        INSERT INTO users (id, email, phone, google_id, full_name, gender, birth_date, password_hash, preferred_locale, is_active, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::app_locale, TRUE, $10, $10)
         "#,
     )
     .bind(user_id)
-    .bind(&payload.email)
+    .bind(&effective_email)
     .bind(&clean_phone)
+    .bind(&google_id)
     .bind(full_name)
     .bind(&gender_val)
+    .bind(payload.birth_date)
     .bind(&password_hash)
     .bind(loc.as_str())
     .bind(now)
@@ -444,10 +523,11 @@ pub async fn register(
 
     let user = User {
         id: user_id,
-        email: payload.email.clone(),
+        email: effective_email,
         phone: clean_phone.clone(),
         phone_number: Some(clean_phone),
         gender: gender_val,
+        birth_date: payload.birth_date,
         full_name: full_name.to_string(),
         preferred_locale: loc,
         is_active: true,
@@ -506,6 +586,7 @@ pub async fn login(
         email: Option<String>,
         phone: String,
         gender: String,
+        birth_date: Option<NaiveDate>,
         full_name: String,
         password_hash: Option<String>,
         preferred_locale: String,
@@ -516,7 +597,7 @@ pub async fn login(
 
     let row = sqlx::query_as::<_, LoginUserRow>(
         r#"
-        SELECT id, email, COALESCE(phone, '') as phone, gender, full_name, password_hash, preferred_locale::TEXT as preferred_locale, is_active, created_at, updated_at
+        SELECT id, email, COALESCE(phone, '') as phone, gender, birth_date, full_name, password_hash, preferred_locale::TEXT as preferred_locale, is_active, created_at, updated_at
         FROM users
         WHERE phone = $1 OR phone = $2 OR email = $2
         "#,
@@ -566,6 +647,7 @@ pub async fn login(
             email: user_row.email,
             phone: user_row.phone,
             gender: user_row.gender,
+            birth_date: user_row.birth_date,
             full_name: user_row.full_name,
             preferred_locale: user_row.preferred_locale,
             is_active: user_row.is_active,
@@ -617,4 +699,34 @@ pub async fn update_locale(
         "status": "updated",
         "preferred_locale": payload.locale.as_str()
     })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn birth_date_validator_enforces_age_bounds() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 1).expect("date");
+        assert!(is_valid_birth_date(
+            NaiveDate::from_ymd_opt(2000, 1, 15).expect("date"),
+            today
+        ));
+        assert!(is_valid_birth_date(
+            NaiveDate::from_ymd_opt(2013, 12, 1).expect("date"),
+            today
+        ));
+        assert!(!is_valid_birth_date(
+            NaiveDate::from_ymd_opt(2013, 12, 2).expect("date"),
+            today
+        ));
+        assert!(!is_valid_birth_date(
+            NaiveDate::from_ymd_opt(2027, 1, 1).expect("date"),
+            today
+        ));
+        assert!(!is_valid_birth_date(
+            NaiveDate::from_ymd_opt(1890, 1, 1).expect("date"),
+            today
+        ));
+    }
 }

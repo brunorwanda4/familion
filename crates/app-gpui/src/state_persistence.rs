@@ -206,6 +206,15 @@ impl AppState {
         self.show_terms_dialog = false;
         self.auth_prefs_open = false;
         self.google_oauth_pending = false;
+        self.auth_birth_day = None;
+        self.auth_birth_month = None;
+        self.auth_birth_year = None;
+        self.auth_google_signup_token = None;
+        self.auth_google_email = None;
+        self.pending_auth_full_name_prefill = None;
+        self.pending_auth_clear_passwords = true;
+        self.auth_step_transition_id = 0;
+        self.auth_step_direction = 1;
         self.onboarding_step = OnboardingStep::Choose;
         self.onboarding_family_name.clear();
         self.onboarding_phone_draft.clear();

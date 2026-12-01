@@ -45,6 +45,14 @@ pub struct GoogleStartResponse {
     pub state: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GoogleProfilePrefill {
+    pub full_name: String,
+    #[serde(default)]
+    pub email: Option<String>,
+    pub google_signup_token: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GooglePollResponse {
     pub status: String,
@@ -52,6 +60,10 @@ pub struct GooglePollResponse {
     pub auth: Option<AuthResponse>,
     #[serde(default)]
     pub is_new_account: bool,
+    #[serde(default)]
+    pub needs_registration: bool,
+    #[serde(default)]
+    pub google_profile: Option<GoogleProfilePrefill>,
     #[serde(default)]
     pub error: Option<String>,
 }
@@ -140,5 +152,21 @@ mod tests {
         assert_eq!(poll_resp.status, "pending");
         assert!(poll_resp.auth.is_none());
         assert!(!poll_resp.is_new_account);
+        assert!(!poll_resp.needs_registration);
+        assert!(poll_resp.google_profile.is_none());
+
+        let reg_poll_resp: GooglePollResponse = serde_json::from_str(
+            r#"{"status":"needs_registration","needs_registration":true,"google_profile":{"full_name":"Bruno","email":"bruno@gmail.com","google_signup_token":"tok"}}"#,
+        )
+        .expect("deserialize needs_registration google_poll");
+        assert_eq!(reg_poll_resp.status, "needs_registration");
+        assert!(reg_poll_resp.needs_registration);
+        assert_eq!(
+            reg_poll_resp
+                .google_profile
+                .as_ref()
+                .map(|p| p.full_name.as_str()),
+            Some("Bruno")
+        );
     }
 }

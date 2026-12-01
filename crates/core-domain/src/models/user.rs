@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use umuryango_i18n::Locale;
 use utoipa::ToSchema;
@@ -19,6 +19,9 @@ pub struct User {
     pub phone_number: Option<String>,
     #[schema(example = "MALE")]
     pub gender: String,
+    #[serde(default)]
+    #[schema(example = "1998-05-14")]
+    pub birth_date: Option<NaiveDate>,
     pub preferred_locale: Locale,
     #[schema(example = true)]
     pub is_active: bool,

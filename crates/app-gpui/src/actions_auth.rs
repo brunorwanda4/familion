@@ -11,7 +11,7 @@ use umuryango_i18n::{Translator, terms};
 use uuid::Uuid;
 
 use crate::RootView;
-use crate::actions_auth_oauth::normalize_rw_phone_input;
+use crate::actions_auth_oauth::{normalize_rw_phone_input, validate_birth_date};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::api_bridge::ApiBridge;
 #[cfg(not(target_arch = "wasm32"))]
@@ -388,6 +388,20 @@ impl RootView {
             cx.notify();
             return;
         }
+        #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
+        let birth_date = match validate_birth_date(
+            self.state.auth_birth_day,
+            self.state.auth_birth_month,
+            self.state.auth_birth_year,
+            chrono::Utc::now().date_naive(),
+        ) {
+            Ok(d) => d,
+            Err(key) => {
+                self.state.set_toast(umuryango_i18n::t(locale, key), true);
+                cx.notify();
+                return;
+            }
+        };
         if password.len() < 6 {
             self.state
                 .set_toast(umuryango_i18n::t(locale, "auth.password_too_short"), true);
@@ -414,8 +428,10 @@ impl RootView {
                 gender: Some(gender),
                 password,
                 confirm_password: Some(confirm),
-                email: None,
+                email: self.state.auth_google_email.clone(),
                 preferred_locale: Some(locale),
+                birth_date: Some(birth_date),
+                google_signup_token: self.state.auth_google_signup_token.clone(),
             };
             let fut = self.api.run(async move {
                 client.set_locale(locale).await;
@@ -498,6 +514,13 @@ impl RootView {
         self.state.onboarding_step = OnboardingStep::Choose;
         self.state.auth_password.clear();
         self.state.auth_confirm_password.clear();
+        self.state.auth_birth_day = None;
+        self.state.auth_birth_month = None;
+        self.state.auth_birth_year = None;
+        self.state.auth_google_signup_token = None;
+        self.state.auth_google_email = None;
+        self.state.pending_auth_full_name_prefill = None;
+        self.state.pending_auth_clear_passwords = true;
         self.state.families = auth.families;
         self.state.pending_invites = auth.pending_invites;
 

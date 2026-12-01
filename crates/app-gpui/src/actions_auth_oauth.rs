@@ -3,10 +3,47 @@
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
+use chrono::{Datelike, NaiveDate, Utc};
 use gpui_kit::Context;
 
 use crate::RootView;
 use crate::state::AuthViewMode;
+
+/// Returns the number of calendar days in `(year, month)` accounting for leap years.
+pub fn days_in_month(year: i32, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            let is_leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
+            if is_leap { 29 } else { 28 }
+        }
+        _ => 31,
+    }
+}
+
+/// Validates day/month/year dropdown selections against `today` (requiring age `13..=120`).
+pub fn validate_birth_date(
+    day: Option<u32>,
+    month: Option<u32>,
+    year: Option<i32>,
+    today: NaiveDate,
+) -> Result<NaiveDate, &'static str> {
+    let (Some(d), Some(m), Some(y)) = (day, month, year) else {
+        return Err("auth.dob_required");
+    };
+    let Some(dob) = NaiveDate::from_ymd_opt(y, m, d) else {
+        return Err("auth.dob_invalid");
+    };
+    let mut age = today.year() - dob.year();
+    if (today.month(), today.day()) < (dob.month(), dob.day()) {
+        age -= 1;
+    }
+    if !(13..=120).contains(&age) {
+        return Err("auth.dob_invalid");
+    }
+    Ok(dob)
+}
 
 /// Normalizes a Rwanda phone number (accepts `788123456`, `0788123456`, `+250788123456`,
 /// `250788123456`, or valid international `+...` numbers) and returns an i18n error key on invalid input.
@@ -75,6 +112,7 @@ impl RootView {
         if self.state.is_busy {
             return;
         }
+        let prev_mode = self.state.auth_view_mode;
         self.state.google_oauth_pending = false;
         self.state.auth_prefs_open = false;
         self.state.auth_view_mode = mode;
@@ -83,9 +121,31 @@ impl RootView {
             self.state.auth_register_step = self.state.auth_register_step.clamp(1, 3);
         } else {
             self.state.auth_register_step = 1;
+            self.state.auth_google_signup_token = None;
+            self.state.auth_google_email = None;
+        }
+        if prev_mode != mode {
+            self.state.auth_step_direction = match (prev_mode, mode) {
+                (_, AuthViewMode::Welcome) => -1,
+                _ => 1,
+            };
+            self.state.auth_step_transition_id = self.state.auth_step_transition_id.wrapping_add(1);
         }
         self.persist_navigation();
         cx.notify();
+    }
+
+    pub fn go_to_register_step(&mut self, step: u8, cx: &mut Context<Self>) {
+        if self.state.is_busy {
+            return;
+        }
+        let target = step.clamp(1, 3);
+        if target < self.state.auth_register_step {
+            self.state.auth_register_step = target;
+            self.state.auth_step_direction = -1;
+            self.state.auth_step_transition_id = self.state.auth_step_transition_id.wrapping_add(1);
+            cx.notify();
+        }
     }
 
     pub fn handle_auth_back(&mut self, cx: &mut Context<Self>) {
@@ -96,6 +156,9 @@ impl RootView {
         match self.state.auth_view_mode {
             AuthViewMode::Register if self.state.auth_register_step > 1 => {
                 self.state.auth_register_step -= 1;
+                self.state.auth_step_direction = -1;
+                self.state.auth_step_transition_id =
+                    self.state.auth_step_transition_id.wrapping_add(1);
                 cx.notify();
             }
             AuthViewMode::Register | AuthViewMode::Login => {
@@ -188,13 +251,29 @@ impl RootView {
                     return;
                 }
                 self.state.auth_register_step = 2;
+                self.state.auth_step_direction = 1;
+                self.state.auth_step_transition_id =
+                    self.state.auth_step_transition_id.wrapping_add(1);
                 cx.notify();
             }
             2 => {
+                if let Err(key) = validate_birth_date(
+                    self.state.auth_birth_day,
+                    self.state.auth_birth_month,
+                    self.state.auth_birth_year,
+                    Utc::now().date_naive(),
+                ) {
+                    self.state.set_toast(umuryango_i18n::t(locale, key), true);
+                    cx.notify();
+                    return;
+                }
                 if self.state.auth_gender.trim().is_empty() {
                     self.state.auth_gender = "MALE".to_string();
                 }
                 self.state.auth_register_step = 3;
+                self.state.auth_step_direction = 1;
+                self.state.auth_step_transition_id =
+                    self.state.auth_step_transition_id.wrapping_add(1);
                 cx.notify();
             }
             _ => {
@@ -300,6 +379,45 @@ impl RootView {
                             }
                             return;
                         }
+                        Ok(poll)
+                            if poll.status == "needs_registration" || poll.needs_registration =>
+                        {
+                            let _ = this.update(cx, |this, cx| {
+                                this.state.google_oauth_pending = false;
+                                if let Some(profile) = poll.google_profile {
+                                    let name = profile.full_name.trim().to_string();
+                                    this.state.auth_google_signup_token =
+                                        Some(profile.google_signup_token);
+                                    this.state.auth_google_email = profile.email;
+                                    this.state.auth_full_name = name.clone();
+                                    this.state.pending_auth_full_name_prefill =
+                                        (!name.is_empty()).then_some(name);
+                                    this.state.auth_terms_accepted = false;
+                                    this.state.auth_birth_day = None;
+                                    this.state.auth_birth_month = None;
+                                    this.state.auth_birth_year = None;
+                                    this.state.auth_password.clear();
+                                    this.state.auth_confirm_password.clear();
+                                    this.state.pending_auth_clear_passwords = true;
+                                    this.state.auth_register_step = 1;
+                                    this.set_auth_view_mode(AuthViewMode::Register, cx);
+                                    this.state.set_toast(
+                                        umuryango_i18n::t(
+                                            locale,
+                                            "auth.google_complete_registration",
+                                        ),
+                                        false,
+                                    );
+                                } else {
+                                    this.state.set_toast(
+                                        umuryango_i18n::t(locale, "auth.google_auth_failed"),
+                                        true,
+                                    );
+                                }
+                                cx.notify();
+                            });
+                            return;
+                        }
                         Ok(poll) if poll.status == "failed" => {
                             let _ = this.update(cx, |this, cx| {
                                 this.state.google_oauth_pending = false;
@@ -380,6 +498,41 @@ mod tests {
         assert_eq!(
             normalize_rw_phone_input("788-abc-456"),
             Err("auth.phone_invalid")
+        );
+    }
+
+    #[test]
+    fn days_in_month_handles_leap_years() {
+        assert_eq!(days_in_month(2000, 2), 29);
+        assert_eq!(days_in_month(2024, 2), 29);
+        assert_eq!(days_in_month(1900, 2), 28);
+        assert_eq!(days_in_month(2023, 2), 28);
+        assert_eq!(days_in_month(2025, 4), 30);
+        assert_eq!(days_in_month(2025, 1), 31);
+    }
+
+    #[test]
+    fn validate_birth_date_enforces_complete_valid_and_age_13_to_120() {
+        let today = NaiveDate::from_ymd_opt(2026, 6, 15).unwrap();
+        assert_eq!(
+            validate_birth_date(None, Some(5), Some(2000), today),
+            Err("auth.dob_required")
+        );
+        assert_eq!(
+            validate_birth_date(Some(31), Some(2), Some(2000), today),
+            Err("auth.dob_invalid")
+        );
+        assert_eq!(
+            validate_birth_date(Some(16), Some(6), Some(2013), today),
+            Err("auth.dob_invalid")
+        );
+        assert_eq!(
+            validate_birth_date(Some(15), Some(6), Some(2013), today),
+            Ok(NaiveDate::from_ymd_opt(2013, 6, 15).unwrap())
+        );
+        assert_eq!(
+            validate_birth_date(Some(1), Some(1), Some(1900), today),
+            Err("auth.dob_invalid")
         );
     }
 }

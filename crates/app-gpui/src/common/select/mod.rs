@@ -17,9 +17,9 @@ pub use items::{
 
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, ElementId, FocusHandle, InteractiveElement, IntoElement,
-    KeyDownEvent, MouseButton, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement,
-    StyleRefinement, Styled, Window, deferred, div, px,
+    AnyElement, App, ClickEvent, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement,
+    KeyDownEvent, MouseButton, ParentElement, Pixels, RenderOnce, SharedString,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window, deferred, div, px,
 };
 
 use crate::common::popover::{PopoverAlign, PopoverSide, apply_anchored_position};
@@ -121,10 +121,13 @@ impl RenderOnce for SelectValue {
         let mut el = div()
             .flex()
             .flex_1()
+            .min_w_0()
+            .overflow_hidden()
             .items_center()
             .gap(px(6.0))
             .font_family(FONT_FAMILY)
             .text_sm()
+            .whitespace_nowrap()
             .text_color(if is_placeholder {
                 tokens.muted_foreground
             } else {
@@ -141,13 +144,21 @@ impl RenderOnce for SelectValue {
     }
 }
 
-/// Underline trigger button (`SelectTrigger` in `select.tsx`).
+/// Select trigger button (`SelectTrigger` in `select.tsx`), supporting both
+/// underline (`--preset b1oaDsAa`) and rounded outlined frames.
 #[derive(IntoElement)]
 pub struct SelectTrigger {
     id: ElementId,
     size: SelectTriggerSize,
     disabled: bool,
     invalid: bool,
+    outlined: bool,
+    radius: Option<Pixels>,
+    height_px: Option<f32>,
+    horizontal_padding_px: Option<f32>,
+    bg_color: Option<Hsla>,
+    border_color: Option<Hsla>,
+    focus_border_color: Option<Hsla>,
     focus_handle: Option<FocusHandle>,
     theme: Option<SemanticTheme>,
     on_click: Option<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>>,
@@ -162,6 +173,13 @@ impl SelectTrigger {
             size: SelectTriggerSize::Default,
             disabled: false,
             invalid: false,
+            outlined: false,
+            radius: None,
+            height_px: None,
+            horizontal_padding_px: None,
+            bg_color: None,
+            border_color: None,
+            focus_border_color: None,
             focus_handle: None,
             theme: None,
             on_click: None,
@@ -186,6 +204,41 @@ impl SelectTrigger {
 
     pub fn invalid(mut self, invalid: bool) -> Self {
         self.invalid = invalid;
+        self
+    }
+
+    pub fn outlined(mut self, outlined: bool) -> Self {
+        self.outlined = outlined;
+        self
+    }
+
+    pub fn radius(mut self, radius: impl Into<Pixels>) -> Self {
+        self.radius = Some(radius.into());
+        self
+    }
+
+    pub fn height_px(mut self, height_px: f32) -> Self {
+        self.height_px = Some(height_px.max(32.0));
+        self
+    }
+
+    pub fn horizontal_padding(mut self, padding_px: f32) -> Self {
+        self.horizontal_padding_px = Some(padding_px.max(0.0));
+        self
+    }
+
+    pub fn bg_color(mut self, color: impl Into<Hsla>) -> Self {
+        self.bg_color = Some(color.into());
+        self
+    }
+
+    pub fn border_color(mut self, color: impl Into<Hsla>) -> Self {
+        self.border_color = Some(color.into());
+        self
+    }
+
+    pub fn focus_border_color(mut self, color: impl Into<Hsla>) -> Self {
+        self.focus_border_color = Some(color.into());
         self
     }
 
@@ -229,29 +282,43 @@ impl RenderOnce for SelectTrigger {
             .as_ref()
             .is_some_and(|fh| fh.is_focused(window));
 
-        let border_bottom = if self.invalid {
+        let border_color = if self.invalid {
             if tokens.is_dark {
                 tokens.destructive.opacity(0.5)
             } else {
                 tokens.destructive
             }
         } else if is_focused {
-            tokens.ring
+            self.focus_border_color.unwrap_or(tokens.ring)
         } else {
-            tokens.input
+            self.border_color.unwrap_or(tokens.input)
+        };
+
+        let height = self.height_px.unwrap_or(self.size.height_px());
+        let radius = if self.outlined {
+            self.radius.unwrap_or(px(12.0))
+        } else {
+            self.radius.unwrap_or(PresetRadius::NONE)
+        };
+        let h_pad = if self.outlined {
+            self.horizontal_padding_px.unwrap_or(14.0)
+        } else {
+            self.horizontal_padding_px.unwrap_or(0.0)
         };
 
         let mut trig = div()
             .id(self.id)
             .flex()
-            .h(px(self.size.height_px()))
+            .h(px(height))
             .items_center()
             .justify_between()
             .gap(px(6.0))
-            .rounded(PresetRadius::NONE)
-            .border_b_1()
-            .border_color(border_bottom)
-            .px(px(0.0))
+            .rounded(radius)
+            .cx_when(self.outlined, |d| d.border_1())
+            .cx_when(!self.outlined, |d| d.border_b_1())
+            .border_color(border_color)
+            .cx_when_some(self.bg_color, |d, bg| d.bg(bg))
+            .px(px(h_pad))
             .py(px(8.0))
             .font_family(FONT_FAMILY)
             .text_sm()
@@ -288,6 +355,10 @@ pub struct SelectContent {
     side_offset: f32,
     align: PopoverAlign,
     align_offset: f32,
+    min_width_px: Option<f32>,
+    max_height_px: Option<f32>,
+    radius: Option<Pixels>,
+    border_color: Option<Hsla>,
     theme: Option<SemanticTheme>,
     style: StyleRefinement,
     children: Vec<AnyElement>,
@@ -301,6 +372,10 @@ impl SelectContent {
             side_offset: 4.0,
             align: PopoverAlign::Start,
             align_offset: 0.0,
+            min_width_px: None,
+            max_height_px: None,
+            radius: None,
+            border_color: None,
             theme: None,
             style: StyleRefinement::default(),
             children: Vec::new(),
@@ -324,6 +399,26 @@ impl SelectContent {
 
     pub fn align_offset(mut self, offset: f32) -> Self {
         self.align_offset = offset;
+        self
+    }
+
+    pub fn min_width_px(mut self, min_width_px: f32) -> Self {
+        self.min_width_px = Some(min_width_px.max(48.0));
+        self
+    }
+
+    pub fn max_height_px(mut self, max_height_px: f32) -> Self {
+        self.max_height_px = Some(max_height_px.max(80.0));
+        self
+    }
+
+    pub fn radius(mut self, radius: impl Into<Pixels>) -> Self {
+        self.radius = Some(radius.into());
+        self
+    }
+
+    pub fn border_color(mut self, color: impl Into<Hsla>) -> Self {
+        self.border_color = Some(color.into());
         self
     }
 
@@ -354,11 +449,12 @@ impl RenderOnce for SelectContent {
             .id(self.id)
             .flex()
             .flex_col()
-            .min_w(px(144.0))
-            .max_h(px(288.0))
+            .min_w(px(self.min_width_px.unwrap_or(144.0)))
+            .max_h(px(self.max_height_px.unwrap_or(288.0)))
             .overflow_y_scroll()
-            .rounded(PresetRadius::NONE)
+            .rounded(self.radius.unwrap_or(PresetRadius::NONE))
             .bg(tokens.popover)
+            .cx_when_some(self.border_color, |d, bc| d.border_1().border_color(bc))
             .p(px(6.0))
             .font_family(FONT_FAMILY)
             .text_sm()
@@ -387,6 +483,15 @@ pub struct Select {
     size: SelectTriggerSize,
     disabled: bool,
     invalid: bool,
+    outlined: bool,
+    radius: Option<Pixels>,
+    height_px: Option<f32>,
+    horizontal_padding_px: Option<f32>,
+    trigger_bg: Option<Hsla>,
+    border_color: Option<Hsla>,
+    focus_border_color: Option<Hsla>,
+    max_content_height_px: Option<f32>,
+    content_min_width_px: Option<f32>,
     focus_handle: Option<FocusHandle>,
     theme: Option<SemanticTheme>,
     on_value_change: Option<Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>>,
@@ -404,6 +509,15 @@ impl Select {
             size: SelectTriggerSize::Default,
             disabled: false,
             invalid: false,
+            outlined: false,
+            radius: None,
+            height_px: None,
+            horizontal_padding_px: None,
+            trigger_bg: None,
+            border_color: None,
+            focus_border_color: None,
+            max_content_height_px: None,
+            content_min_width_px: None,
             focus_handle: None,
             theme: None,
             on_value_change: None,
@@ -448,6 +562,51 @@ impl Select {
 
     pub fn invalid(mut self, invalid: bool) -> Self {
         self.invalid = invalid;
+        self
+    }
+
+    pub fn outlined(mut self, outlined: bool) -> Self {
+        self.outlined = outlined;
+        self
+    }
+
+    pub fn radius(mut self, radius: impl Into<Pixels>) -> Self {
+        self.radius = Some(radius.into());
+        self
+    }
+
+    pub fn height_px(mut self, height_px: f32) -> Self {
+        self.height_px = Some(height_px.max(32.0));
+        self
+    }
+
+    pub fn horizontal_padding(mut self, padding_px: f32) -> Self {
+        self.horizontal_padding_px = Some(padding_px.max(0.0));
+        self
+    }
+
+    pub fn trigger_bg(mut self, color: impl Into<Hsla>) -> Self {
+        self.trigger_bg = Some(color.into());
+        self
+    }
+
+    pub fn border_color(mut self, color: impl Into<Hsla>) -> Self {
+        self.border_color = Some(color.into());
+        self
+    }
+
+    pub fn focus_border_color(mut self, color: impl Into<Hsla>) -> Self {
+        self.focus_border_color = Some(color.into());
+        self
+    }
+
+    pub fn max_content_height(mut self, max_height_px: f32) -> Self {
+        self.max_content_height_px = Some(max_height_px.max(80.0));
+        self
+    }
+
+    pub fn content_min_width(mut self, min_width_px: f32) -> Self {
+        self.content_min_width_px = Some(min_width_px.max(48.0));
         self
     }
 
@@ -515,9 +674,29 @@ impl RenderOnce for Select {
                 .size(self.size)
                 .disabled(self.disabled)
                 .invalid(self.invalid)
+                .outlined(self.outlined)
                 .theme(&theme)
                 .w_full()
                 .child(val_el);
+
+        if let Some(r) = self.radius {
+            trigger = trigger.radius(r);
+        }
+        if let Some(h) = self.height_px {
+            trigger = trigger.height_px(h);
+        }
+        if let Some(hp) = self.horizontal_padding_px {
+            trigger = trigger.horizontal_padding(hp);
+        }
+        if let Some(bg) = self.trigger_bg {
+            trigger = trigger.bg_color(bg);
+        }
+        if let Some(bc) = self.border_color {
+            trigger = trigger.border_color(bc);
+        }
+        if let Some(fbc) = self.focus_border_color {
+            trigger = trigger.focus_border_color(fbc);
+        }
 
         if let Some(fh) = &self.focus_handle {
             trigger = trigger.track_focus(fh);
@@ -608,12 +787,35 @@ impl RenderOnce for Select {
             .w_full()
             .theme(&theme);
 
+            if let Some(min_w) = self.content_min_width_px {
+                content = content.min_width_px(min_w);
+            } else if self.outlined {
+                content = content.min_width_px(88.0);
+            }
+            if let Some(max_h) = self.max_content_height_px {
+                content = content.max_height_px(max_h);
+            }
+            if let Some(r) = self.radius {
+                content = content.radius(r);
+            } else if self.outlined {
+                content = content.radius(px(12.0));
+            }
+            if let Some(bc) = self.border_color {
+                content = content.border_color(bc);
+            }
+
+            let item_radius = if self.radius.is_some() || self.outlined {
+                Some(px(8.0))
+            } else {
+                None
+            };
+
             for (idx, item) in self.items.into_iter().enumerate() {
                 let is_sel = active_val.as_ref().is_some_and(|v| v == &item.value);
                 let state_item = state.clone();
                 let on_change_item = self.on_value_change.clone();
 
-                let rendered = item
+                let mut rendered = item
                     .selected(is_sel)
                     .highlighted(idx == snap.highlighted_index)
                     .theme(&theme)
@@ -630,6 +832,9 @@ impl RenderOnce for Select {
                             cb(val, window, cx);
                         }
                     });
+                if let Some(r) = item_radius {
+                    rendered = rendered.radius(r);
+                }
                 content = content.child(rendered);
             }
 

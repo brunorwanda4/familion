@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::{
-    AnyElement, App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels,
     RenderOnce, SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Window, div, px,
 };
 
@@ -114,6 +114,7 @@ pub struct SelectItem {
     pub(crate) selected: bool,
     pub(crate) highlighted: bool,
     pub(crate) disabled: bool,
+    radius: Option<Pixels>,
     theme: Option<SemanticTheme>,
     on_select: Option<Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>>,
     style: StyleRefinement,
@@ -133,6 +134,7 @@ impl SelectItem {
             selected: false,
             highlighted: false,
             disabled: false,
+            radius: None,
             theme: None,
             on_select: None,
             style: StyleRefinement::default(),
@@ -156,6 +158,11 @@ impl SelectItem {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    pub fn radius(mut self, radius: impl Into<Pixels>) -> Self {
+        self.radius = Some(radius.into());
         self
     }
 
@@ -185,6 +192,7 @@ impl RenderOnce for SelectItem {
         let tokens = PresetTokens::from_theme(&theme);
         let hover_bg = tokens.accent;
         let hover_fg = tokens.accent_foreground;
+        let radius = self.radius.unwrap_or(PresetRadius::NONE);
 
         let mut row = div()
             .id(self.id)
@@ -193,7 +201,7 @@ impl RenderOnce for SelectItem {
             .w_full()
             .items_center()
             .gap(px(10.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(radius)
             .py(px(8.0))
             .pl(px(12.0))
             .pr(px(32.0))

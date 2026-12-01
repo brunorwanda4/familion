@@ -90,6 +90,10 @@ pub struct RegisterRequest {
     pub confirm_password: Option<String>,
     pub email: Option<String>,
     pub preferred_locale: Option<Locale>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub birth_date: Option<chrono::NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub google_signup_token: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

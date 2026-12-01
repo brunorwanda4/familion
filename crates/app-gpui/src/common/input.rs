@@ -8,8 +8,9 @@
 use gpui_kit::component::StyledExt as _;
 pub use gpui_kit::component::input::{Input as KitInput, InputContentType, InputState};
 use gpui_kit::{
-    AnyElement, App, ElementId, Entity, Focusable as _, IntoElement, ParentElement, RenderOnce,
-    SharedString, StyleRefinement, Styled, Window, div, px,
+    AnyElement, App, ElementId, Entity, Focusable as _, FontWeight, InteractiveElement as _,
+    IntoElement, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, div, px,
 };
 
 use crate::common::button::{Button, ButtonSize};
@@ -218,6 +219,41 @@ pub(crate) fn mask_toggle(
             target.update(cx, |input, cx| input.toggle_masked(window, cx));
             window.refresh();
         })
+}
+
+/// Compact localized `"Show"` / `"Hide"` text toggle for rounded password fields.
+pub fn text_mask_toggle(
+    id: &'static str,
+    state: &Entity<InputState>,
+    show_label: impl Into<SharedString>,
+    hide_label: impl Into<SharedString>,
+    theme: &SemanticTheme,
+    cx: &App,
+) -> impl IntoElement {
+    let masked = state.read(cx).presentation().is_masked();
+    let label: SharedString = if masked {
+        show_label.into()
+    } else {
+        hide_label.into()
+    };
+    let target = state.clone();
+    let hover_color = theme.text_primary;
+
+    div()
+        .id(ElementId::Name(format!("{id}-text-mask-toggle").into()))
+        .px(px(6.0))
+        .py(px(4.0))
+        .font_family(FONT_FAMILY)
+        .text_xs()
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme.text_muted)
+        .cursor_pointer()
+        .hover(move |s| s.text_color(hover_color))
+        .on_click(move |_, window, cx| {
+            target.update(cx, |input, cx| input.toggle_masked(window, cx));
+            window.refresh();
+        })
+        .child(label)
 }
 
 fn labeled(

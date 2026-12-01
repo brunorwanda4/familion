@@ -37,6 +37,7 @@ use crate::handlers::{
     },
     wallets::{self, CreateWalletRequest, CustodyWalletView, ListWalletsQuery},
 };
+use crate::state::GoogleProfilePrefill;
 use umuryango_core_domain::models::{
     CategoryKind, Family, FamilyMember, FamilyRole, FuturePlan, Loan, LoanDirection, LoanStatus,
     MoneyCategory, PendingFamilyInvite, Project, ProjectStatus, Transaction, TransactionType, User,
@@ -144,6 +145,7 @@ impl Modify for SecurityAddon {
             CheckPhoneResponse,
             GoogleStartPayload,
             GoogleStartResponse,
+            GoogleProfilePrefill,
             GooglePollResponse,
             AuthResponse,
             CreateFamilyRequest,

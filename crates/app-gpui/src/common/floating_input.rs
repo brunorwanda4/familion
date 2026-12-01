@@ -17,12 +17,12 @@
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::{
     AnimationExt as _, AnyElement, App, ElementId, Entity, Focusable as _, FontWeight, Hsla,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, RenderOnce, Rgba, SharedString,
-    SpringAnimation, SpringConfig, StyleRefinement, Styled, Window, div, px,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, RenderOnce, Rgba,
+    SharedString, SpringAnimation, SpringConfig, StyleRefinement, Styled, Window, div, px,
 };
 
 use crate::common::input::{Input, InputState, mask_toggle};
-use crate::common::utils::{PresetRadius, PresetSpacing, PresetTokens, StyleComposeExt};
+use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt};
 use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
 
 const LABEL_TOP_RESERVE: f32 = 8.0;
@@ -42,8 +42,7 @@ pub enum FloatingInputVariant {
     /// `--preset b1oaDsAa` underline input (`border_b_1`) via [`Input`].
     #[default]
     Underline,
-    /// Full 1px sharp-cornered outline (`border_1`) where the floated label pill
-    /// masks the top border line, matching `comp-32.tsx`.
+    /// Full 1px outline (`border_1`) where the floated label pill masks the top border line.
     Outline,
 }
 
@@ -58,6 +57,13 @@ pub struct FloatingInput {
     invalid: bool,
     required: bool,
     on_surface: bool,
+    ring_enabled: bool,
+    radius: Option<Pixels>,
+    height_px: Option<f32>,
+    horizontal_padding_px: Option<f32>,
+    bg_color: Option<Hsla>,
+    border_color: Option<Hsla>,
+    focus_border_color: Option<Hsla>,
     label_bg: Option<Hsla>,
     resting_left_inset: Option<f32>,
     prefix: Option<AnyElement>,
@@ -81,6 +87,13 @@ impl FloatingInput {
             invalid: false,
             required: false,
             on_surface: false,
+            ring_enabled: true,
+            radius: None,
+            height_px: None,
+            horizontal_padding_px: None,
+            bg_color: None,
+            border_color: None,
+            focus_border_color: None,
             label_bg: None,
             resting_left_inset: None,
             prefix: None,
@@ -100,7 +113,7 @@ impl FloatingInput {
         self.variant(FloatingInputVariant::Underline)
     }
 
-    /// Uses a full 1px sharp-cornered outline where the floated label masks the top border.
+    /// Uses a full 1px outline where the floated label masks the top border.
     pub fn outlined(self) -> Self {
         self.variant(FloatingInputVariant::Outline)
     }
@@ -124,6 +137,48 @@ impl FloatingInput {
     /// when placed inside a `Card`, `Dialog`, or `Sheet`.
     pub fn on_surface(mut self) -> Self {
         self.on_surface = true;
+        self
+    }
+
+    /// Enables or disables the outer focus/invalid ring shadow in `Outline` mode.
+    pub fn ring(mut self, enabled: bool) -> Self {
+        self.ring_enabled = enabled;
+        self
+    }
+
+    /// Sets corner radius for `Outline` mode (defaults to sharp `--preset b1oaDsAa` corners).
+    pub fn radius(mut self, radius: impl Into<Pixels>) -> Self {
+        self.radius = Some(radius.into());
+        self
+    }
+
+    /// Sets the height of the input box (defaults to `40.0px`) and adjusts resting label alignment.
+    pub fn height_px(mut self, height_px: f32) -> Self {
+        self.height_px = Some(height_px.max(32.0));
+        self
+    }
+
+    /// Sets horizontal inner padding for `Outline` mode (defaults to `12.0px`).
+    pub fn horizontal_padding(mut self, padding_px: f32) -> Self {
+        self.horizontal_padding_px = Some(padding_px.max(0.0));
+        self
+    }
+
+    /// Overrides container background color in `Outline` mode.
+    pub fn bg_color(mut self, color: impl Into<Hsla>) -> Self {
+        self.bg_color = Some(color.into());
+        self
+    }
+
+    /// Overrides resting border color in `Outline` mode.
+    pub fn border_color(mut self, color: impl Into<Hsla>) -> Self {
+        self.border_color = Some(color.into());
+        self
+    }
+
+    /// Overrides focused border color in `Outline` mode.
+    pub fn focus_border_color(mut self, color: impl Into<Hsla>) -> Self {
+        self.focus_border_color = Some(color.into());
         self
     }
 
@@ -178,6 +233,11 @@ impl RenderOnce for FloatingInput {
         let has_value = self.state.read(cx).text().len() > 0;
         let is_floated = is_focused || has_value;
         let has_prefix = self.prefix.is_some();
+        let control_height = self.height_px.unwrap_or(CONTROL_HEIGHT_PX);
+        let h_padding = self
+            .horizontal_padding_px
+            .unwrap_or(OUTLINE_HORIZONTAL_PADDING_PX);
+        let radius = self.radius.unwrap_or(PresetRadius::NONE);
 
         let input_id = ElementId::Name(format!("{}-input", self.id).into());
         let spring_id = ElementId::Name(format!("{}-label-spring", self.id).into());
@@ -202,23 +262,29 @@ impl RenderOnce for FloatingInput {
                 let border_color = if self.invalid {
                     tokens.destructive
                 } else if is_focused {
-                    tokens.ring
+                    self.focus_border_color.unwrap_or(tokens.ring)
                 } else {
-                    tokens.input
+                    self.border_color.unwrap_or(tokens.input)
                 };
 
-                div()
+                let mut frame = div()
                     .flex()
                     .flex_row()
                     .items_center()
-                    .h(PresetSpacing::CONTROL_DEFAULT)
+                    .h(px(control_height))
                     .w_full()
                     .min_w_0()
-                    .px(px(OUTLINE_HORIZONTAL_PADDING_PX))
-                    .rounded(PresetRadius::NONE)
+                    .px(px(h_padding))
+                    .rounded(radius)
                     .border_1()
                     .border_color(border_color)
-                    .preset_ring(is_focused, self.invalid, theme)
+                    .cx_when_some(self.bg_color, |d, bg| d.bg(bg));
+
+                if self.ring_enabled {
+                    frame = frame.preset_ring(is_focused, self.invalid, theme);
+                }
+
+                frame
                     .preset_disabled(self.disabled)
                     .child(input)
                     .into_any_element()
@@ -251,15 +317,20 @@ impl RenderOnce for FloatingInput {
                 (rest, 0.0, 0.0)
             }
             FloatingInputVariant::Outline => {
+                let label_left_base = if let Some(hp) = self.horizontal_padding_px {
+                    (hp - OUTLINE_LABEL_PILL_PX).max(OUTLINE_LABEL_LEFT_PX)
+                } else {
+                    OUTLINE_LABEL_LEFT_PX
+                };
                 let rest = self
                     .resting_left_inset
-                    .map(|inset| OUTLINE_LABEL_LEFT_PX + inset)
+                    .map(|inset| label_left_base + inset)
                     .unwrap_or(if has_prefix {
-                        OUTLINE_LABEL_LEFT_PX + DEFAULT_PREFIX_INSET_PX
+                        label_left_base + DEFAULT_PREFIX_INSET_PX
                     } else {
-                        OUTLINE_LABEL_LEFT_PX
+                        label_left_base
                     });
-                (rest, OUTLINE_LABEL_LEFT_PX, OUTLINE_LABEL_PILL_PX)
+                (rest, label_left_base, OUTLINE_LABEL_PILL_PX)
             }
         };
 
@@ -286,7 +357,8 @@ impl RenderOnce for FloatingInput {
                 })
             })
             .with_spring(spring_id, spring, move |el, t| {
-                let metrics = interpolate_label_metrics(t, resting_left, floated_left);
+                let metrics =
+                    interpolate_label_metrics(t, resting_left, floated_left, control_height);
                 let color = lerp_hsla(resting_color, floated_color, metrics.progress);
                 let weight = if metrics.progress >= 0.5 {
                     FontWeight::MEDIUM
@@ -301,6 +373,7 @@ impl RenderOnce for FloatingInput {
                     .gap(px(4.0))
                     .h(px(metrics.height_px))
                     .px(px(pill_px))
+                    .rounded(px(4.0))
                     .text_size(px(metrics.font_px))
                     .font_weight(weight)
                     .text_color(color)
@@ -364,10 +437,15 @@ struct LabelMetrics {
     font_px: f32,
 }
 
-fn interpolate_label_metrics(t: f32, resting_left: f32, floated_left: f32) -> LabelMetrics {
+fn interpolate_label_metrics(
+    t: f32,
+    resting_left: f32,
+    floated_left: f32,
+    control_height_px: f32,
+) -> LabelMetrics {
     let progress = t.clamp(0.0, 1.0);
     let resting_top =
-        LABEL_TOP_RESERVE + (CONTROL_HEIGHT_PX / 2.0) - (RESTING_LABEL_HEIGHT_PX / 2.0);
+        LABEL_TOP_RESERVE + (control_height_px / 2.0) - (RESTING_LABEL_HEIGHT_PX / 2.0);
     let floated_top = LABEL_TOP_RESERVE - (FLOATED_LABEL_HEIGHT_PX / 2.0);
 
     LabelMetrics {
@@ -399,19 +477,30 @@ mod tests {
 
     #[test]
     fn label_metrics_match_resting_and_floated_endpoints() {
-        let resting = interpolate_label_metrics(0.0, 4.0, 4.0);
+        let resting = interpolate_label_metrics(0.0, 4.0, 4.0, CONTROL_HEIGHT_PX);
         assert_eq!(resting.progress, 0.0);
         assert_eq!(resting.top_px, 19.0);
         assert_eq!(resting.left_px, 4.0);
         assert_eq!(resting.height_px, 18.0);
         assert_eq!(resting.font_px, 14.0);
 
-        let floated = interpolate_label_metrics(1.0, 24.0, 0.0);
+        let floated = interpolate_label_metrics(1.0, 24.0, 0.0, CONTROL_HEIGHT_PX);
         assert_eq!(floated.progress, 1.0);
         assert_eq!(floated.top_px, 0.0);
         assert_eq!(floated.left_px, 0.0);
         assert_eq!(floated.height_px, 16.0);
         assert_eq!(floated.font_px, 12.0);
+    }
+
+    #[test]
+    fn label_metrics_center_inside_custom_48px_height() {
+        let resting = interpolate_label_metrics(0.0, 6.0, 6.0, 48.0);
+        assert_eq!(resting.top_px, 23.0);
+        assert_eq!(resting.left_px, 6.0);
+
+        let floated = interpolate_label_metrics(1.0, 6.0, 6.0, 48.0);
+        assert_eq!(floated.top_px, 0.0);
+        assert_eq!(floated.left_px, 6.0);
     }
 
     #[test]

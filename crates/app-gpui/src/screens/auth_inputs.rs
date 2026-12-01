@@ -3,6 +3,10 @@
 //! Every keystroke is mirrored into `AppState` (`auth_*` fields) so the submit
 //! handlers keep reading plain strings, and Enter in any field dispatches the
 //! active step/form action.
+//!
+//! `full_name`, `password`, and `confirm_password` omit static placeholders because
+//! they are paired with [`crate::common::FloatingInput`], whose spring-animated label
+//! serves as the resting prompt.
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
@@ -22,23 +26,12 @@ pub struct AuthInputs {
 
 impl AuthInputs {
     pub fn new(locale: Locale, window: &mut Window, cx: &mut Context<RootView>) -> Self {
-        let name_ph = umuryango_i18n::t(locale, "auth.full_name");
         let phone_ph = umuryango_i18n::t(locale, "auth.phone_number");
-        let pass_ph = umuryango_i18n::t(locale, "auth.password");
-        let confirm_ph = umuryango_i18n::t(locale, "auth.confirm_password");
 
-        let full_name = cx.new(|cx| InputState::new(window, cx).placeholder(name_ph));
+        let full_name = cx.new(|cx| InputState::new(window, cx));
         let phone = cx.new(|cx| phone_input_state(phone_ph, window, cx));
-        let password = cx.new(|cx| {
-            InputState::new(window, cx)
-                .masked(true)
-                .placeholder(pass_ph)
-        });
-        let confirm_password = cx.new(|cx| {
-            InputState::new(window, cx)
-                .masked(true)
-                .placeholder(confirm_ph)
-        });
+        let password = cx.new(|cx| InputState::new(window, cx).masked(true));
+        let confirm_password = cx.new(|cx| InputState::new(window, cx).masked(true));
 
         let subscriptions = vec![
             bind(&full_name, |s, v| s.auth_full_name = v, cx),

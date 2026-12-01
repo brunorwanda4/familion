@@ -703,6 +703,18 @@ impl RootView {
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_toast_timer(cx);
+        if self.state.pending_auth_clear_passwords {
+            self.state.pending_auth_clear_passwords = false;
+            self.auth_inputs.clear_passwords(window, cx);
+            self.state.auth_password.clear();
+            self.state.auth_confirm_password.clear();
+        }
+        if let Some(prefill_name) = self.state.pending_auth_full_name_prefill.take() {
+            self.auth_inputs
+                .full_name
+                .update(cx, |input, cx| input.set_value(&prefill_name, window, cx));
+            self.state.auth_full_name = prefill_name;
+        }
         let is_mobile = hooks::use_mobile::is_mobile(window);
         self.is_mobile_viewport = is_mobile;
 

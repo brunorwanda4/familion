@@ -2,6 +2,7 @@ pub mod auth;
 pub mod auth_backdrop;
 pub mod auth_footer;
 pub mod auth_inputs;
+pub mod auth_register;
 pub mod auth_views;
 pub mod dashboard;
 pub mod future_plans;

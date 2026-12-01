@@ -4,8 +4,8 @@ pub mod endpoints;
 pub mod realtime;
 
 pub use auth::{
-    AuthSession, CheckPhoneRequest, CheckPhoneResponse, GooglePollResponse, GoogleStartRequest,
-    GoogleStartResponse,
+    AuthSession, CheckPhoneRequest, CheckPhoneResponse, GooglePollResponse, GoogleProfilePrefill,
+    GoogleStartRequest, GoogleStartResponse,
 };
 pub use client::{
     ApiClient, ApiClientError, AuthResponse, CreateCategoryRequest, CreateFamilyRequest,

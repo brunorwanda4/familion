@@ -3,7 +3,7 @@ use actix_web::{App, HttpServer, middleware::from_fn, web};
 use sqlx::postgres::PgPoolOptions;
 use std::env;
 use tracing_actix_web::TracingLogger;
-use umuryango_api_server::{AppState, configure_app, middleware::request_log};
+use umuryango_api_server::{AppState, configure_app, middleware::request_log, run_migrations};
 
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
@@ -31,6 +31,10 @@ async fn main() -> std::io::Result<()> {
         .max_connections(10)
         .connect_lazy(&database_url)
         .expect("Failed to initialize database pool configuration");
+
+    if let Err(err) = run_migrations(&pool).await {
+        tracing::warn!("Database migration check failed at startup: {}", err);
+    }
 
     let app_state = AppState::new(pool, jwt_secret, public_web_url);
 

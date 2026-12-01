@@ -180,6 +180,7 @@ pub use hover_card::{
 };
 pub use input::{
     Input, InputContentType, InputState, KitInput, input_primitive, password_field, text_field,
+    text_mask_toggle,
 };
 pub use input_group::{
     InputGroup, InputGroupAddon, InputGroupAddonAlign, InputGroupButtonSize, InputGroupText,
