@@ -10,6 +10,7 @@ pub mod quick_entry;
 pub mod quick_entry_inputs;
 pub mod scope_switcher;
 pub mod sidebar;
+pub mod titlebar;
 pub mod tx_row;
 pub mod wallet_card;
 
@@ -31,6 +32,7 @@ pub use quick_entry::{QuickEntryDialog, QuickEntryForm, QuickEntryMode};
 #[allow(unused_imports)]
 pub use scope_switcher::ScopeSwitcher;
 pub use sidebar::Sidebar;
+pub use titlebar::TitleBar;
 #[allow(unused_imports)]
 pub use tx_row::TxRow;
 #[allow(unused_imports)]

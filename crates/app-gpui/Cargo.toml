@@ -22,6 +22,7 @@ native = [
     "dep:umuryango-api-client",
     "dep:reqwest",
     "dep:self-replace",
+    "dep:dirs",
 ]
 
 [dependencies]
@@ -45,6 +46,7 @@ umuryango-storage-local = { workspace = true, optional = true }
 umuryango-api-client = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
 self-replace = { workspace = true, optional = true }
+dirs = { version = "5", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlCanvasElement", "console"] }
@@ -52,3 +54,6 @@ web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlC
 [build-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }
 winres = "0.1"
+
+[dev-dependencies]
+tempfile.workspace = true

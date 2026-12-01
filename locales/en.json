@@ -687,5 +687,13 @@
     "entry_updated_toast": "Entry updated.",
     "entry_removed_toast": "Entry removed.",
     "only_own_entry_error": "You can only update or remove money entries that you entered."
+  },
+  "window": {
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "close": "Close",
+    "toggle_fullscreen": "Toggle Fullscreen",
+    "toggle_sidebar": "Toggle Sidebar"
   }
 }

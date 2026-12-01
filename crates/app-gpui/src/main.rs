@@ -1,11 +1,14 @@
 use std::sync::{Arc, Mutex};
 
-use gpui_kit::AppContext;
+use gpui_kit::{AppContext, TitlebarOptions, WindowOptions, px, size};
 use umuryango_app::RootView;
 use umuryango_app::assets::AppAssets;
 use umuryango_app::db_facade::LocalDatabase;
 use umuryango_app::state::AppState;
 use umuryango_app::theme::archivo_font_bytes;
+use umuryango_app::window_state::{
+    MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, resolve_startup_window, save_window_state,
+};
 
 fn main() {
     println!("Initializing Umuryango Ledger GPUI desktop/mobile application...");
@@ -27,16 +30,41 @@ fn main() {
             eprintln!("Warning: Failed to load bundled Archivo fonts: {:?}", e);
         }
 
-        let options = gpui_kit::WindowOptions {
-            titlebar: Some(gpui_kit::TitlebarOptions {
+        let (initial_window_state, window_bounds) = resolve_startup_window(cx);
+        let shared_window_state = Arc::new(Mutex::new(initial_window_state));
+
+        let quit_window_state = Arc::clone(&shared_window_state);
+        cx.on_app_quit(move |_| {
+            if let Ok(locked) = quit_window_state.lock() {
+                let _ = save_window_state(&locked);
+            }
+            async {}
+        })
+        .detach();
+
+        let options = WindowOptions {
+            window_bounds: Some(window_bounds),
+            window_min_size: Some(size(px(MIN_WINDOW_WIDTH), px(MIN_WINDOW_HEIGHT))),
+            titlebar: Some(TitlebarOptions {
                 title: Some("Umuryango Ledger".into()),
-                ..Default::default()
+                appears_transparent: true,
+                traffic_light_position: None,
             }),
             ..Default::default()
         };
+
         let db_clone = Arc::clone(&db_arc);
+        let window_state_clone = Arc::clone(&shared_window_state);
         let _ = gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| RootView::new(state, Some(db_clone), window, cx))
+            cx.new(|cx| {
+                RootView::new_with_window_state(
+                    state,
+                    Some(db_clone),
+                    Some(window_state_clone),
+                    window,
+                    cx,
+                )
+            })
         });
     });
 }

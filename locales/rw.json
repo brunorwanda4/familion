@@ -687,5 +687,13 @@
     "entry_updated_toast": "Icyanditswe cyavuguruwe.",
     "entry_removed_toast": "Icyanditswe cyasibwe.",
     "only_own_entry_error": "Ushobora kuvugurura cyangwa gusiba amafaranga wowe ubwawe wanditse gusa."
+  },
+  "window": {
+    "minimize": "Gabanya Idirishya",
+    "maximize": "Kuza Idirishya",
+    "restore": "Subiza ku Buringanire",
+    "close": "Funga",
+    "toggle_fullscreen": "Ecran Yose",
+    "toggle_sidebar": "Erekana / Hisha Ibikubiye Ibumoso"
   }
 }

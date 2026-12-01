@@ -101,6 +101,9 @@ pub enum AppIcon {
     Filter,
     Check,
     Close,
+    WindowMinimize,
+    WindowMaximize,
+    WindowRestore,
     Minus,
     ChevronDown,
     ChevronRight,
@@ -164,6 +167,9 @@ impl AppIcon {
             AppIcon::Filter => "filter.svg",
             AppIcon::Check => "check.svg",
             AppIcon::Close => "xmark.svg",
+            AppIcon::WindowMinimize => "window-minimize.svg",
+            AppIcon::WindowMaximize => "window-maximize.svg",
+            AppIcon::WindowRestore => "window-restore.svg",
             AppIcon::Minus => "minus.svg",
             AppIcon::ChevronDown => "chevron-down.svg",
             AppIcon::ChevronRight => "chevron-right.svg",
@@ -225,6 +231,13 @@ impl AppIcon {
             AppIcon::Filter => "crates/app-gpui/assets/icons/fontawesome/filter.svg",
             AppIcon::Check => "crates/app-gpui/assets/icons/fontawesome/check.svg",
             AppIcon::Close => "crates/app-gpui/assets/icons/fontawesome/xmark.svg",
+            AppIcon::WindowMinimize => {
+                "crates/app-gpui/assets/icons/fontawesome/window-minimize.svg"
+            }
+            AppIcon::WindowMaximize => {
+                "crates/app-gpui/assets/icons/fontawesome/window-maximize.svg"
+            }
+            AppIcon::WindowRestore => "crates/app-gpui/assets/icons/fontawesome/window-restore.svg",
             AppIcon::Minus => "crates/app-gpui/assets/icons/fontawesome/minus.svg",
             AppIcon::ChevronDown => "crates/app-gpui/assets/icons/fontawesome/chevron-down.svg",
             AppIcon::ChevronRight => "crates/app-gpui/assets/icons/fontawesome/chevron-right.svg",
@@ -421,6 +434,9 @@ mod tests {
         assert_eq!(AppIcon::Handover.file_name(), "hand-holding-dollar.svg");
         assert_eq!(AppIcon::SyncOnline.file_name(), "wifi.svg");
         assert_eq!(AppIcon::SyncOffline.file_name(), "ban.svg");
+        assert_eq!(AppIcon::WindowMinimize.file_name(), "window-minimize.svg");
+        assert_eq!(AppIcon::WindowMaximize.file_name(), "window-maximize.svg");
+        assert_eq!(AppIcon::WindowRestore.file_name(), "window-restore.svg");
     }
 
     #[test]

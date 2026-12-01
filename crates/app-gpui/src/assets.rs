@@ -148,6 +148,9 @@ const EMBEDDED_ASSETS: &[(&str, &[u8])] = &[
     fa_icon!("users.svg"),
     fa_icon!("wallet.svg"),
     fa_icon!("wifi.svg"),
+    fa_icon!("window-maximize.svg"),
+    fa_icon!("window-minimize.svg"),
+    fa_icon!("window-restore.svg"),
     fa_icon!("xmark.svg"),
 ];
 
@@ -206,6 +209,9 @@ mod tests {
             AppIcon::Filter,
             AppIcon::Check,
             AppIcon::Close,
+            AppIcon::WindowMinimize,
+            AppIcon::WindowMaximize,
+            AppIcon::WindowRestore,
             AppIcon::ChevronDown,
             AppIcon::ChevronRight,
             AppIcon::ArrowLeft,

@@ -17,6 +17,7 @@ mod state_persistence;
 pub mod theme;
 pub mod updater;
 pub mod web;
+pub mod window_state;
 pub use web::mount_gpui_app;
 
 use std::sync::{Arc, Mutex};
@@ -35,14 +36,14 @@ use components::navbar::NavbarInputs;
 use components::quick_entry::{QuickEntryDialog, QuickEntryForm};
 use components::quick_entry_inputs::QuickEntryInputs;
 use gpui_kit::{
-    Context, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
+    AnyElement, Context, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
     ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, px,
 };
 pub use safe_area::SafeAreaInsets;
 use screens::auth_inputs::AuthInputs;
 use screens::onboarding_inputs::OnboardingInputs;
 use state::{AppState, AuthViewMode, OnboardingStep, Screen};
-use theme::ThemeMode;
+use theme::{SemanticTheme, ThemeMode};
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_api_client::{RealtimeClient, RealtimeHandle};
 #[cfg(not(target_arch = "wasm32"))]
@@ -70,8 +71,9 @@ pub struct RootView {
     pub quick_entry_inputs: QuickEntryInputs,
     pub entity_modal_inputs: EntityModalInputs,
     pub money_category_inputs: MoneyCategoryInputs,
-    protected_focus: FocusHandle,
+    root_focus: FocusHandle,
     is_mobile_viewport: bool,
+    last_viewport_width: f32,
     is_startup_loading: bool,
     #[cfg(not(target_arch = "wasm32"))]
     startup_min_elapsed: bool,
@@ -79,6 +81,10 @@ pub struct RootView {
     startup_verify_pending: bool,
     #[cfg(not(target_arch = "wasm32"))]
     _startup_tasks: Vec<Task<()>>,
+    #[cfg(feature = "native")]
+    shared_window_state: Option<Arc<Mutex<window_state::SavedWindowState>>>,
+    #[cfg(feature = "native")]
+    _window_state_save_task: Option<Task<()>>,
     toast_scheduled_id: u64,
     _toast_timer_task: Option<Task<()>>,
     _viewport_sub: Subscription,
@@ -91,17 +97,31 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self::new_with_db(state, db, window, cx)
+        Self::new_with_db(state, db, None, window, cx)
+    }
+
+    #[cfg(feature = "native")]
+    pub fn new_with_window_state(
+        state: AppState,
+        db: Option<Arc<Mutex<crate::db_facade::LocalDatabase>>>,
+        shared_window_state: Option<Arc<Mutex<window_state::SavedWindowState>>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::new_with_db(state, db, shared_window_state, window, cx)
     }
 
     #[cfg(target_arch = "wasm32")]
     pub fn new_wasm(state: AppState, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        Self::new_with_db(state, None, window, cx)
+        Self::new_with_db(state, None, None, window, cx)
     }
 
     fn new_with_db(
         mut state: AppState,
         db: Option<Arc<Mutex<crate::db_facade::LocalDatabase>>>,
+        #[allow(unused_variables)] shared_window_state: Option<
+            Arc<Mutex<window_state::SavedWindowState>>,
+        >,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -131,25 +151,38 @@ impl RootView {
         let quick_entry_inputs = QuickEntryInputs::new(window, cx);
         let entity_modal_inputs = EntityModalInputs::new(locale, window, cx);
         let money_category_inputs = MoneyCategoryInputs::new(locale, window, cx);
-        let protected_focus = cx.focus_handle();
+        let root_focus = cx.focus_handle();
+        root_focus.focus(window, cx);
 
+        let initial_width = hooks::use_mobile::viewport_width(window);
         let initial_mobile = hooks::use_mobile::is_mobile(window);
-        if initial_mobile {
+        if initial_mobile
+            || (initial_width > 0.0 && !window_state::should_auto_expand_sidebar(initial_width))
+        {
             state.sidebar_open = false;
         }
+        let mut last_auto_expand = if initial_width > 0.0 {
+            window_state::should_auto_expand_sidebar(initial_width)
+        } else {
+            true
+        };
         let mut last_bucket = (
-            (hooks::use_mobile::viewport_width(window) as i32) / 16,
+            (initial_width as i32) / 16,
             (hooks::use_mobile::viewport_height(window) as i32) / 16,
         );
         let mut last_mobile = initial_mobile;
-        let viewport_sub =
-            hooks::use_mobile::observe_viewport(window, cx, move |this, metrics, _window, cx| {
+        let viewport_sub = hooks::use_mobile::observe_viewport(
+            window,
+            cx,
+            move |this, metrics, #[allow(unused_variables)] window, cx| {
+                let next_width = f32::from(metrics.size.width);
                 let next_bucket = (
-                    (f32::from(metrics.size.width) as i32) / 16,
+                    (next_width as i32) / 16,
                     (f32::from(metrics.size.height) as i32) / 16,
                 );
                 let now_mobile = metrics.is_mobile();
                 let mut changed = false;
+                this.last_viewport_width = next_width;
 
                 if this.state.safe_area != metrics.safe_area {
                     this.state.update_safe_area(metrics.safe_area);
@@ -160,17 +193,37 @@ impl RootView {
                     this.is_mobile_viewport = now_mobile;
                     if now_mobile && this.state.sidebar_open {
                         this.state.sidebar_open = false;
+                    } else if !now_mobile && !this.state.sidebar_pinned && next_width > 0.0 {
+                        let auto_expand = window_state::should_auto_expand_sidebar(next_width);
+                        last_auto_expand = auto_expand;
+                        this.state.sidebar_open = auto_expand;
                     }
                     changed = true;
+                } else if !now_mobile && !this.state.sidebar_pinned && next_width > 0.0 {
+                    let auto_expand = window_state::should_auto_expand_sidebar(next_width);
+                    if auto_expand != last_auto_expand {
+                        last_auto_expand = auto_expand;
+                        if this.state.sidebar_open != auto_expand {
+                            this.state.sidebar_open = auto_expand;
+                            changed = true;
+                        }
+                    }
                 }
                 if next_bucket != last_bucket {
                     last_bucket = next_bucket;
                     changed = true;
                 }
+
+                #[cfg(feature = "native")]
+                if this.record_window_bounds(window, cx) {
+                    changed = true;
+                }
+
                 if changed {
                     cx.notify();
                 }
-            });
+            },
+        );
 
         #[allow(unused_mut)]
         let mut view = Self {
@@ -184,8 +237,9 @@ impl RootView {
             quick_entry_inputs,
             entity_modal_inputs,
             money_category_inputs,
-            protected_focus,
+            root_focus,
             is_mobile_viewport: initial_mobile,
+            last_viewport_width: initial_width,
             is_startup_loading: cfg!(not(target_arch = "wasm32")),
             #[cfg(not(target_arch = "wasm32"))]
             startup_min_elapsed: false,
@@ -193,10 +247,19 @@ impl RootView {
             startup_verify_pending: has_restored_token,
             #[cfg(not(target_arch = "wasm32"))]
             _startup_tasks: Vec::new(),
+            #[cfg(feature = "native")]
+            shared_window_state,
+            #[cfg(feature = "native")]
+            _window_state_save_task: None,
             toast_scheduled_id: 0,
             _toast_timer_task: None,
             _viewport_sub: viewport_sub,
         };
+
+        #[cfg(feature = "native")]
+        {
+            let _ = view.record_window_bounds(window, cx);
+        }
 
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -208,6 +271,37 @@ impl RootView {
         }
 
         view
+    }
+
+    #[cfg(feature = "native")]
+    fn record_window_bounds(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
+        let Some(ref shared) = self.shared_window_state else {
+            return false;
+        };
+        let bounds = window.bounds();
+        let is_maximized = window.is_maximized();
+        let is_fullscreen = window.is_fullscreen();
+
+        let changed = shared
+            .lock()
+            .map(|mut locked| locked.update_from_bounds(bounds, is_maximized, is_fullscreen))
+            .unwrap_or(false);
+
+        if changed {
+            let state_arc = Arc::clone(shared);
+            self._window_state_save_task = Some(cx.spawn(async move |_, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(
+                        window_state::WINDOW_STATE_SAVE_DEBOUNCE_MS,
+                    ))
+                    .await;
+                if let Ok(snapshot) = state_arc.lock().map(|s| s.clone()) {
+                    let _ = window_state::save_window_state(&snapshot);
+                }
+            }));
+        }
+
+        changed
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -324,6 +418,10 @@ impl RootView {
 
     pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.state.sidebar_open = !self.state.sidebar_open;
+        if !self.is_mobile_viewport && self.last_viewport_width > 0.0 {
+            let expected = window_state::should_auto_expand_sidebar(self.last_viewport_width);
+            self.state.sidebar_pinned = self.state.sidebar_open != expected;
+        }
         cx.notify();
     }
 
@@ -427,6 +525,97 @@ impl RootView {
         cx.notify();
     }
 
+    fn handle_root_key_down(
+        &mut self,
+        ev: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mods = &ev.keystroke.modifiers;
+        let is_f11 = ev.keystroke.key.eq_ignore_ascii_case("f11")
+            && !mods.control
+            && !mods.platform
+            && !mods.alt;
+        let is_alt_enter = mods.alt
+            && ev.keystroke.key.eq_ignore_ascii_case("enter")
+            && !mods.control
+            && !mods.platform;
+        if is_f11 || is_alt_enter {
+            window.toggle_fullscreen();
+            cx.notify();
+            return;
+        }
+
+        let is_protected = !self.is_startup_loading
+            && !matches!(self.state.current_screen, Screen::Auth | Screen::Onboarding);
+        if is_protected && (mods.platform || mods.control) {
+            if ev.keystroke.key.eq_ignore_ascii_case("k") {
+                let next = !self.state.show_command_palette;
+                self.set_command_palette_open(next, window, cx);
+            } else if ev.keystroke.key.eq_ignore_ascii_case("b") {
+                self.toggle_sidebar(cx);
+            }
+        }
+    }
+
+    fn render_active_screen(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let theme = &self.state.theme;
+        match self.state.current_screen {
+            Screen::Auth => screens::AuthScreen::render(
+                "screen-auth",
+                &self.state,
+                &self.auth_inputs,
+                theme,
+                window,
+                cx,
+            )
+            .into_any_element(),
+            Screen::Onboarding => screens::OnboardingScreen::render(
+                "screen-onboarding",
+                &self.state,
+                &self.onboarding_inputs,
+                theme,
+                cx,
+            )
+            .into_any_element(),
+            Screen::Dashboard => {
+                screens::DashboardScreen::render("screen-dashboard", &self.state, theme, window, cx)
+                    .into_any_element()
+            }
+            Screen::Transactions => screens::TransactionsScreen::render(
+                "screen-txs",
+                &self.state,
+                &self.money_category_inputs,
+                theme,
+                window,
+                cx,
+            )
+            .into_any_element(),
+            Screen::Reports => {
+                screens::ReportViewScreen::render("screen-reports", &self.state, theme, cx)
+                    .into_any_element()
+            }
+            Screen::Projects => {
+                screens::ProjectsScreen::render("screen-projects", &self.state, theme, cx)
+                    .into_any_element()
+            }
+            Screen::Loans => screens::LoansScreen::render("screen-loans", &self.state, theme, cx)
+                .into_any_element(),
+            Screen::Plans => {
+                screens::FuturePlansScreen::render("screen-plans", &self.state, theme, cx)
+                    .into_any_element()
+            }
+            Screen::Members => {
+                screens::MembersScreen::render("screen-members", &self.state, theme, cx)
+                    .into_any_element()
+            }
+            Screen::Settings => {
+                screens::SettingsScreen::render("screen-settings", &self.state, theme, cx)
+                    .into_any_element()
+            }
+        }
+    }
+
     fn render_mobile_sidebar_drawer(
         &self,
         theme: &theme::SemanticTheme,
@@ -517,203 +706,173 @@ impl Render for RootView {
         let is_mobile = hooks::use_mobile::is_mobile(window);
         self.is_mobile_viewport = is_mobile;
 
-        if self.is_startup_loading {
-            return screens::SplashScreen::render("screen-splash", &self.state, window)
-                .into_any_element();
-        }
-
         let theme = self.state.theme.clone();
-        let screen_element = match self.state.current_screen {
-            Screen::Auth => screens::AuthScreen::render(
-                "screen-auth",
-                &self.state,
-                &self.auth_inputs,
-                &theme,
-                window,
-                cx,
-            )
-            .into_any_element(),
-            Screen::Onboarding => screens::OnboardingScreen::render(
-                "screen-onboarding",
-                &self.state,
-                &self.onboarding_inputs,
-                &theme,
-                cx,
-            )
-            .into_any_element(),
-            Screen::Dashboard => screens::DashboardScreen::render(
-                "screen-dashboard",
-                &self.state,
-                &theme,
-                window,
-                cx,
-            )
-            .into_any_element(),
-            Screen::Transactions => screens::TransactionsScreen::render(
-                "screen-txs",
-                &self.state,
-                &self.money_category_inputs,
-                &theme,
-                window,
-                cx,
-            )
-            .into_any_element(),
-            Screen::Reports => {
-                screens::ReportViewScreen::render("screen-reports", &self.state, &theme, cx)
+        let titlebar_theme = if self.is_startup_loading {
+            SemanticTheme::from_config(&self.state.theme_config, ThemeMode::Dark)
+        } else {
+            theme.clone()
+        };
+        let show_titlebar =
+            components::titlebar::is_desktop_titlebar_enabled() && !window.is_fullscreen();
+        let is_maximized = window.is_maximized();
+
+        let body_element = if self.is_startup_loading {
+            screens::SplashScreen::render("screen-splash", &self.state, window).into_any_element()
+        } else {
+            let screen_element = self.render_active_screen(window, cx);
+            if matches!(self.state.current_screen, Screen::Auth | Screen::Onboarding) {
+                div()
+                    .id("public-app-shell")
+                    .flex()
+                    .flex_col()
+                    .w_full()
+                    .h_full()
+                    .bg(theme.bg_canvas)
+                    .font_family(theme.font_family)
+                    .relative()
+                    .child(screen_element)
+                    .children(self.render_toast(&theme, cx))
                     .into_any_element()
-            }
-            Screen::Projects => {
-                screens::ProjectsScreen::render("screen-projects", &self.state, &theme, cx)
-                    .into_any_element()
-            }
-            Screen::Loans => screens::LoansScreen::render("screen-loans", &self.state, &theme, cx)
-                .into_any_element(),
-            Screen::Plans => {
-                screens::FuturePlansScreen::render("screen-plans", &self.state, &theme, cx)
-                    .into_any_element()
-            }
-            Screen::Members => {
-                screens::MembersScreen::render("screen-members", &self.state, &theme, cx)
-                    .into_any_element()
-            }
-            Screen::Settings => {
-                screens::SettingsScreen::render("screen-settings", &self.state, &theme, cx)
+            } else {
+                div()
+                    .id("protected-app-shell")
+                    .flex()
+                    .flex_row()
+                    .w_full()
+                    .h_full()
+                    .bg(theme.bg_canvas)
+                    .font_family(theme.font_family)
+                    .relative()
+                    // Desktop Sidebar Navigation (inline only on >= 768px viewports)
+                    .children((!is_mobile && self.state.sidebar_open).then(|| {
+                        components::Sidebar::render("app-sidebar", &self.state, &theme, cx)
+                    }))
+                    // Protected Content Column: Top Workspace Navbar + Update Banner + Active Screen + Mobile AppFooter
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .flex()
+                            .flex_col()
+                            .relative()
+                            .child(components::Navbar::render(
+                                "app-navbar",
+                                &self.state,
+                                &theme,
+                                cx,
+                            ))
+                            .children(updater::update_banner::UpdateBanner::render(
+                                "app-update-banner",
+                                &self.state.updater.status,
+                                self.state.locale,
+                                &theme,
+                            ))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .w_full()
+                                    .min_h_0()
+                                    .overflow_hidden()
+                                    .child(screen_element),
+                            )
+                            .children(is_mobile.then(|| {
+                                components::AppFooter::render(
+                                    "app-mobile-footer",
+                                    &self.state,
+                                    &theme,
+                                    cx,
+                                )
+                            })),
+                    )
+                    // Mobile Slide-Over Sidebar Drawer (opened via "More" tab or top navbar button)
+                    .children(
+                        (is_mobile && self.state.sidebar_open)
+                            .then(|| self.render_mobile_sidebar_drawer(&theme, cx)),
+                    )
+                    // Global Search & Command Palette (Cmd/Ctrl+K)
+                    .child(components::Navbar::render_command_dialog(
+                        "app-command-dialog",
+                        &self.state,
+                        &self.navbar_inputs,
+                        &theme,
+                        cx,
+                    ))
+                    // Realtime Notifications Drawer (SheetOverlay + SheetContent)
+                    .children(if self.state.show_notifications_drawer {
+                        Some(components::NotificationsDrawer::render(
+                            "app-notifications-drawer",
+                            &self.state,
+                            &theme,
+                            cx,
+                        ))
+                    } else {
+                        None
+                    })
+                    // Quick Entry Modal Dialog Overlay (DialogPortal + DialogOverlay + DialogContent)
+                    .children(if self.state.show_quick_entry {
+                        let wallets = self.state.active_wallets();
+                        let is_family = self.state.active_scope.is_family();
+                        Some(QuickEntryDialog::render(
+                            "app-quick-entry-dialog",
+                            &self.state,
+                            &self.quick_entry_form,
+                            &self.quick_entry_inputs,
+                            &self.money_category_inputs,
+                            wallets,
+                            is_family,
+                            self.state.is_busy,
+                            self.state.locale,
+                            &theme,
+                            cx,
+                        ))
+                    } else {
+                        None
+                    })
+                    // Entity Creation / Update Modal Overlay (DialogOverlay + DialogContent)
+                    .children(self.state.active_modal.as_ref().map(|modal| {
+                        EntityModalDialog::render(
+                            "app-entity-modal-dialog",
+                            modal,
+                            &self.state,
+                            &self.entity_modal_inputs,
+                            &theme,
+                            cx,
+                        )
+                    }))
+                    // Floating Responsive Toast (Top on small screens, Bottom-Right on large screens)
+                    .children(self.render_toast(&theme, cx))
                     .into_any_element()
             }
         };
 
-        if matches!(self.state.current_screen, Screen::Auth | Screen::Onboarding) {
-            return div()
-                .id("public-app-shell")
-                .flex()
-                .flex_col()
-                .w_full()
-                .h_full()
-                .bg(theme.bg_canvas)
-                .font_family(theme.font_family)
-                .relative()
-                .child(screen_element)
-                .children(self.render_toast(&theme, cx))
-                .into_any_element();
-        }
-
         div()
-            .id("protected-app-shell")
-            .track_focus(&self.protected_focus)
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                let mods = &ev.keystroke.modifiers;
-                if mods.platform || mods.control {
-                    if ev.keystroke.key.eq_ignore_ascii_case("k") {
-                        let next = !this.state.show_command_palette;
-                        this.set_command_palette_open(next, window, cx);
-                    } else if ev.keystroke.key.eq_ignore_ascii_case("b") {
-                        this.toggle_sidebar(cx);
-                    }
-                }
-            }))
+            .id("app-root-shell")
+            .track_focus(&self.root_focus)
+            .on_key_down(cx.listener(Self::handle_root_key_down))
             .flex()
-            .flex_row()
+            .flex_col()
             .w_full()
             .h_full()
-            .bg(theme.bg_canvas)
+            .bg(titlebar_theme.bg_canvas)
             .font_family(theme.font_family)
-            .relative()
-            // Desktop Sidebar Navigation (inline only on >= 768px viewports)
-            .children(
-                (!is_mobile && self.state.sidebar_open)
-                    .then(|| components::Sidebar::render("app-sidebar", &self.state, &theme, cx)),
-            )
-            // Protected Content Column: Top Workspace Navbar + Update Banner + Active Screen + Mobile AppFooter
+            .rounded_none()
+            .children(show_titlebar.then(|| {
+                components::TitleBar::render(
+                    "app-desktop-titlebar",
+                    &self.state,
+                    &titlebar_theme,
+                    is_maximized,
+                )
+            }))
             .child(
                 div()
                     .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .flex()
-                    .flex_col()
-                    .relative()
-                    .child(components::Navbar::render(
-                        "app-navbar",
-                        &self.state,
-                        &theme,
-                        cx,
-                    ))
-                    .children(updater::update_banner::UpdateBanner::render(
-                        "app-update-banner",
-                        &self.state.updater.status,
-                        self.state.locale,
-                        &theme,
-                    ))
-                    .child(
-                        div()
-                            .flex_1()
-                            .w_full()
-                            .min_h_0()
-                            .overflow_hidden()
-                            .child(screen_element),
-                    )
-                    .children(is_mobile.then(|| {
-                        components::AppFooter::render("app-mobile-footer", &self.state, &theme, cx)
-                    })),
+                    .w_full()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .child(body_element),
             )
-            // Mobile Slide-Over Sidebar Drawer (opened via "More" tab or top navbar button)
-            .children(
-                (is_mobile && self.state.sidebar_open)
-                    .then(|| self.render_mobile_sidebar_drawer(&theme, cx)),
-            )
-            // Global Search & Command Palette (Cmd/Ctrl+K)
-            .child(components::Navbar::render_command_dialog(
-                "app-command-dialog",
-                &self.state,
-                &self.navbar_inputs,
-                &theme,
-                cx,
-            ))
-            // Realtime Notifications Drawer (SheetOverlay + SheetContent)
-            .children(if self.state.show_notifications_drawer {
-                Some(components::NotificationsDrawer::render(
-                    "app-notifications-drawer",
-                    &self.state,
-                    &theme,
-                    cx,
-                ))
-            } else {
-                None
-            })
-            // Quick Entry Modal Dialog Overlay (DialogPortal + DialogOverlay + DialogContent)
-            .children(if self.state.show_quick_entry {
-                let wallets = self.state.active_wallets();
-                let is_family = self.state.active_scope.is_family();
-                Some(QuickEntryDialog::render(
-                    "app-quick-entry-dialog",
-                    &self.state,
-                    &self.quick_entry_form,
-                    &self.quick_entry_inputs,
-                    &self.money_category_inputs,
-                    wallets,
-                    is_family,
-                    self.state.is_busy,
-                    self.state.locale,
-                    &theme,
-                    cx,
-                ))
-            } else {
-                None
-            })
-            // Entity Creation / Update Modal Overlay (DialogOverlay + DialogContent)
-            .children(self.state.active_modal.as_ref().map(|modal| {
-                EntityModalDialog::render(
-                    "app-entity-modal-dialog",
-                    modal,
-                    &self.state,
-                    &self.entity_modal_inputs,
-                    &theme,
-                    cx,
-                )
-            }))
-            // Floating Responsive Toast (Top on small screens, Bottom-Right on large screens)
-            .children(self.render_toast(&theme, cx))
-            .into_any_element()
     }
 }
 
