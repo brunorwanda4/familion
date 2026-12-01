@@ -76,6 +76,7 @@ impl RootView {
             return;
         }
         self.state.google_oauth_pending = false;
+        self.state.auth_prefs_open = false;
         self.state.auth_view_mode = mode;
         self.state.auth_mode_register = mode == AuthViewMode::Register;
         if mode == AuthViewMode::Register {

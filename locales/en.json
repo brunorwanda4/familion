@@ -98,7 +98,11 @@
     "password_required": "Password is required.",
     "passwords_mismatch": "Passwords do not match.",
     "back_to_welcome": "Back",
-    "google_no_password_hint": "This account uses Google sign-in. Please continue with Google."
+    "google_no_password_hint": "This account uses Google sign-in. Please continue with Google.",
+    "language_label": "Language",
+    "theme_label": "Theme",
+    "locale_english": "English",
+    "locale_kinyarwanda": "Kinyarwanda"
   },
   "onboarding": {
     "title": "Welcome to Umuryango Ledger",

@@ -222,6 +222,7 @@ pub struct AppState {
     pub auth_register_step: u8,
     pub auth_terms_accepted: bool,
     pub show_terms_dialog: bool,
+    pub auth_prefs_open: bool,
     pub google_oauth_pending: bool,
     pub auth_phone: String,
     pub auth_password: String,
@@ -312,6 +313,7 @@ impl Default for AppState {
             auth_register_step: 1,
             auth_terms_accepted: false,
             show_terms_dialog: false,
+            auth_prefs_open: false,
             google_oauth_pending: false,
             auth_phone: String::new(),
             auth_password: String::new(),
@@ -422,6 +424,7 @@ impl AppState {
         }
         self.user_menu_open = false;
         self.families_menu_open = false;
+        self.auth_prefs_open = false;
         self.show_command_palette = false;
         self.current_screen = screen;
     }

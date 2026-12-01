@@ -204,6 +204,7 @@ impl AppState {
         self.auth_register_step = 1;
         self.auth_terms_accepted = false;
         self.show_terms_dialog = false;
+        self.auth_prefs_open = false;
         self.google_oauth_pending = false;
         self.onboarding_step = OnboardingStep::Choose;
         self.onboarding_family_name.clear();

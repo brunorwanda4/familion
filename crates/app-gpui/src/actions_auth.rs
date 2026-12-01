@@ -24,11 +24,10 @@ use umuryango_api_client::{
 };
 
 impl RootView {
-    pub fn toggle_locale(&mut self, cx: &mut Context<Self>) {
-        let new_locale = match self.state.locale {
-            Locale::Rw => Locale::En,
-            Locale::En => Locale::Rw,
-        };
+    pub fn set_locale(&mut self, new_locale: Locale, cx: &mut Context<Self>) {
+        if self.state.locale == new_locale {
+            return;
+        }
         self.state.switch_locale(new_locale);
 
         #[cfg(not(target_arch = "wasm32"))]
@@ -54,6 +53,14 @@ impl RootView {
         }
 
         cx.notify();
+    }
+
+    pub fn toggle_locale(&mut self, cx: &mut Context<Self>) {
+        let new_locale = match self.state.locale {
+            Locale::Rw => Locale::En,
+            Locale::En => Locale::Rw,
+        };
+        self.set_locale(new_locale, cx);
     }
 
     pub fn switch_to_family_scope(&mut self, cx: &mut Context<Self>) {
@@ -486,6 +493,7 @@ impl RootView {
         self.state.auth_register_step = 1;
         self.state.auth_terms_accepted = false;
         self.state.show_terms_dialog = false;
+        self.state.auth_prefs_open = false;
         self.state.google_oauth_pending = false;
         self.state.onboarding_step = OnboardingStep::Choose;
         self.state.auth_password.clear();

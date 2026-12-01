@@ -494,9 +494,9 @@ impl RenderOnce for Popover {
             trigger_slot = trigger_slot.child(trig);
         }
         if !self.disabled {
-            trigger_slot = trigger_slot
-                .cursor_pointer()
-                .on_click(move |_ev, window, cx| {
+            trigger_slot = trigger_slot.cursor_pointer();
+            if !(is_open && self.content.is_some() && self.close_on_outside_click) {
+                trigger_slot = trigger_slot.on_click(move |_ev, window, cx| {
                     let next = !is_open;
                     if !is_controlled {
                         state_toggle.update(cx, |v, cx| {
@@ -508,6 +508,7 @@ impl RenderOnce for Popover {
                         cb(&next, window, cx);
                     }
                 });
+            }
         }
 
         let mut root = div()
@@ -533,6 +534,7 @@ impl RenderOnce for Popover {
             let mut popup_box = apply_anchored_position(
                 div()
                     .id(ElementId::Name(format!("{}-popover-popup", self.id).into()))
+                    .occlude()
                     .absolute(),
                 side,
                 side_offset,

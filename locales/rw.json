@@ -98,7 +98,11 @@
     "password_required": "Ijambo ry'ibanga rirakenewe.",
     "passwords_mismatch": "Amagambo y'ibanga ntabwo ahura.",
     "back_to_welcome": "Subira Inyuma",
-    "google_no_password_hint": "Iyi konti ikoresha Google. Nyamuneka komeza ukoresheje Google."
+    "google_no_password_hint": "Iyi konti ikoresha Google. Nyamuneka komeza ukoresheje Google.",
+    "language_label": "Ururimi",
+    "theme_label": "Insanganyamatsiko",
+    "locale_english": "English",
+    "locale_kinyarwanda": "Kinyarwanda"
   },
   "onboarding": {
     "title": "Murakaza neza muri Umuryango Ledger",

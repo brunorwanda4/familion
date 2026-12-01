@@ -1,5 +1,5 @@
 //! View builders for the Welcome, Login (`WELCOME BACK`), 3-Step Register (`CREATE ACCOUNT`),
-//! rounded input controls, and Terms & Privacy modal dialog.
+//! and rounded input controls.
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -12,10 +12,7 @@ use super::auth::AuthResponsiveLayout;
 use super::auth_inputs::AuthInputs;
 use crate::RootView;
 use crate::assets::AppAssets;
-use crate::common::{
-    Button, ButtonSize, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter,
-    DialogHeader, DialogTitle, Input, InputState, PhoneInput, Separator, Spinner,
-};
+use crate::common::{Checkbox, Input, InputState, PhoneInput, Separator, Spinner};
 use crate::components::icon::{BrandMark, IconSize, IconTone, brand_mark, brand_wordmark};
 use crate::state::{AppState, AuthViewMode};
 use crate::theme::{SemanticTheme, ThemeMode};
@@ -526,55 +523,6 @@ fn render_step_progress_bar(
         }))
 }
 
-pub(crate) fn render_terms_dialog(
-    state: &AppState,
-    theme: &SemanticTheme,
-    cx: &Context<RootView>,
-) -> impl IntoElement {
-    let close_label = umuryango_i18n::t(state.locale, "common.close");
-    Dialog::new("auth-terms-dialog")
-        .open(state.show_terms_dialog)
-        .on_open_change(cx.listener(|this, open: &bool, _, cx| {
-            this.state.show_terms_dialog = *open;
-            cx.notify();
-        }))
-        .content(
-            DialogContent::new("auth-terms-dialog-content")
-                .rounded(px(14.0))
-                .theme(theme)
-                .child(
-                    DialogHeader::new()
-                        .child(
-                            DialogTitle::new(umuryango_i18n::t(
-                                state.locale,
-                                "auth.terms_dialog_title",
-                            ))
-                            .theme(theme),
-                        )
-                        .child(
-                            DialogDescription::new(umuryango_i18n::t(
-                                state.locale,
-                                "auth.terms_dialog_body",
-                            ))
-                            .theme(theme),
-                        ),
-                )
-                .child(
-                    DialogFooter::new().theme(theme).child(
-                        Button::new("auth-terms-close-btn")
-                            .size(ButtonSize::Sm)
-                            .rounded(px(10.0))
-                            .label(close_label)
-                            .theme(theme)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.state.show_terms_dialog = false;
-                                cx.notify();
-                            })),
-                    ),
-                ),
-        )
-}
-
 fn render_google_button(
     label: String,
     disabled: bool,
@@ -782,7 +730,7 @@ fn field_bg_color(theme: &SemanticTheme) -> gpui_kit::Hsla {
     }
 }
 
-fn field_border_color(theme: &SemanticTheme, is_focused: bool) -> gpui_kit::Hsla {
+pub(super) fn field_border_color(theme: &SemanticTheme, is_focused: bool) -> gpui_kit::Hsla {
     if is_focused {
         theme.primary_hover
     } else if theme.mode == ThemeMode::Dark {
@@ -792,7 +740,7 @@ fn field_border_color(theme: &SemanticTheme, is_focused: bool) -> gpui_kit::Hsla
     }
 }
 
-fn divider_stroke(theme: &SemanticTheme) -> gpui_kit::Hsla {
+pub(super) fn divider_stroke(theme: &SemanticTheme) -> gpui_kit::Hsla {
     if theme.mode == ThemeMode::Dark {
         rgb(0xffffff).opacity(0.14).into()
     } else {

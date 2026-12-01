@@ -4,19 +4,17 @@ use gpui_kit::{
 };
 
 use super::auth_backdrop::AuthBackdrop;
+use super::auth_footer::{render_auth_footer, render_terms_dialog};
 use super::auth_inputs::AuthInputs;
-use super::auth_views::{
-    render_login_view, render_register_view, render_terms_dialog, render_welcome_view,
-};
+use super::auth_views::{render_login_view, render_register_view, render_welcome_view};
 use crate::RootView;
 use crate::common::utils::StyleComposeExt as _;
 use crate::common::{Button, ButtonSize};
 use crate::components::icon::AppIcon;
-use crate::components::lang_toggle::LangToggle;
 use crate::hooks::use_mobile::{MOBILE_BREAKPOINT, viewport_height, viewport_width};
 use crate::safe_area::SafeAreaInsets;
 use crate::state::{AppState, AuthViewMode};
-use crate::theme::{SemanticTheme, ThemeMode};
+use crate::theme::SemanticTheme;
 
 const AUTH_MAX_WIDTH_PX: f32 = 380.0;
 const NARROW_SCREEN_WIDTH_PX: f32 = 420.0;
@@ -103,7 +101,6 @@ impl AuthScreen {
         cx: &Context<RootView>,
     ) -> impl IntoElement {
         let is_register = state.auth_view_mode == AuthViewMode::Register;
-        let is_dark = state.theme_mode == ThemeMode::Dark;
         let show_back = state.auth_view_mode != AuthViewMode::Welcome;
         let layout = AuthResponsiveLayout::compute(
             viewport_width(window),
@@ -138,7 +135,7 @@ impl AuthScreen {
             .font_family(theme.font_family)
             // Geometric dark/light SVG backdrop
             .child(AuthBackdrop::render(window, theme))
-            // Top Bar: Back button (left, when not on Welcome) + Lang & Theme toggles (right)
+            // Top Bar: Back button only when navigating away from Welcome
             .child(
                 div()
                     .w_full()
@@ -146,8 +143,7 @@ impl AuthScreen {
                     .flex()
                     .flex_row()
                     .items_center()
-                    .justify_between()
-                    .gap(px(8.0))
+                    .justify_start()
                     .pt(px(layout.top_bar_pt) + state.safe_area.top_px())
                     .pb(px(8.0))
                     .pl(px(layout.outer_px) + state.safe_area.left_px())
@@ -164,32 +160,8 @@ impl AuthScreen {
                             .on_click(cx.listener(|this, _, _, cx| this.handle_auth_back(cx)))
                             .into_any_element()
                     } else {
-                        div().w(px(1.0)).into_any_element()
-                    })
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(8.0))
-                            .child(LangToggle::render(
-                                "auth-lang-toggle",
-                                state.locale,
-                                theme,
-                                cx,
-                            ))
-                            .child(
-                                Button::new("auth-theme-toggle")
-                                    .outline()
-                                    .size(ButtonSize::IconSm)
-                                    .rounded(px(10.0))
-                                    .icon(if is_dark { AppIcon::Sun } else { AppIcon::Moon })
-                                    .theme(theme)
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.toggle_theme(cx);
-                                    })),
-                            ),
-                    ),
+                        div().h(px(36.0)).w(px(1.0)).into_any_element()
+                    }),
             )
             // Scrollable Main Body
             .child(
@@ -227,10 +199,10 @@ impl AuthScreen {
                         div()
                             .w_full()
                             .mt(px(20.0))
-                            .child(Self::render_terms_footer(state, theme, cx))
+                            .child(render_auth_footer(state, theme, cx))
                     })),
             )
-            // Bottom Terms · Privacy Anchor on taller viewports
+            // Bottom Auth Footer (Language & Theme Popover + Terms · Privacy) on taller viewports
             .children(layout.center_vertically.then(|| {
                 div()
                     .w_full()
@@ -239,37 +211,9 @@ impl AuthScreen {
                     .pb(px(32.0) + state.safe_area.total_bottom_px())
                     .pl(px(layout.outer_px) + state.safe_area.left_px())
                     .pr(px(layout.outer_px) + state.safe_area.right_px())
-                    .child(Self::render_terms_footer(state, theme, cx))
+                    .child(render_auth_footer(state, theme, cx))
             }))
             .child(render_terms_dialog(state, theme, cx))
-    }
-
-    fn render_terms_footer(
-        state: &AppState,
-        theme: &SemanticTheme,
-        cx: &Context<RootView>,
-    ) -> impl IntoElement {
-        let hover_color = theme.text_primary;
-        div()
-            .id("auth-terms-privacy-footer")
-            .w_full()
-            .flex()
-            .justify_center()
-            .child(
-                div()
-                    .id("auth-terms-privacy-trigger")
-                    .px(px(10.0))
-                    .py(px(4.0))
-                    .text_xs()
-                    .text_color(theme.text_muted)
-                    .cursor_pointer()
-                    .hover(move |s| s.text_color(hover_color))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.state.show_terms_dialog = true;
-                        cx.notify();
-                    }))
-                    .child(umuryango_i18n::t(state.locale, "auth.terms_privacy")),
-            )
     }
 }
 
@@ -341,6 +285,12 @@ mod tests {
             "auth.password_required",
             "auth.passwords_mismatch",
             "auth.google_no_password_hint",
+            "auth.language_label",
+            "auth.theme_label",
+            "auth.locale_english",
+            "auth.locale_kinyarwanda",
+            "common.light_mode",
+            "common.dark_mode",
         ] {
             let en = umuryango_i18n::t(Locale::En, key);
             let rw = umuryango_i18n::t(Locale::Rw, key);
