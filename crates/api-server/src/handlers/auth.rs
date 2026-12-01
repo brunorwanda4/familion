@@ -5,6 +5,7 @@ use argon2::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use std::str::FromStr;
 use umuryango_core_domain::models::{FamilyRole, FamilyWithRole, PendingFamilyInvite, User};
 use umuryango_i18n::{Locale, Translator, terms};
@@ -69,7 +70,7 @@ pub struct UpdateLocalePayload {
     pub locale: Locale,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct AuthResponse {
     #[schema(example = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...")]
     pub token: String,
@@ -78,6 +79,164 @@ pub struct AuthResponse {
     pub families: Vec<FamilyWithRole>,
     #[serde(default)]
     pub pending_invites: Vec<PendingFamilyInvite>,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+pub(crate) struct AuthUserRecord {
+    pub id: Uuid,
+    pub email: Option<String>,
+    pub phone: String,
+    pub gender: String,
+    pub full_name: String,
+    pub preferred_locale: String,
+    pub is_active: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+pub(crate) async fn load_auth_response_for_user(
+    db: &PgPool,
+    jwt_secret: &str,
+    user_row: AuthUserRecord,
+    fallback_locale: Locale,
+) -> Result<AuthResponse, ApiError> {
+    let user_locale = Locale::from_str(&user_row.preferred_locale).unwrap_or(fallback_locale);
+    let token = create_jwt(user_row.id, user_locale, jwt_secret, 72)
+        .map_err(|e| ApiError::internal(format!("JWT creation error: {}", e), user_locale))?;
+
+    #[derive(sqlx::FromRow)]
+    struct FamilyRow {
+        id: Uuid,
+        name: String,
+        description: Option<String>,
+        currency: String,
+        role: String,
+        invite_code: Option<String>,
+        joined_at: DateTime<Utc>,
+    }
+
+    let family_rows = sqlx::query_as::<_, FamilyRow>(
+        r#"
+        SELECT f.id, f.name, f.description, f.currency, fm.role::TEXT as role, f.invite_code, fm.joined_at
+        FROM families f
+        JOIN family_members fm ON f.id = fm.family_id
+        WHERE fm.user_id = $1 AND fm.is_active = TRUE
+        ORDER BY fm.joined_at ASC
+        "#,
+    )
+    .bind(user_row.id)
+    .fetch_all(db)
+    .await
+    .unwrap_or_default();
+
+    let families = family_rows
+        .into_iter()
+        .map(|r| {
+            let role = match r.role.to_lowercase().as_str() {
+                "head" => FamilyRole::Head,
+                "custodian" | "treasurer" => FamilyRole::Custodian,
+                _ => FamilyRole::Member,
+            };
+            FamilyWithRole {
+                id: r.id,
+                name: r.name,
+                description: r.description,
+                currency: r.currency,
+                role,
+                invite_code: r.invite_code,
+                joined_at: r.joined_at,
+            }
+        })
+        .collect::<Vec<_>>();
+
+    #[derive(sqlx::FromRow)]
+    struct PendingInviteRow {
+        id: Uuid,
+        family_id: Uuid,
+        family_name: String,
+        invited_by_name: String,
+        invited_phone: String,
+        role: String,
+        status: String,
+        created_at: DateTime<Utc>,
+    }
+
+    let pending_invites = if user_row.phone.trim().is_empty() {
+        Vec::new()
+    } else {
+        let clean_phone = normalize_phone(&user_row.phone);
+        let pending_rows = sqlx::query_as::<_, PendingInviteRow>(
+            r#"
+            SELECT
+                fpi.id,
+                fpi.family_id,
+                f.name as family_name,
+                COALESCE(u.full_name, 'Family Head') as invited_by_name,
+                fpi.invited_phone,
+                fpi.role,
+                fpi.status,
+                fpi.created_at
+            FROM family_phone_invites fpi
+            JOIN families f ON fpi.family_id = f.id
+            LEFT JOIN users u ON fpi.invited_by_user_id = u.id
+            WHERE (fpi.invited_phone = $1 OR fpi.invited_phone = $2)
+              AND fpi.status = 'PENDING'
+            ORDER BY fpi.created_at DESC
+            "#,
+        )
+        .bind(&user_row.phone)
+        .bind(&clean_phone)
+        .fetch_all(db)
+        .await
+        .unwrap_or_default();
+
+        pending_rows
+            .into_iter()
+            .map(|r| {
+                let role = match r.role.to_lowercase().as_str() {
+                    "head" => FamilyRole::Head,
+                    "custodian" | "treasurer" => FamilyRole::Custodian,
+                    _ => FamilyRole::Member,
+                };
+                PendingFamilyInvite {
+                    id: r.id,
+                    family_id: r.family_id,
+                    family_name: r.family_name,
+                    invited_by_name: r.invited_by_name,
+                    invited_phone: r.invited_phone,
+                    role,
+                    status: r.status,
+                    created_at: r.created_at,
+                }
+            })
+            .collect::<Vec<_>>()
+    };
+
+    let phone_number = if user_row.phone.trim().is_empty() {
+        None
+    } else {
+        Some(user_row.phone.clone())
+    };
+
+    let user = User {
+        id: user_row.id,
+        email: user_row.email,
+        phone: user_row.phone,
+        phone_number,
+        gender: user_row.gender,
+        full_name: user_row.full_name,
+        preferred_locale: user_locale,
+        is_active: user_row.is_active,
+        created_at: user_row.created_at,
+        updated_at: user_row.updated_at,
+    };
+
+    Ok(AuthResponse {
+        token,
+        user,
+        families,
+        pending_invites,
+    })
 }
 
 /// Register a new user and provision their default personal cash wallet
@@ -342,22 +501,22 @@ pub async fn login(
     let clean_phone = normalize_phone(raw_login);
 
     #[derive(sqlx::FromRow)]
-    struct UserRow {
+    struct LoginUserRow {
         id: Uuid,
         email: Option<String>,
         phone: String,
         gender: String,
         full_name: String,
-        password_hash: String,
+        password_hash: Option<String>,
         preferred_locale: String,
         is_active: bool,
         created_at: DateTime<Utc>,
         updated_at: DateTime<Utc>,
     }
 
-    let row = sqlx::query_as::<_, UserRow>(
+    let row = sqlx::query_as::<_, LoginUserRow>(
         r#"
-        SELECT id, email, phone, gender, full_name, password_hash, preferred_locale::TEXT as preferred_locale, is_active, created_at, updated_at
+        SELECT id, email, COALESCE(phone, '') as phone, gender, full_name, password_hash, preferred_locale::TEXT as preferred_locale, is_active, created_at, updated_at
         FROM users
         WHERE phone = $1 OR phone = $2 OR email = $2
         "#,
@@ -382,8 +541,13 @@ pub async fn login(
         return Err(ApiError::forbidden(msg, loc));
     }
 
+    let Some(password_hash) = user_row.password_hash.as_deref() else {
+        let msg = umuryango_i18n::t(loc, "auth.google_no_password_hint");
+        return Err(ApiError::unauthorized(msg, loc));
+    };
+
     // Verify Argon2 password hash
-    let parsed_hash = PasswordHash::new(&user_row.password_hash)
+    let parsed_hash = PasswordHash::new(password_hash)
         .map_err(|e| ApiError::internal(format!("Invalid stored password hash: {}", e), loc))?;
 
     if Argon2::default()
@@ -394,134 +558,25 @@ pub async fn login(
         return Err(ApiError::unauthorized(msg, loc));
     }
 
-    let user_locale = Locale::from_str(&user_row.preferred_locale).unwrap_or(loc);
-    let token = create_jwt(user_row.id, user_locale, &data.jwt_secret, 72)
-        .map_err(|e| ApiError::internal(format!("JWT creation error: {}", e), user_locale))?;
-
-    // Load user's joined families
-    #[derive(sqlx::FromRow)]
-    struct FamilyRow {
-        id: Uuid,
-        name: String,
-        description: Option<String>,
-        currency: String,
-        role: String,
-        invite_code: Option<String>,
-        joined_at: DateTime<Utc>,
-    }
-
-    let family_rows = sqlx::query_as::<_, FamilyRow>(
-        r#"
-        SELECT f.id, f.name, f.description, f.currency, fm.role::TEXT as role, f.invite_code, fm.joined_at
-        FROM families f
-        JOIN family_members fm ON f.id = fm.family_id
-        WHERE fm.user_id = $1 AND fm.is_active = TRUE
-        ORDER BY fm.joined_at ASC
-        "#,
+    let auth = load_auth_response_for_user(
+        &data.db,
+        &data.jwt_secret,
+        AuthUserRecord {
+            id: user_row.id,
+            email: user_row.email,
+            phone: user_row.phone,
+            gender: user_row.gender,
+            full_name: user_row.full_name,
+            preferred_locale: user_row.preferred_locale,
+            is_active: user_row.is_active,
+            created_at: user_row.created_at,
+            updated_at: user_row.updated_at,
+        },
+        loc,
     )
-    .bind(user_row.id)
-    .fetch_all(&data.db)
-    .await
-    .unwrap_or_default();
+    .await?;
 
-    let families = family_rows
-        .into_iter()
-        .map(|r| {
-            let role = match r.role.to_lowercase().as_str() {
-                "head" => FamilyRole::Head,
-                "custodian" | "treasurer" => FamilyRole::Custodian,
-                _ => FamilyRole::Member,
-            };
-            FamilyWithRole {
-                id: r.id,
-                name: r.name,
-                description: r.description,
-                currency: r.currency,
-                role,
-                invite_code: r.invite_code,
-                joined_at: r.joined_at,
-            }
-        })
-        .collect::<Vec<_>>();
-
-    // Load any pending family phone invites
-    #[derive(sqlx::FromRow)]
-    struct PendingInviteRow {
-        id: Uuid,
-        family_id: Uuid,
-        family_name: String,
-        invited_by_name: String,
-        invited_phone: String,
-        role: String,
-        status: String,
-        created_at: DateTime<Utc>,
-    }
-
-    let pending_rows = sqlx::query_as::<_, PendingInviteRow>(
-        r#"
-        SELECT
-            fpi.id,
-            fpi.family_id,
-            f.name as family_name,
-            COALESCE(u.full_name, 'Family Head') as invited_by_name,
-            fpi.invited_phone,
-            fpi.role,
-            fpi.status,
-            fpi.created_at
-        FROM family_phone_invites fpi
-        JOIN families f ON fpi.family_id = f.id
-        LEFT JOIN users u ON fpi.invited_by_user_id = u.id
-        WHERE (fpi.invited_phone = $1 OR fpi.invited_phone = $2)
-          AND fpi.status = 'PENDING'
-        ORDER BY fpi.created_at DESC
-        "#,
-    )
-    .bind(&user_row.phone)
-    .bind(&clean_phone)
-    .fetch_all(&data.db)
-    .await
-    .unwrap_or_default();
-
-    let pending_invites = pending_rows
-        .into_iter()
-        .map(|r| {
-            let role = match r.role.to_lowercase().as_str() {
-                "head" => FamilyRole::Head,
-                "custodian" | "treasurer" => FamilyRole::Custodian,
-                _ => FamilyRole::Member,
-            };
-            PendingFamilyInvite {
-                id: r.id,
-                family_id: r.family_id,
-                family_name: r.family_name,
-                invited_by_name: r.invited_by_name,
-                invited_phone: r.invited_phone,
-                role,
-                status: r.status,
-                created_at: r.created_at,
-            }
-        })
-        .collect::<Vec<_>>();
-
-    let user = User {
-        id: user_row.id,
-        email: user_row.email,
-        phone: user_row.phone.clone(),
-        phone_number: Some(user_row.phone),
-        gender: user_row.gender,
-        full_name: user_row.full_name,
-        preferred_locale: user_locale,
-        is_active: user_row.is_active,
-        created_at: user_row.created_at,
-        updated_at: user_row.updated_at,
-    };
-
-    Ok(HttpResponse::Ok().json(AuthResponse {
-        token,
-        user,
-        families,
-        pending_invites,
-    }))
+    Ok(HttpResponse::Ok().json(auth))
 }
 
 /// Update preferred language (rw / en) for the authenticated user

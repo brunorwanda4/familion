@@ -3,7 +3,10 @@ pub mod client;
 pub mod endpoints;
 pub mod realtime;
 
-pub use auth::AuthSession;
+pub use auth::{
+    AuthSession, CheckPhoneRequest, CheckPhoneResponse, GooglePollResponse, GoogleStartRequest,
+    GoogleStartResponse,
+};
 pub use client::{
     ApiClient, ApiClientError, AuthResponse, CreateCategoryRequest, CreateFamilyRequest,
     CreateFamilyResponse, CreateLoanRequest, CreatePlanRequest, CreateProjectRequest,

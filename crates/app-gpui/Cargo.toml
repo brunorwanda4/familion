@@ -33,7 +33,7 @@ uuid = { workspace = true }
 chrono = { workspace = true }
 rust_decimal = { workspace = true }
 tracing = { workspace = true }
-gpui-kit = { version = "0.10.0", features = ["component"] }
+gpui-kit = { version = "0.12.0", features = ["component"] }
 semver = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }

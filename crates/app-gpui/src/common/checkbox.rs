@@ -10,7 +10,8 @@ use gpui_kit::component::StyledExt as _;
 pub use gpui_kit::component::checkbox::Checkbox as KitCheckbox;
 use gpui_kit::{
     App, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    RenderOnce, SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Window, div, px,
+    Pixels, RenderOnce, SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Window,
+    div, px,
 };
 
 use crate::common::label::{Label, LabelMode};
@@ -53,6 +54,7 @@ pub struct Checkbox {
     id: ElementId,
     state: CheckedState,
     label: Option<SharedString>,
+    box_radius: Option<Pixels>,
     disabled: bool,
     invalid: bool,
     focus_handle: Option<FocusHandle>,
@@ -67,6 +69,7 @@ impl Checkbox {
             id: id.into(),
             state: CheckedState::Unchecked,
             label: None,
+            box_radius: None,
             disabled: false,
             invalid: false,
             focus_handle: None,
@@ -88,6 +91,11 @@ impl Checkbox {
 
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    pub fn box_radius(mut self, radius: impl Into<Pixels>) -> Self {
+        self.box_radius = Some(radius.into());
         self
     }
 
@@ -161,7 +169,7 @@ impl RenderOnce for Checkbox {
             .items_center()
             .justify_center()
             .size(px(18.0)) // size-4.5
-            .rounded(PresetRadius::NONE)
+            .rounded(self.box_radius.unwrap_or(PresetRadius::NONE))
             .border_1()
             .border_color(border)
             .bg(bg)

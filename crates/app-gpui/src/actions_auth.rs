@@ -11,8 +11,11 @@ use umuryango_i18n::{Translator, terms};
 use uuid::Uuid;
 
 use crate::RootView;
+use crate::actions_auth_oauth::normalize_rw_phone_input;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::api_bridge::ApiBridge;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::state::AuthViewMode;
 use crate::state::{OnboardingStep, Screen};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -153,7 +156,7 @@ impl RootView {
             .detach();
         }
 
-        self.auth_inputs.clear_passwords(window, cx);
+        self.auth_inputs.clear_all(window, cx);
         self.onboarding_inputs.clear_all(window, cx);
         self.quick_entry_inputs.reset(window, cx);
         self.entity_modal_inputs.reset(window, cx);
@@ -162,27 +165,25 @@ impl RootView {
         cx.notify();
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn handle_session_expired(&mut self, cx: &mut Context<Self>) {
         let locale = self.state.locale;
         self.state.reset_session();
 
-        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(ref db) = self.db
+            && let Ok(locked) = db.lock()
         {
-            if let Some(ref db) = self.db
-                && let Ok(locked) = db.lock()
-            {
-                crate::state::AppState::clear_session_in_db(&locked);
-                self.state.save_navigation_to_db(&locked);
-            }
-            let client = self.api.client.clone();
-            let fut = self.api.run(async move {
-                client.set_token(None).await;
-            });
-            cx.spawn(async move |_, _| {
-                fut.await;
-            })
-            .detach();
+            crate::state::AppState::clear_session_in_db(&locked);
+            self.state.save_navigation_to_db(&locked);
         }
+        let client = self.api.client.clone();
+        let fut = self.api.run(async move {
+            client.set_token(None).await;
+        });
+        cx.spawn(async move |_, _| {
+            fut.await;
+        })
+        .detach();
 
         self.state
             .set_toast(umuryango_i18n::t(locale, "auth.session_expired"), true);
@@ -257,6 +258,7 @@ impl RootView {
         cx.spawn(async move |this, cx| {
             let res = fut.await;
             let _ = this.update(cx, |this, cx| {
+                this.startup_verify_pending = false;
                 match res {
                     Ok(snap) => {
                         this.state.apply_scope_snapshot(snap);
@@ -265,12 +267,18 @@ impl RootView {
                     Err(err) => {
                         if err.is_unauthorized() {
                             this.handle_session_expired(cx);
+                            if this.startup_min_elapsed {
+                                this.finish_startup_loading(cx);
+                            }
                             return;
                         }
                         if err.is_network_error() {
                             this.state.sync_status = SyncStatus::Offline;
                         }
                     }
+                }
+                if this.startup_min_elapsed {
+                    this.finish_startup_loading(cx);
                 }
                 cx.notify();
             });
@@ -283,15 +291,15 @@ impl RootView {
             return;
         }
         let locale = self.state.locale;
-        let phone = self.state.auth_phone.trim().to_string();
+        let phone = match normalize_rw_phone_input(&self.state.auth_phone) {
+            Ok(p) => p,
+            Err(key) => {
+                self.state.set_toast(umuryango_i18n::t(locale, key), true);
+                cx.notify();
+                return;
+            }
+        };
         let password = self.state.auth_password.clone();
-
-        if phone.is_empty() {
-            self.state
-                .set_toast(umuryango_i18n::t(locale, "auth.phone_required"), true);
-            cx.notify();
-            return;
-        }
         if password.is_empty() {
             self.state
                 .set_toast(umuryango_i18n::t(locale, "auth.password_required"), true);
@@ -335,6 +343,7 @@ impl RootView {
         }
         #[cfg(target_arch = "wasm32")]
         {
+            let _ = phone;
             self.state
                 .set_toast(umuryango_i18n::t(locale, "errors.network_offline"), true);
             cx.notify();
@@ -347,7 +356,6 @@ impl RootView {
         }
         let locale = self.state.locale;
         let full_name = self.state.auth_full_name.trim().to_string();
-        let phone = self.state.auth_phone.trim().to_string();
         let password = self.state.auth_password.clone();
         let confirm = self.state.auth_confirm_password.clone();
         #[cfg(not(target_arch = "wasm32"))]
@@ -359,9 +367,17 @@ impl RootView {
             cx.notify();
             return;
         }
-        if phone.is_empty() {
+        let phone = match normalize_rw_phone_input(&self.state.auth_phone) {
+            Ok(p) => p,
+            Err(key) => {
+                self.state.set_toast(umuryango_i18n::t(locale, key), true);
+                cx.notify();
+                return;
+            }
+        };
+        if !self.state.auth_terms_accepted {
             self.state
-                .set_toast(umuryango_i18n::t(locale, "auth.phone_required"), true);
+                .set_toast(umuryango_i18n::t(locale, "auth.terms_required"), true);
             cx.notify();
             return;
         }
@@ -418,6 +434,7 @@ impl RootView {
         }
         #[cfg(target_arch = "wasm32")]
         {
+            let _ = phone;
             self.state
                 .set_toast(umuryango_i18n::t(locale, "errors.network_offline"), true);
             cx.notify();
@@ -425,7 +442,7 @@ impl RootView {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn apply_auth_response(
+    pub(crate) fn apply_auth_response(
         &mut self,
         auth: AuthResponse,
         fallback_phone: String,
@@ -465,6 +482,11 @@ impl RootView {
         self.state.auth_token = Some(auth.token);
         self.state.is_authenticated = true;
         self.state.auth_mode_register = false;
+        self.state.auth_view_mode = AuthViewMode::Welcome;
+        self.state.auth_register_step = 1;
+        self.state.auth_terms_accepted = false;
+        self.state.show_terms_dialog = false;
+        self.state.google_oauth_pending = false;
         self.state.onboarding_step = OnboardingStep::Choose;
         self.state.auth_password.clear();
         self.state.auth_confirm_password.clear();

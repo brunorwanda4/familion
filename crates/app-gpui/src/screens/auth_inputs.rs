@@ -1,18 +1,15 @@
-//! Editable input entities for the Login / Register forms.
+//! Editable input entities for the Welcome / Login / 3-Step Register forms.
 //!
 //! Every keystroke is mirrored into `AppState` (`auth_*` fields) so the submit
-//! handlers keep reading plain strings, and Enter in any field submits the
-//! active form.
+//! handlers keep reading plain strings, and Enter in any field dispatches the
+//! active step/form action.
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
+use umuryango_i18n::Locale;
 
 use crate::RootView;
-use crate::state::AppState;
-
-const PHONE_PLACEHOLDER: &str = "+250 788 000 000";
-const NAME_PLACEHOLDER: &str = "Full Name";
-const PASSWORD_PLACEHOLDER: &str = "••••••••";
+use crate::state::{AppState, AuthViewMode};
 
 pub struct AuthInputs {
     pub full_name: Entity<InputState>,
@@ -23,18 +20,23 @@ pub struct AuthInputs {
 }
 
 impl AuthInputs {
-    pub fn new(window: &mut Window, cx: &mut Context<RootView>) -> Self {
-        let full_name = cx.new(|cx| InputState::new(window, cx).placeholder(NAME_PLACEHOLDER));
-        let phone = cx.new(|cx| InputState::new(window, cx).placeholder(PHONE_PLACEHOLDER));
+    pub fn new(locale: Locale, window: &mut Window, cx: &mut Context<RootView>) -> Self {
+        let name_ph = umuryango_i18n::t(locale, "auth.full_name");
+        let phone_ph = umuryango_i18n::t(locale, "auth.phone_number");
+        let pass_ph = umuryango_i18n::t(locale, "auth.password");
+        let confirm_ph = umuryango_i18n::t(locale, "auth.confirm_password");
+
+        let full_name = cx.new(|cx| InputState::new(window, cx).placeholder(name_ph));
+        let phone = cx.new(|cx| InputState::new(window, cx).placeholder(phone_ph));
         let password = cx.new(|cx| {
             InputState::new(window, cx)
                 .masked(true)
-                .placeholder(PASSWORD_PLACEHOLDER)
+                .placeholder(pass_ph)
         });
         let confirm_password = cx.new(|cx| {
             InputState::new(window, cx)
                 .masked(true)
-                .placeholder(PASSWORD_PLACEHOLDER)
+                .placeholder(confirm_ph)
         });
 
         let subscriptions = vec![
@@ -59,9 +61,17 @@ impl AuthInputs {
         self.confirm_password
             .update(cx, |input, cx| input.set_value("", window, cx));
     }
+
+    pub fn clear_all(&self, window: &mut Window, cx: &mut Context<RootView>) {
+        self.full_name
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.phone
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.clear_passwords(window, cx);
+    }
 }
 
-/// Mirrors an input's value into `AppState`, refreshes focus borders, and submits on Enter.
+/// Mirrors an input's value into `AppState`, refreshes focus borders, and dispatches Enter.
 fn bind(
     input: &Entity<InputState>,
     apply: fn(&mut AppState, String),
@@ -74,13 +84,17 @@ fn bind(
                 let value = input.read(cx).value().to_string();
                 apply(&mut this.state, value);
             }
-            InputEvent::PressEnter { .. } => {
-                if this.state.auth_mode_register {
-                    this.handle_register_submit(cx);
-                } else {
-                    this.handle_login_submit(cx);
+            InputEvent::PressEnter { .. } => match this.state.auth_view_mode {
+                AuthViewMode::Welcome => this.handle_welcome_continue(cx),
+                AuthViewMode::Login => this.handle_login_submit(cx),
+                AuthViewMode::Register => {
+                    if this.state.auth_register_step < 3 {
+                        this.handle_register_next_step(cx);
+                    } else {
+                        this.handle_register_submit(cx);
+                    }
                 }
-            }
+            },
             InputEvent::Focus | InputEvent::Blur => {
                 cx.notify();
             }

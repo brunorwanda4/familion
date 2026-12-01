@@ -1,4 +1,8 @@
 use serde::{Deserialize, Serialize};
+use umuryango_i18n::Locale;
+
+use crate::client::{ApiClient, ApiClientError, AuthResponse};
+use crate::endpoints::ApiEndpoints;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AuthSession {
@@ -16,5 +20,125 @@ impl AuthSession {
 
     pub fn is_authenticated(&self) -> bool {
         self.token.is_some()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CheckPhoneRequest {
+    pub phone: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CheckPhoneResponse {
+    pub exists: bool,
+    pub normalized_phone: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GoogleStartRequest {
+    pub preferred_locale: Option<Locale>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GoogleStartResponse {
+    pub auth_url: String,
+    pub state: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GooglePollResponse {
+    pub status: String,
+    #[serde(default)]
+    pub auth: Option<AuthResponse>,
+    #[serde(default)]
+    pub is_new_account: bool,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+impl ApiClient {
+    pub async fn check_phone(&self, phone: &str) -> Result<CheckPhoneResponse, ApiClientError> {
+        let url = format!("{}{}", self.base_url, ApiEndpoints::CHECK_PHONE);
+        let req = CheckPhoneRequest {
+            phone: phone.to_string(),
+        };
+        let resp = self
+            .http
+            .post(&url)
+            .headers(self.build_headers(None).await)
+            .json(&req)
+            .send()
+            .await?;
+        Self::handle_response(resp).await
+    }
+
+    pub async fn start_google_auth(
+        &self,
+        preferred_locale: Option<Locale>,
+    ) -> Result<GoogleStartResponse, ApiClientError> {
+        let url = format!("{}{}", self.base_url, ApiEndpoints::GOOGLE_START);
+        let req = GoogleStartRequest { preferred_locale };
+        let resp = self
+            .http
+            .post(&url)
+            .headers(self.build_headers(None).await)
+            .json(&req)
+            .send()
+            .await?;
+        Self::handle_response(resp).await
+    }
+
+    pub async fn poll_google_auth(
+        &self,
+        state: &str,
+    ) -> Result<GooglePollResponse, ApiClientError> {
+        let url = format!(
+            "{}{}?state={}",
+            self.base_url,
+            ApiEndpoints::GOOGLE_POLL,
+            state
+        );
+        let resp = self
+            .http
+            .get(&url)
+            .headers(self.build_headers(None).await)
+            .send()
+            .await?;
+        let parsed = Self::handle_response::<GooglePollResponse>(resp).await?;
+        if let Some(ref auth) = parsed.auth {
+            self.set_token(Some(auth.token.clone())).await;
+        }
+        Ok(parsed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn serializes_check_phone_and_google_dtos() {
+        let check_req = serde_json::to_value(&CheckPhoneRequest {
+            phone: "+250788123456".to_string(),
+        })
+        .expect("serialize check_phone");
+        assert_eq!(check_req["phone"], "+250788123456");
+
+        let check_resp: CheckPhoneResponse =
+            serde_json::from_str(r#"{"exists":true,"normalized_phone":"+250788123456"}"#)
+                .expect("deserialize check_phone response");
+        assert!(check_resp.exists);
+        assert_eq!(check_resp.normalized_phone, "+250788123456");
+
+        let start_resp: GoogleStartResponse =
+            serde_json::from_str(r#"{"auth_url":"https://accounts.google.com","state":"abc"}"#)
+                .expect("deserialize google_start");
+        assert_eq!(start_resp.state, "abc");
+
+        let poll_resp: GooglePollResponse =
+            serde_json::from_str(r#"{"status":"pending"}"#).expect("deserialize google_poll");
+        assert_eq!(poll_resp.status, "pending");
+        assert!(poll_resp.auth.is_none());
+        assert!(!poll_resp.is_new_account);
     }
 }

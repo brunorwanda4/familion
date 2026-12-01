@@ -1,5 +1,5 @@
 use actix_cors::Cors;
-use actix_web::{App, HttpServer, web, middleware::from_fn};
+use actix_web::{App, HttpServer, middleware::from_fn, web};
 use sqlx::postgres::PgPoolOptions;
 use std::env;
 use tracing_actix_web::TracingLogger;

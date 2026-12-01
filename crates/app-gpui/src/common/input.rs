@@ -186,7 +186,7 @@ pub fn password_field(
 }
 
 /// Eye button that flips the password field between masked and plain text.
-fn mask_toggle(
+pub(crate) fn mask_toggle(
     id: &'static str,
     state: &Entity<InputState>,
     theme: &SemanticTheme,

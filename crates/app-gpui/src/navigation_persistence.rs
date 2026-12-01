@@ -1,9 +1,9 @@
-//! Local persistence for active screen, auth mode (Login vs Register), onboarding step, and pre-auth UI preferences.
+//! Local persistence for active screen, auth view mode (Welcome/Login/Register), onboarding step, and pre-auth UI preferences.
 
 use crate::db_facade::LocalDatabase;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::state::SESSION_KEY_LOCALE;
-use crate::state::{AppState, OnboardingStep, Screen};
+use crate::state::{AppState, AuthViewMode, OnboardingStep, Screen};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::theme::{SemanticTheme, ThemeMode};
 #[cfg(not(target_arch = "wasm32"))]
@@ -12,11 +12,32 @@ use umuryango_i18n::Locale;
 #[cfg(not(target_arch = "wasm32"))]
 const NAV_KEY_CURRENT_SCREEN: &str = "nav.current_screen";
 #[cfg(not(target_arch = "wasm32"))]
+const NAV_KEY_AUTH_VIEW_MODE: &str = "nav.auth_view_mode";
+#[cfg(not(target_arch = "wasm32"))]
 const NAV_KEY_AUTH_MODE_REGISTER: &str = "nav.auth_mode_register";
 #[cfg(not(target_arch = "wasm32"))]
 const NAV_KEY_ONBOARDING_STEP: &str = "nav.onboarding_step";
 #[cfg(not(target_arch = "wasm32"))]
 const UI_KEY_THEME_MODE: &str = "ui.theme_mode";
+
+impl AuthViewMode {
+    pub fn as_slug(self) -> &'static str {
+        match self {
+            AuthViewMode::Welcome => "welcome",
+            AuthViewMode::Login => "login",
+            AuthViewMode::Register => "register",
+        }
+    }
+
+    pub fn from_slug(slug: &str) -> Option<Self> {
+        match slug.trim().to_ascii_lowercase().as_str() {
+            "welcome" => Some(AuthViewMode::Welcome),
+            "login" => Some(AuthViewMode::Login),
+            "register" => Some(AuthViewMode::Register),
+            _ => None,
+        }
+    }
+}
 
 impl OnboardingStep {
     /// Stable lowercase slug persisted in local SQLite `app_config`.
@@ -80,16 +101,22 @@ impl Screen {
 }
 
 impl AppState {
-    /// Persists the current screen, auth mode (Login vs Register), onboarding step, and locale into SQLite `app_config`.
+    /// Persists the current screen, auth mode (Welcome/Login/Register), onboarding step, and locale into SQLite `app_config`.
     #[cfg(target_arch = "wasm32")]
     pub fn save_navigation_to_db(&self, _db: &LocalDatabase) {}
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn save_navigation_to_db(&self, db: &LocalDatabase) {
+        let effective_view = if self.auth_mode_register {
+            AuthViewMode::Register
+        } else {
+            self.auth_view_mode
+        };
         let _ = db.set_config(NAV_KEY_CURRENT_SCREEN, self.current_screen.as_slug());
+        let _ = db.set_config(NAV_KEY_AUTH_VIEW_MODE, effective_view.as_slug());
         let _ = db.set_config(
             NAV_KEY_AUTH_MODE_REGISTER,
-            if self.auth_mode_register {
+            if effective_view == AuthViewMode::Register {
                 "true"
             } else {
                 "false"
@@ -112,11 +139,11 @@ impl AppState {
         let _ = db.set_config(UI_KEY_THEME_MODE, mode_str);
     }
 
-    /// Restores the last visited screen, Login/Register mode, onboarding step, and pre-auth UI preferences.
+    /// Restores the last visited screen, Welcome/Login/Register mode, onboarding step, and pre-auth UI preferences.
     ///
     /// Must be called after `restore_session_from_db`:
     /// - When unauthenticated, never restores an authenticated-only screen (stays on `Screen::Auth`),
-    ///   while honoring `auth_mode_register`, locale, and theme mode.
+    ///   while honoring `auth_view_mode`, `auth_mode_register`, locale, and theme mode.
     /// - When authenticated, restores the last authenticated screen (defaulting to `Screen::Dashboard`).
     #[cfg(target_arch = "wasm32")]
     pub fn restore_navigation_from_db(&mut self, _db: &LocalDatabase) {}
@@ -130,9 +157,23 @@ impl AppState {
             };
         }
 
-        if let Ok(Some(register_flag)) = db.get_config(NAV_KEY_AUTH_MODE_REGISTER) {
-            self.auth_mode_register = register_flag.eq_ignore_ascii_case("true");
-        }
+        let reg_flag = db
+            .get_config(NAV_KEY_AUTH_MODE_REGISTER)
+            .ok()
+            .flatten()
+            .is_some_and(|flag| flag.eq_ignore_ascii_case("true"));
+        let saved_view = db
+            .get_config(NAV_KEY_AUTH_VIEW_MODE)
+            .ok()
+            .flatten()
+            .and_then(|slug| AuthViewMode::from_slug(&slug));
+
+        self.auth_view_mode = if reg_flag {
+            AuthViewMode::Register
+        } else {
+            saved_view.unwrap_or(AuthViewMode::Welcome)
+        };
+        self.auth_mode_register = self.auth_view_mode == AuthViewMode::Register;
 
         if !self.is_authenticated {
             if let Ok(Some(mode)) = db.get_config(UI_KEY_THEME_MODE) {
@@ -199,6 +240,15 @@ mod tests {
         }
         assert_eq!(Screen::from_slug("unknown-screen"), None);
 
+        for mode in [
+            AuthViewMode::Welcome,
+            AuthViewMode::Login,
+            AuthViewMode::Register,
+        ] {
+            assert_eq!(AuthViewMode::from_slug(mode.as_slug()), Some(mode));
+        }
+        assert_eq!(AuthViewMode::from_slug("unknown-auth-mode"), None);
+
         for step in [
             OnboardingStep::Choose,
             OnboardingStep::CreateFamily,
@@ -213,10 +263,12 @@ mod tests {
     fn restores_register_mode_when_closed_on_register_screen() {
         let db = LocalDatabase::open_in_memory().expect("in-memory db");
 
-        let mut first_run = AppState::default();
-        first_run.current_screen = Screen::Auth;
-        first_run.auth_mode_register = true;
-        first_run.locale = Locale::En;
+        let mut first_run = AppState {
+            current_screen: Screen::Auth,
+            auth_mode_register: true,
+            locale: Locale::En,
+            ..Default::default()
+        };
         first_run.set_theme_mode(ThemeMode::Dark, Some(&db));
         first_run.save_navigation_to_db(&db);
 
@@ -227,8 +279,33 @@ mod tests {
         assert!(!reopened.is_authenticated);
         assert_eq!(reopened.current_screen, Screen::Auth);
         assert!(reopened.auth_mode_register);
+        assert_eq!(reopened.auth_view_mode, AuthViewMode::Register);
         assert_eq!(reopened.locale, Locale::En);
         assert_eq!(reopened.theme_mode, ThemeMode::Dark);
+    }
+
+    #[test]
+    fn restores_welcome_and_login_auth_view_modes() {
+        let db = LocalDatabase::open_in_memory().expect("in-memory db");
+
+        let mut first_run = AppState {
+            current_screen: Screen::Auth,
+            auth_view_mode: AuthViewMode::Login,
+            auth_mode_register: false,
+            ..Default::default()
+        };
+        first_run.save_navigation_to_db(&db);
+
+        let mut reopened = AppState::default();
+        assert!(reopened.restore_session_from_db(&db).is_none());
+        reopened.restore_navigation_from_db(&db);
+        assert_eq!(reopened.auth_view_mode, AuthViewMode::Login);
+        assert!(!reopened.auth_mode_register);
+
+        first_run.auth_view_mode = AuthViewMode::Welcome;
+        first_run.save_navigation_to_db(&db);
+        reopened.restore_navigation_from_db(&db);
+        assert_eq!(reopened.auth_view_mode, AuthViewMode::Welcome);
     }
 
     #[test]
@@ -245,6 +322,7 @@ mod tests {
 
         assert_eq!(reopened.current_screen, Screen::Auth);
         assert!(reopened.auth_mode_register);
+        assert_eq!(reopened.auth_view_mode, AuthViewMode::Register);
     }
 
     #[test]
@@ -316,6 +394,7 @@ mod tests {
 
         assert_eq!(reopened.current_screen, Screen::Auth);
         assert!(!reopened.auth_mode_register);
+        assert_eq!(reopened.auth_view_mode, AuthViewMode::Welcome);
         assert_eq!(reopened.onboarding_step, OnboardingStep::Choose);
     }
 }

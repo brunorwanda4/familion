@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod auth_oauth;
 pub mod categories;
 pub mod families;
 pub mod projects;

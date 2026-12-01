@@ -1,4 +1,5 @@
 mod actions_auth;
+mod actions_auth_oauth;
 mod actions_ledger;
 pub mod api_bridge;
 pub mod assets;
@@ -11,12 +12,15 @@ mod navigation_persistence;
 pub mod safe_area;
 pub mod screens;
 pub mod state;
+mod state_persistence;
 pub mod theme;
 pub mod updater;
 pub mod web;
 pub use web::mount_gpui_app;
 
 use std::sync::{Arc, Mutex};
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Duration;
 
 use api_bridge::ApiBridge;
 use common::{
@@ -36,7 +40,7 @@ use gpui_kit::{
 pub use safe_area::SafeAreaInsets;
 use screens::auth_inputs::AuthInputs;
 use screens::onboarding_inputs::OnboardingInputs;
-use state::{AppState, OnboardingStep, Screen};
+use state::{AppState, AuthViewMode, OnboardingStep, Screen};
 use theme::ThemeMode;
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_api_client::{RealtimeClient, RealtimeHandle};
@@ -48,6 +52,11 @@ pub const APP_ICON_256_PNG: &[u8] = include_bytes!("../assets/icons/icon-256.png
 
 /// Official 256x256 embedded primary brand logo
 pub const APP_LOGO_256_PNG: &[u8] = include_bytes!("../assets/icons/logo-256.png");
+
+#[cfg(not(target_arch = "wasm32"))]
+const SPLASH_MIN_DURATION: Duration = Duration::from_millis(900);
+#[cfg(not(target_arch = "wasm32"))]
+const SPLASH_MAX_WAIT_DURATION: Duration = Duration::from_millis(2500);
 
 pub struct RootView {
     pub state: AppState,
@@ -62,6 +71,13 @@ pub struct RootView {
     pub money_category_inputs: MoneyCategoryInputs,
     protected_focus: FocusHandle,
     is_mobile_viewport: bool,
+    is_startup_loading: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    startup_min_elapsed: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    startup_verify_pending: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    _startup_tasks: Vec<Task<()>>,
     toast_scheduled_id: u64,
     _toast_timer_task: Option<Task<()>>,
     _viewport_sub: Subscription,
@@ -94,6 +110,8 @@ impl RootView {
             state.restore_navigation_from_db(&locked);
             token
         });
+        #[cfg(not(target_arch = "wasm32"))]
+        let has_restored_token = restored_token.is_some();
 
         let api = ApiBridge::new(state.locale);
         state.api_base_url = api.base_url();
@@ -106,7 +124,7 @@ impl RootView {
         };
 
         let locale = state.locale;
-        let auth_inputs = AuthInputs::new(window, cx);
+        let auth_inputs = AuthInputs::new(locale, window, cx);
         let onboarding_inputs = OnboardingInputs::new(locale, window, cx);
         let navbar_inputs = NavbarInputs::new(locale, window, cx);
         let quick_entry_inputs = QuickEntryInputs::new(window, cx);
@@ -167,17 +185,67 @@ impl RootView {
             money_category_inputs,
             protected_focus,
             is_mobile_viewport: initial_mobile,
+            is_startup_loading: cfg!(not(target_arch = "wasm32")),
+            #[cfg(not(target_arch = "wasm32"))]
+            startup_min_elapsed: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            startup_verify_pending: has_restored_token,
+            #[cfg(not(target_arch = "wasm32"))]
+            _startup_tasks: Vec::new(),
             toast_scheduled_id: 0,
             _toast_timer_task: None,
             _viewport_sub: viewport_sub,
         };
 
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(token) = restored_token {
-            view.verify_restored_session(token, cx);
+        {
+            crate::safe_area::platform::set_system_bars_contrast(false);
+            if let Some(token) = restored_token {
+                view.verify_restored_session(token, cx);
+            }
+            view.schedule_startup_splash(has_restored_token, cx);
         }
 
         view
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn finish_startup_loading(&mut self, cx: &mut Context<Self>) {
+        if !self.is_startup_loading {
+            return;
+        }
+        self.is_startup_loading = false;
+        self._startup_tasks.clear();
+        crate::safe_area::platform::set_system_bars_contrast(
+            self.state.theme_mode != ThemeMode::Dark,
+        );
+        cx.notify();
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn schedule_startup_splash(&mut self, has_restored_token: bool, cx: &mut Context<Self>) {
+        let min_task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SPLASH_MIN_DURATION).await;
+            let _ = this.update(cx, |this, cx| {
+                this.startup_min_elapsed = true;
+                if !this.startup_verify_pending {
+                    this.finish_startup_loading(cx);
+                }
+            });
+        });
+        self._startup_tasks.push(min_task);
+
+        if has_restored_token {
+            let max_task = cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(SPLASH_MAX_WAIT_DURATION)
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    this.finish_startup_loading(cx);
+                });
+            });
+            self._startup_tasks.push(max_task);
+        }
     }
 
     pub fn select_screen(&mut self, screen: Screen, cx: &mut Context<Self>) {
@@ -190,11 +258,12 @@ impl RootView {
     }
 
     pub fn toggle_auth_mode(&mut self, cx: &mut Context<Self>) {
-        if !self.state.is_busy {
-            self.state.auth_mode_register = !self.state.auth_mode_register;
-            self.persist_navigation();
-            cx.notify();
-        }
+        let next = if self.state.auth_view_mode == AuthViewMode::Register {
+            AuthViewMode::Login
+        } else {
+            AuthViewMode::Register
+        };
+        self.set_auth_view_mode(next, cx);
     }
 
     pub fn set_onboarding_step(
@@ -447,6 +516,11 @@ impl Render for RootView {
         let is_mobile = hooks::use_mobile::is_mobile(window);
         self.is_mobile_viewport = is_mobile;
 
+        if self.is_startup_loading {
+            return screens::SplashScreen::render("screen-splash", &self.state, window)
+                .into_any_element();
+        }
+
         let theme = self.state.theme.clone();
         let screen_element = match self.state.current_screen {
             Screen::Auth => screens::AuthScreen::render(
@@ -518,7 +592,8 @@ impl Render for RootView {
                 .font_family(theme.font_family)
                 .relative()
                 .child(screen_element)
-                .children(self.render_toast(&theme, cx));
+                .children(self.render_toast(&theme, cx))
+                .into_any_element();
         }
 
         div()
@@ -637,6 +712,7 @@ impl Render for RootView {
             }))
             // Floating Responsive Toast (Top on small screens, Bottom-Right on large screens)
             .children(self.render_toast(&theme, cx))
+            .into_any_element()
     }
 }
 

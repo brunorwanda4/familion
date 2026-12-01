@@ -41,7 +41,23 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
                 web::scope("/auth")
                     .route("/register", web::post().to(handlers::auth::register))
                     .route("/login", web::post().to(handlers::auth::login))
-                    .route("/locale", web::patch().to(handlers::auth::update_locale)),
+                    .route("/locale", web::patch().to(handlers::auth::update_locale))
+                    .route(
+                        "/check-phone",
+                        web::post().to(handlers::auth_oauth::check_phone),
+                    )
+                    .route(
+                        "/google/start",
+                        web::post().to(handlers::auth_oauth::google_start),
+                    )
+                    .route(
+                        "/google/callback",
+                        web::get().to(handlers::auth_oauth::google_callback),
+                    )
+                    .route(
+                        "/google/poll",
+                        web::get().to(handlers::auth_oauth::google_poll),
+                    ),
             )
             .service(
                 web::scope("/families")

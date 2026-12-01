@@ -15,6 +15,17 @@ impl AppAssets {
     pub const LOGO_PATH: &'static str = "crates/app-gpui/assets/icons/logo-256.png";
     pub const LOGO_BLACK_PATH: &'static str = "crates/app-gpui/assets/icons/logo-black-256.png";
     pub const LOGO_WHITE_PATH: &'static str = "crates/app-gpui/assets/icons/logo-white-256.png";
+    pub const TEXT_LOGO_PATH: &'static str = "crates/app-gpui/assets/icons/text-logo-512.png";
+    pub const TEXT_LOGO_BLACK_PATH: &'static str =
+        "crates/app-gpui/assets/icons/text-logo-black-512.png";
+    pub const TEXT_LOGO_WHITE_PATH: &'static str =
+        "crates/app-gpui/assets/icons/text-logo-white-512.png";
+    pub const GOOGLE_G_PATH: &'static str = "crates/app-gpui/assets/icons/google-g.svg";
+    pub const AUTH_CROSSHAIR_PATH: &'static str = "crates/app-gpui/assets/icons/auth-crosshair.svg";
+    pub const AUTH_CORNER_TOP_RIGHT_PATH: &'static str =
+        "crates/app-gpui/assets/icons/auth-corner-top-right.svg";
+    pub const AUTH_CORNER_BOTTOM_LEFT_PATH: &'static str =
+        "crates/app-gpui/assets/icons/auth-corner-bottom-left.svg";
     pub const FLAG_RW_PATH: &'static str = "assets/flags/kinyarwanda.png";
     pub const FLAG_EN_PATH: &'static str = "assets/flags/english.png";
 }
@@ -44,6 +55,34 @@ const EMBEDDED_ASSETS: &[(&str, &[u8])] = &[
     (
         AppAssets::LOGO_WHITE_PATH,
         include_bytes!("../assets/icons/logo-white-256.png"),
+    ),
+    (
+        AppAssets::TEXT_LOGO_PATH,
+        include_bytes!("../assets/icons/text-logo-512.png"),
+    ),
+    (
+        AppAssets::TEXT_LOGO_BLACK_PATH,
+        include_bytes!("../assets/icons/text-logo-black-512.png"),
+    ),
+    (
+        AppAssets::TEXT_LOGO_WHITE_PATH,
+        include_bytes!("../assets/icons/text-logo-white-512.png"),
+    ),
+    (
+        AppAssets::GOOGLE_G_PATH,
+        include_bytes!("../assets/icons/google-g.svg"),
+    ),
+    (
+        AppAssets::AUTH_CROSSHAIR_PATH,
+        include_bytes!("../assets/icons/auth-crosshair.svg"),
+    ),
+    (
+        AppAssets::AUTH_CORNER_TOP_RIGHT_PATH,
+        include_bytes!("../assets/icons/auth-corner-top-right.svg"),
+    ),
+    (
+        AppAssets::AUTH_CORNER_BOTTOM_LEFT_PATH,
+        include_bytes!("../assets/icons/auth-corner-bottom-left.svg"),
     ),
     (
         AppAssets::FLAG_RW_PATH,
@@ -169,6 +208,7 @@ mod tests {
             AppIcon::Close,
             AppIcon::ChevronDown,
             AppIcon::ChevronRight,
+            AppIcon::ArrowLeft,
             AppIcon::ArrowUp,
             AppIcon::ArrowDown,
             AppIcon::Eye,
@@ -206,6 +246,9 @@ mod tests {
             BrandMark::Logo,
             BrandMark::LogoBlack,
             BrandMark::LogoWhite,
+            BrandMark::TextLogo,
+            BrandMark::TextLogoBlack,
+            BrandMark::TextLogoWhite,
         ] {
             let loaded = AppAssets
                 .load(brand.asset_path())
@@ -214,6 +257,22 @@ mod tests {
                 loaded.is_some_and(|b| !b.is_empty()),
                 "missing embedded brand asset for {:?}",
                 brand
+            );
+        }
+
+        for auth_svg in [
+            AppAssets::GOOGLE_G_PATH,
+            AppAssets::AUTH_CROSSHAIR_PATH,
+            AppAssets::AUTH_CORNER_TOP_RIGHT_PATH,
+            AppAssets::AUTH_CORNER_BOTTOM_LEFT_PATH,
+        ] {
+            let loaded = AppAssets
+                .load(auth_svg)
+                .expect("auth svg asset load should not fail");
+            assert!(
+                loaded.is_some_and(|b| !b.is_empty()),
+                "missing embedded auth svg asset for {}",
+                auth_svg
             );
         }
 

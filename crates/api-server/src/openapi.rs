@@ -6,6 +6,10 @@ use utoipa::{
 use crate::error::LocalizedErrorResponse;
 use crate::handlers::{
     auth::{self, AuthResponse, LoginPayload, RegisterPayload, UpdateLocalePayload},
+    auth_oauth::{
+        self, CheckPhonePayload, CheckPhoneResponse, GooglePollResponse, GoogleStartPayload,
+        GoogleStartResponse,
+    },
     categories::{
         self, CreateCategoryPayload, DeleteCategoryResponse, ListCategoriesQuery,
         UpdateCategoryPayload,
@@ -71,6 +75,10 @@ impl Modify for SecurityAddon {
         auth::register,
         auth::login,
         auth::update_locale,
+        auth_oauth::check_phone,
+        auth_oauth::google_start,
+        auth_oauth::google_callback,
+        auth_oauth::google_poll,
         families::list_families,
         families::list_family_members,
         families::invite_member_by_phone,
@@ -132,6 +140,11 @@ impl Modify for SecurityAddon {
             RegisterPayload,
             LoginPayload,
             UpdateLocalePayload,
+            CheckPhonePayload,
+            CheckPhoneResponse,
+            GoogleStartPayload,
+            GoogleStartResponse,
+            GooglePollResponse,
             AuthResponse,
             CreateFamilyRequest,
             CreateFamilyResponse,

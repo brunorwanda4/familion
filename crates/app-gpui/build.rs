@@ -60,10 +60,7 @@ fn encode_icns(chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
     out
 }
 
-/// Crops a transparent logo to its non-transparent bounding box, centers it in a
-/// square canvas with balanced padding (preserving exact aspect ratio), and
-/// encodes it as a crisp PNG at `target_size x target_size`.
-fn trim_and_square_png(img: &DynamicImage, target_size: u32) -> Vec<u8> {
+fn non_transparent_bounds(img: &DynamicImage) -> Option<(u32, u32, u32, u32)> {
     let rgba = img.to_rgba8();
     let (w, h) = rgba.dimensions();
 
@@ -91,9 +88,14 @@ fn trim_and_square_png(img: &DynamicImage, target_size: u32) -> Vec<u8> {
         }
     }
 
-    let square_img = if found {
-        let crop_w = max_x - min_x + 1;
-        let crop_h = max_y - min_y + 1;
+    found.then_some((min_x, min_y, max_x - min_x + 1, max_y - min_y + 1))
+}
+
+/// Crops a transparent logo to its non-transparent bounding box, centers it in a
+/// square canvas with balanced padding (preserving exact aspect ratio), and
+/// encodes it as a crisp PNG at `target_size x target_size`.
+fn trim_and_square_png(img: &DynamicImage, target_size: u32) -> Vec<u8> {
+    let square_img = if let Some((min_x, min_y, crop_w, crop_h)) = non_transparent_bounds(img) {
         let cropped = img.view(min_x, min_y, crop_w, crop_h).to_image();
 
         let longest = crop_w.max(crop_h);
@@ -120,6 +122,34 @@ fn trim_and_square_png(img: &DynamicImage, target_size: u32) -> Vec<u8> {
     buf
 }
 
+/// Crops a transparent horizontal wordmark to its non-transparent bounding box,
+/// scales it proportionally to fit centered inside `target_w x target_h` with
+/// balanced padding, and encodes it as a PNG.
+fn trim_and_wordmark_png(img: &DynamicImage, target_w: u32, target_h: u32) -> Vec<u8> {
+    let cropped_img = if let Some((min_x, min_y, crop_w, crop_h)) = non_transparent_bounds(img) {
+        DynamicImage::ImageRgba8(img.view(min_x, min_y, crop_w, crop_h).to_image())
+    } else {
+        img.clone()
+    };
+
+    let inner_w = ((target_w as f32) * 0.94).round().max(1.0) as u32;
+    let inner_h = ((target_h as f32) * 0.90).round().max(1.0) as u32;
+    let fitted = cropped_img
+        .resize(inner_w, inner_h, image::imageops::FilterType::Lanczos3)
+        .to_rgba8();
+
+    let (fw, fh) = fitted.dimensions();
+    let mut canvas = RgbaImage::new(target_w, target_h);
+    let offset_x = ((target_w.saturating_sub(fw)) / 2) as i64;
+    let offset_y = ((target_h.saturating_sub(fh)) / 2) as i64;
+    image::imageops::overlay(&mut canvas, &fitted, offset_x, offset_y);
+
+    let mut buf = Vec::new();
+    let mut cursor = Cursor::new(&mut buf);
+    let _ = DynamicImage::ImageRgba8(canvas).write_to(&mut cursor, image::ImageFormat::Png);
+    buf
+}
+
 fn generate_logo_variant(src_path: &Path, gpui_out: &Path, web_out: &Path) {
     if !src_path.exists() {
         return;
@@ -134,8 +164,28 @@ fn generate_logo_variant(src_path: &Path, gpui_out: &Path, web_out: &Path) {
     }
 }
 
+fn generate_text_logo_variant(src_path: &Path, gpui_out: &Path) {
+    if !src_path.exists() {
+        return;
+    }
+    if let Ok(src_bytes) = fs::read(src_path)
+        && let Ok(img) = image::load_from_memory(&src_bytes)
+    {
+        let png_512 = trim_and_wordmark_png(&img, 512, 128);
+        write_if_changed(gpui_out, &png_512);
+    }
+}
+
 fn main() {
-    for file in ["icon.png", "logo.png", "logo-black.png", "logo-white.png"] {
+    for file in [
+        "icon.png",
+        "logo.png",
+        "logo-black.png",
+        "logo-white.png",
+        "text-logo.png",
+        "text-logo-black.png",
+        "text-logo-white.png",
+    ] {
         println!("cargo:rerun-if-changed=../../assets/branding/{file}");
         println!("cargo:rerun-if-changed=assets/branding/{file}");
     }
@@ -283,6 +333,20 @@ StartupWMClass=umuryango-app
         &branding_dir.join("logo-white.png"),
         &gpui_icons_dir.join("logo-white-256.png"),
         &web_public_dir.join("logo-white.png"),
+    );
+
+    // 7. Trimmed & aspect-preserved Wordmark Logos (FAMILION) for GPUI
+    generate_text_logo_variant(
+        &branding_dir.join("text-logo.png"),
+        &gpui_icons_dir.join("text-logo-512.png"),
+    );
+    generate_text_logo_variant(
+        &branding_dir.join("text-logo-black.png"),
+        &gpui_icons_dir.join("text-logo-black-512.png"),
+    );
+    generate_text_logo_variant(
+        &branding_dir.join("text-logo-white.png"),
+        &gpui_icons_dir.join("text-logo-white-512.png"),
     );
 
     // Compile native Windows resource (taskbar and exe icon)

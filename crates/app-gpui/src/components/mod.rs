@@ -17,7 +17,9 @@ pub use app_footer::AppFooter;
 #[allow(unused_imports)]
 pub use entity_modals::EntityModalDialog;
 #[allow(unused_imports)]
-pub use icon::{AppIcon, BrandMark, IconSize, IconTone, app_icon, brand_mark, icon_button};
+pub use icon::{
+    AppIcon, BrandMark, IconSize, IconTone, app_icon, brand_mark, brand_wordmark, icon_button,
+};
 #[allow(unused_imports)]
 pub use lang_toggle::LangToggle;
 #[allow(unused_imports)]

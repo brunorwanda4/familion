@@ -279,9 +279,9 @@ pub struct ShareLinkResponse {
 
 #[derive(Clone)]
 pub struct ApiClient {
-    base_url: String,
+    pub(crate) base_url: String,
     pub ws_url: String,
-    http: Client,
+    pub(crate) http: Client,
     auth_token: Arc<RwLock<Option<String>>>,
     locale: Arc<RwLock<Locale>>,
 }
@@ -322,7 +322,7 @@ impl ApiClient {
         *self.locale.read().await
     }
 
-    async fn build_headers(&self, idempotency_key: Option<Uuid>) -> HeaderMap {
+    pub(crate) async fn build_headers(&self, idempotency_key: Option<Uuid>) -> HeaderMap {
         let mut headers = HeaderMap::new();
         let loc = *self.locale.read().await;
         headers.insert(
@@ -345,7 +345,7 @@ impl ApiClient {
         headers
     }
 
-    async fn handle_response<T: for<'de> Deserialize<'de>>(
+    pub(crate) async fn handle_response<T: for<'de> Deserialize<'de>>(
         resp: reqwest::Response,
     ) -> Result<T, ApiClientError> {
         let status = resp.status();

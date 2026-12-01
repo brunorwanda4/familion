@@ -28,6 +28,7 @@ pub mod drawer;
 pub mod dropdown_menu;
 pub mod empty;
 pub mod field;
+pub mod floating_input;
 pub mod hover_card;
 pub mod input;
 pub mod input_group;
@@ -169,6 +170,9 @@ pub use empty::{
 pub use field::{
     Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLegend, FieldLegendVariant,
     FieldOrientation, FieldSeparator, FieldSet, FieldTitle, field_slot_label,
+};
+pub use floating_input::{
+    FloatingInput, FloatingInputVariant, floating_password_field, floating_text_field,
 };
 pub use hover_card::{
     HoverCard, HoverCardContent, HoverCardTrigger, KitHoverCard, KitHoverCardState,

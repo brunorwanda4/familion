@@ -1,5 +1,7 @@
 pub mod auth;
+pub mod auth_backdrop;
 pub mod auth_inputs;
+pub mod auth_views;
 pub mod dashboard;
 pub mod future_plans;
 pub mod loans;
@@ -9,6 +11,7 @@ pub mod onboarding_inputs;
 pub mod projects;
 pub mod report_view;
 pub mod settings;
+pub mod splash;
 pub mod transactions;
 
 pub use auth::AuthScreen;
@@ -20,4 +23,5 @@ pub use onboarding::OnboardingScreen;
 pub use projects::ProjectsScreen;
 pub use report_view::ReportViewScreen;
 pub use settings::SettingsScreen;
+pub use splash::SplashScreen;
 pub use transactions::TransactionsScreen;
