@@ -12,7 +12,7 @@ export const RUST_SERVICES = {
   backend: {
     name: "backend",
     cargoArgs: ["run", "-p", "umuryango-api-server", "--bin", "umuryango-api-server"],
-    watch: ["crates/api-server", "migrations", ...SHARED_WATCH],
+    watch: ["crates/api-server", "migrations", ".env", ...SHARED_WATCH],
   },
   native: {
     name: "native",
