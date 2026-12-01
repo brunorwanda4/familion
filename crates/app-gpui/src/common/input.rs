@@ -24,6 +24,7 @@ use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
 pub struct Input {
     id: Option<ElementId>,
     state: Entity<InputState>,
+    content_type: Option<InputContentType>,
     disabled: bool,
     invalid: bool,
     borderless: bool,
@@ -38,6 +39,7 @@ impl Input {
         Self {
             id: None,
             state: state.clone(),
+            content_type: None,
             disabled: false,
             invalid: false,
             borderless: false,
@@ -50,6 +52,11 @@ impl Input {
 
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.id = Some(id.into());
+        self
+    }
+
+    pub fn content_type(mut self, content_type: InputContentType) -> Self {
+        self.content_type = Some(content_type);
         self
     }
 
@@ -127,6 +134,9 @@ impl RenderOnce for Input {
 
         if let Some(id) = self.id {
             inner = inner.id(id);
+        }
+        if let Some(content_type) = self.content_type {
+            inner = inner.content_type(content_type);
         }
         if let Some(prefix) = self.prefix {
             inner = inner.prefix(prefix);

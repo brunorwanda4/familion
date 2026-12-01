@@ -9,6 +9,7 @@ use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
 use umuryango_i18n::Locale;
 
 use crate::RootView;
+use crate::common::phone_input_state;
 use crate::state::{AppState, AuthViewMode};
 
 pub struct AuthInputs {
@@ -27,7 +28,7 @@ impl AuthInputs {
         let confirm_ph = umuryango_i18n::t(locale, "auth.confirm_password");
 
         let full_name = cx.new(|cx| InputState::new(window, cx).placeholder(name_ph));
-        let phone = cx.new(|cx| InputState::new(window, cx).placeholder(phone_ph));
+        let phone = cx.new(|cx| phone_input_state(phone_ph, window, cx));
         let password = cx.new(|cx| {
             InputState::new(window, cx)
                 .masked(true)

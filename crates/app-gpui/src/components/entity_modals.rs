@@ -9,7 +9,7 @@ use umuryango_i18n::{Locale, Translator, terms};
 use crate::RootView;
 use crate::common::{
     Alert, AlertDescription, Button, ButtonGroup, ButtonSize, ButtonVariant, DialogContent,
-    DialogFooter, DialogHeader, DialogOverlay, DialogTitle, Field, Label, text_field,
+    DialogFooter, DialogHeader, DialogOverlay, DialogTitle, Field, Label, PhoneInput, text_field,
 };
 use crate::components::entity_modal_inputs::EntityModalInputs;
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
@@ -295,12 +295,14 @@ impl EntityModalDialog {
             }
             ActiveModal::InviteMember => {
                 container = container
-                    .child(text_field(
-                        "modal-invite-phone",
-                        Translator::t(locale, terms::PHONE_NUMBER, None),
-                        &inputs.primary,
-                        theme,
-                    ))
+                    .child(
+                        PhoneInput::new("modal-invite-phone", &inputs.invite_phone)
+                            .label(Translator::t(locale, terms::PHONE_NUMBER, None))
+                            .height(px(44.0))
+                            .radius(px(10.0))
+                            .disabled(state.is_busy)
+                            .theme(theme),
+                    )
                     .child(Self::render_invite_role_picker(
                         state.entity_form.invite_role,
                         locale,

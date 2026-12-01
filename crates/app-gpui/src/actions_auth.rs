@@ -534,13 +534,22 @@ impl RootView {
         self.refresh_active_scope(cx);
     }
 
-    pub fn add_onboarding_phone(&mut self, cx: &mut Context<Self>) {
-        let candidate = self.state.onboarding_phone_draft.trim().to_string();
-        if !candidate.is_empty() && !self.state.onboarding_member_phones.contains(&candidate) {
-            self.state.onboarding_member_phones.push(candidate);
+    pub fn add_onboarding_phone(&mut self, cx: &mut Context<Self>) -> bool {
+        let locale = self.state.locale;
+        let normalized = match normalize_rw_phone_input(&self.state.onboarding_phone_draft) {
+            Ok(p) => p,
+            Err(key) => {
+                self.state.set_toast(umuryango_i18n::t(locale, key), true);
+                cx.notify();
+                return false;
+            }
+        };
+        if !self.state.onboarding_member_phones.contains(&normalized) {
+            self.state.onboarding_member_phones.push(normalized);
         }
         self.state.onboarding_phone_draft.clear();
         cx.notify();
+        true
     }
 
     pub fn add_onboarding_phone_with_window(
@@ -548,8 +557,9 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.add_onboarding_phone(cx);
-        self.onboarding_inputs.clear_member_phone(window, cx);
+        if self.add_onboarding_phone(cx) {
+            self.onboarding_inputs.clear_member_phone(window, cx);
+        }
     }
 
     pub fn remove_onboarding_phone(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -576,8 +586,19 @@ impl RootView {
 
         let mut phones = self.state.onboarding_member_phones.clone();
         let draft = self.state.onboarding_phone_draft.trim().to_string();
-        if !draft.is_empty() && !phones.contains(&draft) {
-            phones.push(draft);
+        if !draft.is_empty() {
+            match normalize_rw_phone_input(&draft) {
+                Ok(normalized) => {
+                    if !phones.contains(&normalized) {
+                        phones.push(normalized);
+                    }
+                }
+                Err(key) => {
+                    self.state.set_toast(umuryango_i18n::t(locale, key), true);
+                    cx.notify();
+                    return;
+                }
+            }
         }
 
         #[cfg(not(target_arch = "wasm32"))]

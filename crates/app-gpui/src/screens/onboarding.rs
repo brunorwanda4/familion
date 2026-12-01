@@ -7,7 +7,7 @@ use crate::RootView;
 use crate::common::{
     Alert, AlertTitle, Badge, Button, ButtonSize, ButtonVariant, Card, CardContent, CardFooter,
     CardHeader, CardSize, CardTitle, Field, InputOTP, Item, ItemActions, ItemContent, ItemSize,
-    Label, Tooltip, text_field,
+    Label, PhoneInput, Tooltip, text_field,
 };
 use crate::components::icon::{AppIcon, BrandMark, brand_mark};
 use crate::components::lang_toggle::LangToggle;
@@ -307,12 +307,22 @@ impl OnboardingScreen {
                                     .flex_row()
                                     .items_end()
                                     .gap(px(8.0))
-                                    .child(div().flex_1().child(text_field(
-                                        "onboarding-member-phone-input",
-                                        Translator::t(state.locale, terms::ADD_MEMBER_PHONE, None),
-                                        &inputs.member_phone,
-                                        theme,
-                                    )))
+                                    .child(
+                                        PhoneInput::new(
+                                            "onboarding-member-phone-input",
+                                            &inputs.member_phone,
+                                        )
+                                        .label(Translator::t(
+                                            state.locale,
+                                            terms::ADD_MEMBER_PHONE,
+                                            None,
+                                        ))
+                                        .height(px(44.0))
+                                        .radius(px(10.0))
+                                        .disabled(state.is_busy)
+                                        .theme(theme)
+                                        .flex_1(),
+                                    )
                                     .child(
                                         Tooltip::new(
                                             "Add-new member",
@@ -326,7 +336,8 @@ impl OnboardingScreen {
                                             Button::new("add-member-phone-btn")
                                                 .outline()
                                                 .icon(AppIcon::Add)
-                                                .size(ButtonSize::Sm)
+                                                .size(ButtonSize::IconLg)
+                                                .rounded(px(10.0))
                                                 .variant(ButtonVariant::Outline)
                                                 .disabled(state.is_busy)
                                                 .theme(theme)

@@ -43,6 +43,7 @@ pub mod message_scroller;
 pub mod native_select;
 pub mod navigation_menu;
 pub mod pagination;
+pub mod phone_input;
 pub mod popover;
 pub mod progress;
 pub mod questionnaire;
@@ -220,6 +221,11 @@ pub use navigation_menu::{
 pub use pagination::{
     KitPagination, Pagination, PaginationContent, PaginationEllipsis, PaginationItem,
     PaginationLink, PaginationNext, PaginationPrevious,
+};
+pub use phone_input::{
+    DEFAULT_PHONE_COUNTRY_CODE, MAX_PHONE_DIGITS, PHONE_CONTROL_HEIGHT_PX, PHONE_CONTROL_RADIUS_PX,
+    PhoneInput, is_valid_phone_digits, phone_input_state, sanitize_phone_digits,
+    set_phone_input_value,
 };
 pub use popover::{
     KitPopover, KitPopoverState, Popover, PopoverAlign, PopoverContent, PopoverDescription,

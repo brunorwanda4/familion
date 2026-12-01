@@ -5,7 +5,7 @@ use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
 use umuryango_i18n::Locale;
 
 use crate::RootView;
-use crate::common::{OtpEvent, OtpState};
+use crate::common::{OtpEvent, OtpState, phone_input_state};
 use crate::state::AppState;
 
 pub const FAMILY_INVITE_CODE_LEN: usize = 4;
@@ -23,7 +23,7 @@ impl OnboardingInputs {
         let phone_ph = umuryango_i18n::t(locale, "onboarding.phone_placeholder");
 
         let family_name = cx.new(|cx| InputState::new(window, cx).placeholder(fam_ph));
-        let member_phone = cx.new(|cx| InputState::new(window, cx).placeholder(phone_ph));
+        let member_phone = cx.new(|cx| phone_input_state(phone_ph, window, cx));
         let join_code = cx.new(|cx| OtpState::new(FAMILY_INVITE_CODE_LEN, window, cx));
 
         let subscriptions = vec![

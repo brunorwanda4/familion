@@ -1,6 +1,7 @@
 mod actions_auth;
 mod actions_auth_oauth;
 mod actions_ledger;
+mod actions_modals;
 pub mod api_bridge;
 pub mod assets;
 pub mod common;
@@ -128,7 +129,7 @@ impl RootView {
         let onboarding_inputs = OnboardingInputs::new(locale, window, cx);
         let navbar_inputs = NavbarInputs::new(locale, window, cx);
         let quick_entry_inputs = QuickEntryInputs::new(window, cx);
-        let entity_modal_inputs = EntityModalInputs::new(window, cx);
+        let entity_modal_inputs = EntityModalInputs::new(locale, window, cx);
         let money_category_inputs = MoneyCategoryInputs::new(locale, window, cx);
         let protected_focus = cx.focus_handle();
 

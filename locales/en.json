@@ -118,7 +118,7 @@
     "family_name_required": "Please enter a family name.",
     "invited_by": "Invited by {name}",
     "family_placeholder": "e.g. Abahire Family",
-    "phone_placeholder": "+250 788 123 456",
+    "phone_placeholder": "788123456",
     "code_placeholder": "e.g. HK0N",
     "creating_family": "Creating...",
     "joining_family": "Joining...",

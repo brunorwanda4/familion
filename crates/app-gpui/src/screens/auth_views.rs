@@ -14,11 +14,9 @@ use crate::RootView;
 use crate::assets::AppAssets;
 use crate::common::{
     Button, ButtonSize, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter,
-    DialogHeader, DialogTitle, Input, InputState, Separator, Spinner,
+    DialogHeader, DialogTitle, Input, InputState, PhoneInput, Separator, Spinner,
 };
-use crate::components::icon::{
-    BrandMark, IconSize, IconTone, brand_mark, brand_wordmark, locale_flag,
-};
+use crate::components::icon::{BrandMark, IconSize, IconTone, brand_mark, brand_wordmark};
 use crate::state::{AppState, AuthViewMode};
 use crate::theme::{SemanticTheme, ThemeMode};
 
@@ -30,7 +28,7 @@ pub(crate) fn render_welcome_view(
     inputs: &AuthInputs,
     layout: AuthResponsiveLayout,
     theme: &SemanticTheme,
-    window: &Window,
+    _window: &Window,
     cx: &Context<RootView>,
 ) -> impl IntoElement {
     let is_dark = theme.mode == ThemeMode::Dark;
@@ -105,13 +103,11 @@ pub(crate) fn render_welcome_view(
                                 .child(Separator::horizontal().color(divider_color)),
                         ),
                 )
-                .child(render_rw_phone_input(
-                    "auth-welcome-phone",
-                    &inputs.phone,
-                    theme,
-                    window,
-                    cx,
-                ))
+                .child(
+                    PhoneInput::new("auth-welcome-phone", &inputs.phone)
+                        .disabled(state.is_busy)
+                        .theme(theme),
+                )
                 .child(render_primary_cta(
                     "auth-welcome-continue-btn",
                     continue_label,
@@ -170,13 +166,11 @@ pub(crate) fn render_login_view(
                 .flex()
                 .flex_col()
                 .gap(px(layout.form_gap))
-                .child(render_rw_phone_input(
-                    "auth-login-phone",
-                    &inputs.phone,
-                    theme,
-                    window,
-                    cx,
-                ))
+                .child(
+                    PhoneInput::new("auth-login-phone", &inputs.phone)
+                        .disabled(state.is_busy)
+                        .theme(theme),
+                )
                 .child(render_rounded_password_input(
                     "auth-login-password",
                     &inputs.password,
@@ -285,13 +279,11 @@ fn render_register_step_1(
             window,
             cx,
         ))
-        .child(render_rw_phone_input(
-            "auth-register-phone",
-            &inputs.phone,
-            theme,
-            window,
-            cx,
-        ))
+        .child(
+            PhoneInput::new("auth-register-phone", &inputs.phone)
+                .disabled(state.is_busy)
+                .theme(theme),
+        )
         .child(
             div()
                 .w_full()
@@ -681,65 +673,6 @@ fn render_primary_cta(
     }
 
     btn.child(label)
-}
-
-fn render_rw_phone_input(
-    id: &'static str,
-    state: &Entity<InputState>,
-    theme: &SemanticTheme,
-    window: &Window,
-    cx: &Context<RootView>,
-) -> impl IntoElement {
-    let is_focused = state.read(cx).focus_handle(cx).is_focused(window);
-    let border = field_border_color(theme, is_focused);
-    let bg = field_bg_color(theme);
-    let divider = divider_stroke(theme);
-
-    div()
-        .id(id)
-        .w_full()
-        .h(px(CONTROL_HEIGHT_PX))
-        .rounded(px(CONTROL_RADIUS_PX))
-        .border_1()
-        .border_color(border)
-        .bg(bg)
-        .flex()
-        .flex_row()
-        .items_center()
-        .overflow_hidden()
-        .child(
-            div()
-                .h_full()
-                .px(px(14.0))
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(8.0))
-                .border_r_1()
-                .border_color(divider)
-                .child(
-                    div()
-                        .size(px(22.0))
-                        .rounded_full()
-                        .overflow_hidden()
-                        .flex_shrink_0()
-                        .child(locale_flag(Locale::Rw, 22.0)),
-                )
-                .child(
-                    div()
-                        .text_sm()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(theme.text_primary)
-                        .child("+250"),
-                ),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .px(px(14.0))
-                .child(Input::new(state).borderless(true).theme(theme)),
-        )
 }
 
 fn render_rounded_text_input(
