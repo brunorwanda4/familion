@@ -1,4 +1,5 @@
 use actix_web::{HttpResponse, Responder, web};
+use sqlx::PgPool;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
@@ -13,6 +14,11 @@ pub use error::ApiError;
 pub use openapi::ApiDoc;
 pub use realtime::{FamilyHub, RealtimeEvent};
 pub use state::AppState;
+
+/// Applies all pending SQLx PostgreSQL migrations from the workspace `migrations/` directory.
+pub async fn run_migrations(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
+    sqlx::migrate!("../../migrations").run(pool).await
+}
 
 pub async fn health_check() -> impl Responder {
     HttpResponse::Ok().json(serde_json::json!({

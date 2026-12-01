@@ -14,7 +14,7 @@ use sqlx::postgres::PgPoolOptions;
 use std::env;
 use std::sync::Arc;
 use umuryango_api_server::middleware::create_jwt;
-use umuryango_api_server::{AppState, FamilyHub, configure_app};
+use umuryango_api_server::{AppState, FamilyHub, configure_app, run_migrations};
 use umuryango_i18n::Locale;
 use umuryango_storage_local::db::LocalDatabase;
 use uuid::Uuid;
@@ -73,8 +73,7 @@ impl TestServer {
             .expect("Failed to connect to test PostgreSQL database");
 
         // Run migrations
-        sqlx::migrate!("../../migrations")
-            .run(&pool)
+        run_migrations(&pool)
             .await
             .expect("Failed to apply database migrations");
 
