@@ -146,6 +146,7 @@ This document tracks completed milestones, in-progress tasks, and upcoming roadm
 | **2026-11-27** | `475605a` | `fix(ui): anchor DialogPortal to window viewport and refine AlertDialog layout` | `cargo check -p umuryango-app --all-targets` (0 warnings), `cargo test -p umuryango-app --lib` (47 passed) |
 | **2026-11-28** | `25f301d` | `feat(money): redesign transactions screen with KPIs, tabs, charts, and scoped entry modal` | `cargo check --workspace --all-targets` (0 warnings), `cargo test -p umuryango-i18n -p umuryango-app --lib` (53 passed), `bun run typecheck`, `bun test` (4 passed), `bun run build` |
 | **2026-12-01** | `57a446c` | `docs(context): enforce app-only phase and freeze web edits` | Line-count check (`AGENTS.md`, `.context/` < 1,000 lines) |
+| **2026-12-01** | `1b01f91` | `feat(auth,gpui): redesign rounded welcome/login/register flow and add google oauth` | `cargo fmt`, `cargo check --workspace --all-targets`, `cargo +nightly check -p umuryango-app --no-default-features --target wasm32-unknown-unknown`, `cargo test --workspace` (92 passed: 1 `api-client`, 6 `api-server --lib`, 5 `e2e_offline_sync`, 3 `realtime_integration_test`, 57 `umuryango-app`, 6 `core-domain`, 7 `i18n`, 6 `storage-local`, 1 `wasm-bridge`), line-count check (< 1,000 lines) |
 
 ---
 
