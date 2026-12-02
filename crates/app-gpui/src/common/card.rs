@@ -1,8 +1,8 @@
 //! Card container and sub-slot primitives ported from `web/src/components/ui/card.tsx`.
 //!
-//! Matches `--preset b1oaDsAa` (`base-sera`):
-//! - `Card`: `flex flex-col gap-8 py-8 bg-card text-sm text-card-foreground shadow-sm ring-1 ring-foreground/5`
-//!   (`CardSize::Sm` switches spacing from `32px` to `20px`), `rounded-none`
+//! Matches `--preset b4Fywy`:
+//! - `Card`: `flex flex-col shrink-0 gap-8 py-8 bg-card text-sm text-card-foreground shadow-sm ring-1 ring-foreground/5 rounded-lg`
+//!   (`CardSize::Sm` switches spacing from `32px` to `20px`)
 //! - `CardHeader`, `CardTitle` (`text-lg font-semibold uppercase`), `CardDescription`,
 //!   `CardAction`, `CardContent`, `CardFooter`.
 
@@ -109,9 +109,10 @@ impl RenderOnce for Card {
         div()
             .flex()
             .flex_col()
+            .flex_shrink_0()
             .gap(pad)
             .py(pad)
-            .rounded(PresetRadius::NONE)
+            .rounded(PresetRadius::LG)
             .overflow_hidden()
             .bg(tokens.card)
             .font_family(FONT_FAMILY)
