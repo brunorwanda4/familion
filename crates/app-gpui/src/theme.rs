@@ -3,7 +3,12 @@ use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use umuryango_core_domain::UserThemePrefs;
 
-pub const FONT_FAMILY: &str = "Archivo";
+pub const FONT_FAMILY: &str = "Inter";
+
+pub const RADIUS_SM: f32 = 6.0;
+pub const RADIUS_MD: f32 = 8.0;
+pub const RADIUS_LG: f32 = 10.0;
+pub const RADIUS_XL: f32 = 14.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ThemeMode {
@@ -25,19 +30,18 @@ impl ThemeMode {
 }
 
 /// Customizable 10-color palette configuration stored in state and persisted in SQLite.
-/// Seeded with the 10-color red primary palette:
-/// ["#0b090a", "#161a1d", "#660708", "#a4161a", "#ba181b", "#e5383b", "#b1a7a6", "#d3d3d3", "#f5f3f4", "#ffffff"]
+/// Brand primary reds follow AGENTS.md Rule 3; neutrals follow shadcn preset `b4Fywy`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThemeConfig {
     pub primary: String, // #ba181b (Main primary buttons, active navigation, primary brand accents)
     pub primary_hover: String, // #e5383b (Hover states, active highlights, bright red emphasis)
     pub primary_pressed: String, // #a4161a (Pressed button states, strong red badges)
     pub primary_deep: String, // #660708 (Deep crimson containers, dark-tinted active pills, high-contrast red accents)
-    pub dark_canvas: String,  // #0b090a (Dark Mode main app background)
-    pub dark_surface: String, // #161a1d (Dark Mode cards, sidebar, modals, inputs)
-    pub text_muted: String,   // #b1a7a6 (Muted text / subtle dividers)
-    pub light_border: String, // #d3d3d3 (Light Mode input/card borders, subtle elevated headers)
-    pub light_canvas: String, // #f5f3f4 (Light Mode main app background)
+    pub dark_canvas: String,  // #0a0a0a (Dark Mode main app background)
+    pub dark_surface: String, // #171717 (Dark Mode cards, sidebar, modals, inputs)
+    pub text_muted: String,   // #a1a1a1 (Dark Mode muted text; Light Mode defaults to #737373)
+    pub light_border: String, // #e5e5e5 (Light Mode input/card borders)
+    pub light_canvas: String, // #ffffff (Light Mode main app background)
     pub light_surface: String, // #ffffff (Light Mode cards, sidebar, modals, inputs)
 }
 
@@ -48,11 +52,11 @@ impl Default for ThemeConfig {
             primary_hover: "#e5383b".to_string(),
             primary_pressed: "#a4161a".to_string(),
             primary_deep: "#660708".to_string(),
-            dark_canvas: "#0b090a".to_string(),
-            dark_surface: "#161a1d".to_string(),
-            text_muted: "#b1a7a6".to_string(),
-            light_border: "#d3d3d3".to_string(),
-            light_canvas: "#f5f3f4".to_string(),
+            dark_canvas: "#0a0a0a".to_string(),
+            dark_surface: "#171717".to_string(),
+            text_muted: "#a1a1a1".to_string(),
+            light_border: "#e5e5e5".to_string(),
+            light_canvas: "#ffffff".to_string(),
             light_surface: "#ffffff".to_string(),
         }
     }
@@ -116,6 +120,7 @@ pub struct SemanticTheme {
     pub text_secondary: Hsla,
     pub text_muted: Hsla,
     pub border_subtle: Hsla,
+    pub ring: Hsla,
 
     // Primary Red Spectrum (Main Brand Primary)
     pub primary: Hsla,
@@ -125,10 +130,14 @@ pub struct SemanticTheme {
     pub accent_primary: Hsla,
     pub accent_secondary: Hsla,
 
-    // Financial Indicators
+    // Financial & Semantic Indicators
     pub income_color: Hsla,
     pub expense_color: Hsla,
     pub handover_color: Hsla,
+    pub warning_color: Hsla,
+
+    // Chart Palette (chart-1..5, red preserved as chart-1)
+    pub chart_colors: [Hsla; 5],
 
     // Hex strings for chart components and tooltips
     pub bg_canvas_hex: String,
@@ -145,28 +154,32 @@ pub struct SemanticTheme {
 
 impl SemanticTheme {
     pub fn from_config(config: &ThemeConfig, mode: ThemeMode) -> Self {
+        let chart_colors = [
+            hex_to_hsla(&config.primary),
+            hex_to_hsla("#737373"),
+            hex_to_hsla("#525252"),
+            hex_to_hsla("#404040"),
+            hex_to_hsla("#262626"),
+        ];
+
         match mode {
             ThemeMode::Light => {
-                // Light mode:
-                // bg_canvas: #f5f3f4
-                // bg_surface: #ffffff
-                // bg_elevated: #d3d3d3 / #ffffff
-                // border_subtle: #d3d3d3
-                // text_primary: #0b090a
-                // text_secondary: #161a1d
-                // text_muted: #b1a7a6
-                // accent_primary: #ba181b (with #a4161a / #660708 for deep red text/badges)
-                // accent_secondary: #a4161a
+                let muted_hex = if config.text_muted == "#a1a1a1" {
+                    "#737373"
+                } else {
+                    config.text_muted.as_str()
+                };
                 Self {
                     mode,
                     font_family: FONT_FAMILY,
                     bg_canvas: hex_to_hsla(&config.light_canvas),
                     bg_surface: hex_to_hsla(&config.light_surface),
-                    bg_elevated: hex_to_hsla(&config.light_border),
+                    bg_elevated: hex_to_hsla("#f5f5f5"),
                     text_primary: hex_to_hsla(&config.dark_canvas),
-                    text_secondary: hex_to_hsla(&config.dark_surface),
-                    text_muted: hex_to_hsla(&config.text_muted),
+                    text_secondary: hex_to_hsla(&config.dark_canvas),
+                    text_muted: hex_to_hsla(muted_hex),
                     border_subtle: hex_to_hsla(&config.light_border),
+                    ring: hex_to_hsla("#a1a1a1"),
                     primary: hex_to_hsla(&config.primary),
                     primary_hover: hex_to_hsla(&config.primary_hover),
                     primary_pressed: hex_to_hsla(&config.primary_pressed),
@@ -176,13 +189,15 @@ impl SemanticTheme {
                     income_color: hex_to_hsla("#2a9d8f"),
                     expense_color: hex_to_hsla(&config.primary),
                     handover_color: hex_to_hsla(&config.primary_deep),
+                    warning_color: hex_to_hsla("#e76f51"),
+                    chart_colors,
 
                     bg_canvas_hex: config.light_canvas.clone(),
                     bg_surface_hex: config.light_surface.clone(),
-                    bg_elevated_hex: config.light_border.clone(),
+                    bg_elevated_hex: "#f5f5f5".to_string(),
                     text_primary_hex: config.dark_canvas.clone(),
-                    text_secondary_hex: config.dark_surface.clone(),
-                    text_muted_hex: config.text_muted.clone(),
+                    text_secondary_hex: config.dark_canvas.clone(),
+                    text_muted_hex: muted_hex.to_string(),
                     primary_hex: config.primary.clone(),
                     income_hex: "#2a9d8f".to_string(),
                     expense_hex: config.primary.clone(),
@@ -190,26 +205,22 @@ impl SemanticTheme {
                 }
             }
             ThemeMode::Dark => {
-                // Dark mode:
-                // bg_canvas: #0b090a
-                // bg_surface: #161a1d
-                // bg_elevated: #660708 / #161a1d
-                // border_subtle: #b1a7a6 (at low opacity) / #d3d3d3
-                // text_primary: #ffffff
-                // text_secondary: #f5f3f4
-                // text_muted: #b1a7a6
-                // accent_primary: #ba181b (with #e5383b for bright contrast)
-                // accent_secondary: #e5383b
+                let dark_fg_hex = if config.light_surface == "#ffffff" {
+                    "#fafafa"
+                } else {
+                    config.light_surface.as_str()
+                };
                 Self {
                     mode,
                     font_family: FONT_FAMILY,
                     bg_canvas: hex_to_hsla(&config.dark_canvas),
                     bg_surface: hex_to_hsla(&config.dark_surface),
-                    bg_elevated: hex_to_hsla(&config.primary_deep),
-                    text_primary: hex_to_hsla(&config.light_surface),
-                    text_secondary: hex_to_hsla(&config.light_canvas),
+                    bg_elevated: hex_to_hsla("#262626"),
+                    text_primary: hex_to_hsla(dark_fg_hex),
+                    text_secondary: hex_to_hsla(dark_fg_hex),
                     text_muted: hex_to_hsla(&config.text_muted),
-                    border_subtle: hex_to_hsla_alpha(&config.text_muted, 0.25),
+                    border_subtle: hex_to_hsla("#ffffff1a"),
+                    ring: hex_to_hsla("#737373"),
                     primary: hex_to_hsla(&config.primary),
                     primary_hover: hex_to_hsla(&config.primary_hover),
                     primary_pressed: hex_to_hsla(&config.primary_pressed),
@@ -219,12 +230,14 @@ impl SemanticTheme {
                     income_color: hex_to_hsla("#2a9d8f"),
                     expense_color: hex_to_hsla(&config.primary),
                     handover_color: hex_to_hsla(&config.primary_hover),
+                    warning_color: hex_to_hsla("#e76f51"),
+                    chart_colors,
 
                     bg_canvas_hex: config.dark_canvas.clone(),
                     bg_surface_hex: config.dark_surface.clone(),
-                    bg_elevated_hex: config.primary_deep.clone(),
-                    text_primary_hex: config.light_surface.clone(),
-                    text_secondary_hex: config.light_canvas.clone(),
+                    bg_elevated_hex: "#262626".to_string(),
+                    text_primary_hex: dark_fg_hex.to_string(),
+                    text_secondary_hex: dark_fg_hex.to_string(),
                     text_muted_hex: config.text_muted.clone(),
                     primary_hex: config.primary.clone(),
                     income_hex: "#2a9d8f".to_string(),
@@ -239,9 +252,7 @@ impl SemanticTheme {
 /// Helper converting a hex string into `gpui::Hsla` with explicit alpha.
 impl SemanticTheme {
     /// Mirrors the semantic tokens into the gpui-kit component theme so kit
-    /// widgets follow the app palette: primary fills (radios, buttons), input
-    /// caret, and focus ring use the brand red, selection a translucent red,
-    /// text and borders the app tokens, and all radii are zeroed for sharp corners.
+    /// widgets follow the app palette and radius scale.
     /// Call after every theme or palette change.
     pub fn apply_to_kit(&self, cx: &mut gpui_kit::App) {
         let on_primary = if self.mode.is_dark() {
@@ -255,9 +266,9 @@ impl SemanticTheme {
             ThemeMode::Light => gpui_kit::component::ThemeMode::Light,
             ThemeMode::Dark => gpui_kit::component::ThemeMode::Dark,
         };
-        kit.radius = px(0.0);
-        kit.radius_lg = px(0.0);
-        kit.window_radius = px(0.0);
+        kit.radius = px(RADIUS_MD);
+        kit.radius_lg = px(RADIUS_LG);
+        kit.window_radius = px(RADIUS_XL);
         kit.primary = self.primary;
         kit.primary_hover = self.primary_hover;
         kit.primary_active = self.primary_pressed;
@@ -267,7 +278,7 @@ impl SemanticTheme {
         kit.tokens.primary_active = self.primary_pressed.into();
         kit.tokens.primary_foreground = on_primary.into();
         kit.caret = self.accent_primary;
-        kit.ring = self.accent_primary;
+        kit.ring = self.ring;
         kit.selection = self.accent_primary.opacity(0.3);
         kit.foreground = self.text_primary;
         kit.muted_foreground = self.text_muted;
@@ -278,7 +289,7 @@ impl SemanticTheme {
         kit.accent = self.bg_elevated;
         kit.accent_foreground = self.text_primary;
         kit.popover = self.bg_surface;
-        kit.popover_foreground = self.text_primary;
+        kit.popover_foreground = self.text_secondary;
         gpui_kit::component::Theme::sync_base(cx);
 
         gpui_kit::component::set_icon_resolver(cx, |path, _| {

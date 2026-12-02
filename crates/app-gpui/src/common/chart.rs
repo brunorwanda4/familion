@@ -1,10 +1,10 @@
 //! Chart container, series config, tooltip, legend, and `gpui-kit` chart primitives
 //! ported from `web/src/components/ui/chart.tsx`.
 //!
-//! Matches `--preset b1oaDsAa` (`base-sera`) and Rule 2 + Rule 3:
+//! Matches `--preset b4Fywy` and Rule 2 + Rule 3:
 //! - Re-exports `AreaChart`, `BarChart`, `LineChart`, `PieChart`, `RadarChart`,
 //!   `CandlestickChart`, and `SankeyChart` from `gpui_kit::component::chart`
-//! - Resolves `--chart-1..5` strictly from Umuryango Ledger's 10-color Red-Primary palette
+//! - Resolves `--chart-1..5` from `SemanticTheme::chart_colors` (preserving red as chart-1)
 //! - `ChartContainer`: `flex w-full min-h-[200px] justify-center text-xs`
 //! - `ChartTooltipContent`: `min-w-32 gap-1.5 rounded-none bg-popover px-2.5 py-1.5 text-xs shadow-sm ring-1 ring-foreground/10`
 //! - `ChartLegendContent`: `flex items-center justify-center gap-4` (`pt-3` bottom / `pb-3` top).
@@ -38,16 +38,9 @@ fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
     })
 }
 
-/// Resolves `--chart-1` through `--chart-5` strictly from the 10-color Red-Primary palette.
+/// Resolves `--chart-1` through `--chart-5` from [`SemanticTheme::chart_colors`] (red preserved as chart-1).
 pub fn preset_chart_color(series_index: usize, theme: &SemanticTheme) -> Hsla {
-    let tokens = PresetTokens::from_theme(theme);
-    match series_index % 5 {
-        0 => tokens.primary,          // #ba181b
-        1 => tokens.primary_hover,    // #e5383b
-        2 => tokens.primary_pressed,  // #a4161a
-        3 => tokens.primary_deep,     // #660708
-        _ => tokens.muted_foreground, // #b1a7a6
-    }
+    theme.chart_colors[series_index % 5]
 }
 
 /// Metadata for a single chart data series inside [`ChartConfig`].
