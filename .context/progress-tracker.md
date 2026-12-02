@@ -157,6 +157,7 @@ This document tracks completed milestones, in-progress tasks, and upcoming roadm
 | **2026-12-02** | `dad94ce` | `feat(app-gpui): add bilingual Terms & Privacy screen and signup consent` | `cargo fmt --all`, `cargo check -p umuryango-app`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --all --workspace` (existing warnings only), line-count check (< 1,000 lines), `web/` and `crates/app-gpui/src/common` untouched |
 | **2026-12-02** | `f54c8b5` | `style(theme): apply shadcn b4Fywy preset tokens to gpui theme` | `cargo check --workspace`, `cargo test --workspace` (all passed), line-count check (< 1,000 lines), `web/` untouched |
 | **2026-12-02** | `722c60c` | `fix(ui): prevent Card scroll clipping and improve TermsScreen layout and UX` | `cargo check --workspace`, `cargo test --workspace` (all passed), line-count check (< 1,000 lines), `web/` untouched |
+| **2026-12-02** | `daf8bfc` | `feat(ui): add ActionButton common wrapper on Button and use in TermsScreen` | `cargo check --workspace`, `cargo test --workspace` (all passed, incl. 2 `action_button` tests), line-count check (< 1,000 lines), `web/` untouched |
 
 ---
 
