@@ -2,6 +2,7 @@
 //! (inputs, radios, text areas, cards, etc.).
 
 pub mod accordion;
+pub mod action_button;
 pub mod alert;
 pub mod alert_dialog;
 pub mod aspect_ratio;
@@ -73,6 +74,7 @@ pub use accordion::{
     Accordion, AccordionContent, AccordionItem, AccordionMode, AccordionTrigger, KitAccordion,
     KitAccordionItem,
 };
+pub use action_button::{ActionButton, CommonButtonAction};
 pub use alert::{Alert, AlertAction, AlertDescription, AlertTitle, AlertVariant, KitAlert};
 pub use alert_dialog::{
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,

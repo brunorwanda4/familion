@@ -5,7 +5,7 @@ use gpui_kit::{
 
 use crate::RootView;
 use crate::common::utils::PresetRadius;
-use crate::common::{Button, ButtonSize, Card, CardContent, CardHeader, CardSize};
+use crate::common::{ActionButton, ButtonSize, Card, CardContent, CardHeader, CardSize};
 use crate::components::LangToggle;
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::state::AppState;
@@ -88,16 +88,11 @@ impl TermsScreen {
                             .pt(px(14.0) + state.safe_area.top_px())
                             .pb(px(14.0))
                             .child(
-                                Button::new("terms-back-btn")
-                                    .ghost()
-                                    .size(ButtonSize::Sm)
-                                    .rounded(PresetRadius::LG)
-                                    .icon_start(AppIcon::ArrowLeft)
-                                    .label(umuryango_i18n::t(locale, "common.back"))
-                                    .theme(theme)
-                                    .on_click(cx.listener(|this, _, _, cx| {
+                                ActionButton::go_back("terms-back-btn", locale, theme).on_click(
+                                    cx.listener(|this, _, _, cx| {
                                         this.close_terms_screen(cx);
-                                    })),
+                                    }),
+                                ),
                             )
                             .child(
                                 div()
@@ -149,16 +144,18 @@ impl TermsScreen {
                                     .flex_row()
                                     .justify_end()
                                     .child(
-                                        Button::new("terms-bottom-back-btn")
-                                            .outline()
-                                            .size(ButtonSize::Default)
-                                            .rounded(PresetRadius::LG)
-                                            .icon_start(AppIcon::ArrowLeft)
-                                            .label(umuryango_i18n::t(locale, "common.back"))
-                                            .theme(theme)
-                                            .on_click(cx.listener(|this, _, _, cx| {
+                                        ActionButton::go_back(
+                                            "terms-bottom-back-btn",
+                                            locale,
+                                            theme,
+                                        )
+                                        .outline()
+                                        .size(ButtonSize::Default)
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| {
                                                 this.close_terms_screen(cx);
-                                            })),
+                                            }),
+                                        ),
                                     ),
                             ),
                     ),
