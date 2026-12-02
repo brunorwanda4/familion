@@ -90,6 +90,7 @@ pub enum Screen {
     Plans,
     Members,
     Settings,
+    Terms,
 }
 
 impl Screen {
@@ -105,6 +106,7 @@ impl Screen {
             Screen::Plans => Translator::t(locale, terms::NAV_PLANS, None),
             Screen::Members => Translator::t(locale, terms::NAV_MEMBERS, None),
             Screen::Settings => umuryango_i18n::t(locale, "settings.title"),
+            Screen::Terms => umuryango_i18n::t(locale, "legal.title"),
         }
     }
 }
@@ -225,7 +227,7 @@ pub struct AppState {
     pub auth_mode_register: bool,
     pub auth_register_step: u8,
     pub auth_terms_accepted: bool,
-    pub show_terms_dialog: bool,
+    pub terms_return_screen: Option<Screen>,
     pub auth_prefs_open: bool,
     pub google_oauth_pending: bool,
     pub auth_phone: String,
@@ -329,7 +331,7 @@ impl Default for AppState {
             auth_mode_register: false,
             auth_register_step: 1,
             auth_terms_accepted: false,
-            show_terms_dialog: false,
+            terms_return_screen: None,
             auth_prefs_open: false,
             google_oauth_pending: false,
             auth_phone: String::new(),
@@ -466,6 +468,21 @@ impl AppState {
         self.auth_prefs_open = false;
         self.show_command_palette = false;
         self.current_screen = screen;
+    }
+
+    pub fn open_terms_screen(&mut self) {
+        self.terms_return_screen = Some(self.current_screen);
+        self.select_screen(Screen::Terms);
+    }
+
+    pub fn close_terms_screen(&mut self) -> Screen {
+        self.terms_return_screen
+            .take()
+            .unwrap_or(if self.is_authenticated {
+                Screen::Settings
+            } else {
+                Screen::Auth
+            })
     }
 
     pub fn active_wallets(&self) -> &[Wallet] {

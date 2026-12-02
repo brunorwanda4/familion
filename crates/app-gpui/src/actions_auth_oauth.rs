@@ -252,7 +252,7 @@ impl RootView {
                 }
                 if !self.state.auth_terms_accepted {
                     self.state
-                        .set_toast(umuryango_i18n::t(locale, "auth.terms_required"), true);
+                        .set_toast(umuryango_i18n::t(locale, "legal.consent_required"), true);
                     cx.notify();
                     return;
                 }

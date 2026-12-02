@@ -25,6 +25,27 @@ fn test_default_state_has_no_fake_seed_data() {
 }
 
 #[test]
+fn terms_screen_remembers_auth_or_settings_return_route() {
+    let mut state = AppState {
+        auth_view_mode: AuthViewMode::Register,
+        auth_full_name: "Typed registration name".to_string(),
+        ..Default::default()
+    };
+
+    state.open_terms_screen();
+    assert_eq!(state.current_screen, Screen::Terms);
+    assert_eq!(state.terms_return_screen, Some(Screen::Auth));
+    assert_eq!(state.close_terms_screen(), Screen::Auth);
+    assert_eq!(state.auth_view_mode, AuthViewMode::Register);
+    assert_eq!(state.auth_full_name, "Typed registration name");
+    assert!(state.terms_return_screen.is_none());
+
+    state.current_screen = Screen::Settings;
+    state.open_terms_screen();
+    assert_eq!(state.close_terms_screen(), Screen::Settings);
+}
+
+#[test]
 fn test_save_money_category_local_persists_and_sorts() {
     let user_id = Uuid::new_v4();
     let scope = LedgerScope::Personal { user_id };

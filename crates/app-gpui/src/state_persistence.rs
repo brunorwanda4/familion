@@ -216,7 +216,7 @@ impl AppState {
         self.auth_view_mode = AuthViewMode::Welcome;
         self.auth_register_step = 1;
         self.auth_terms_accepted = false;
-        self.show_terms_dialog = false;
+        self.terms_return_screen = None;
         self.auth_prefs_open = false;
         self.google_oauth_pending = false;
         self.auth_birth_day = None;

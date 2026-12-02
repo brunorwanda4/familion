@@ -360,8 +360,20 @@ impl RootView {
         if self.is_mobile_viewport {
             self.state.sidebar_open = false;
         }
-        self.persist_navigation();
+        if screen != Screen::Terms {
+            self.persist_navigation();
+        }
         cx.notify();
+    }
+
+    pub fn open_terms_screen(&mut self, cx: &mut Context<Self>) {
+        self.state.open_terms_screen();
+        self.select_screen(Screen::Terms, cx);
+    }
+
+    pub fn close_terms_screen(&mut self, cx: &mut Context<Self>) {
+        let screen = self.state.close_terms_screen();
+        self.select_screen(screen, cx);
     }
 
     pub fn toggle_auth_mode(&mut self, cx: &mut Context<Self>) {
@@ -391,6 +403,9 @@ impl RootView {
     }
 
     pub(crate) fn persist_navigation(&self) {
+        if self.state.current_screen == Screen::Terms {
+            return;
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(ref db) = self.db
             && let Ok(locked) = db.lock()
@@ -559,7 +574,10 @@ impl RootView {
         }
 
         let is_protected = !self.is_startup_loading
-            && !matches!(self.state.current_screen, Screen::Auth | Screen::Onboarding);
+            && !matches!(
+                self.state.current_screen,
+                Screen::Auth | Screen::Onboarding | Screen::Terms
+            );
         if is_protected && (mods.platform || mods.control) {
             if ev.keystroke.key.eq_ignore_ascii_case("k") {
                 let next = !self.state.show_command_palette;
@@ -625,6 +643,8 @@ impl RootView {
                 screens::SettingsScreen::render("screen-settings", &self.state, theme, cx)
                     .into_any_element()
             }
+            Screen::Terms => screens::TermsScreen::render("screen-terms", &self.state, theme, cx)
+                .into_any_element(),
         }
     }
 
@@ -744,7 +764,11 @@ impl Render for RootView {
             screens::SplashScreen::render("screen-splash", &self.state, window).into_any_element()
         } else {
             let screen_element = self.render_active_screen(window, cx);
-            if matches!(self.state.current_screen, Screen::Auth | Screen::Onboarding) {
+            let show_public_shell =
+                matches!(self.state.current_screen, Screen::Auth | Screen::Onboarding)
+                    || (self.state.current_screen == Screen::Terms
+                        && self.state.terms_return_screen == Some(Screen::Auth));
+            if show_public_shell {
                 div()
                     .id("public-app-shell")
                     .flex()

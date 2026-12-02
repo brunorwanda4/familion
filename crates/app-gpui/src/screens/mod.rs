@@ -14,6 +14,7 @@ pub mod projects;
 pub mod report_view;
 pub mod settings;
 pub mod splash;
+pub mod terms;
 pub mod transactions;
 
 pub use auth::AuthScreen;
@@ -26,4 +27,5 @@ pub use projects::ProjectsScreen;
 pub use report_view::ReportViewScreen;
 pub use settings::SettingsScreen;
 pub use splash::SplashScreen;
+pub use terms::TermsScreen;
 pub use transactions::TransactionsScreen;

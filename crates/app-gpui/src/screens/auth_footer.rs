@@ -1,5 +1,4 @@
-//! Auth footer bar with upward Language & Theme preferences `Popover`,
-//! `Terms · Privacy` modal trigger, and the Terms & Privacy dialog.
+//! Auth footer bar with upward Language & Theme preferences `Popover` and a legal-policy link.
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -11,8 +10,7 @@ use umuryango_i18n::Locale;
 use super::auth_views::{divider_stroke, field_border_color};
 use crate::RootView;
 use crate::common::{
-    Button, ButtonSize, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader,
-    DialogTitle, Popover, PopoverAlign, PopoverContent, PopoverSide, PopoverTrigger, Separator,
+    Popover, PopoverAlign, PopoverContent, PopoverSide, PopoverTrigger, Separator,
 };
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon, locale_flag};
 use crate::state::AppState;
@@ -217,11 +215,9 @@ pub(crate) fn render_auth_footer(
                         .cursor_pointer()
                         .hover(move |s| s.text_color(hover_color))
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.state.auth_prefs_open = false;
-                            this.state.show_terms_dialog = true;
-                            cx.notify();
+                            this.open_terms_screen(cx);
                         }))
-                        .child(umuryango_i18n::t(state.locale, "auth.terms_privacy")),
+                        .child(umuryango_i18n::t(state.locale, "legal.read_terms")),
                 ),
         )
 }
@@ -286,54 +282,5 @@ fn render_popover_option_row(
         )
         .children(
             active.then(|| app_icon(AppIcon::Check, IconSize::Xs, IconTone::AccentPrimary, theme)),
-        )
-}
-
-pub(crate) fn render_terms_dialog(
-    state: &AppState,
-    theme: &SemanticTheme,
-    cx: &Context<RootView>,
-) -> impl IntoElement {
-    let close_label = umuryango_i18n::t(state.locale, "common.close");
-    Dialog::new("auth-terms-dialog")
-        .open(state.show_terms_dialog)
-        .on_open_change(cx.listener(|this, open: &bool, _, cx| {
-            this.state.show_terms_dialog = *open;
-            cx.notify();
-        }))
-        .content(
-            DialogContent::new("auth-terms-dialog-content")
-                .rounded(px(14.0))
-                .theme(theme)
-                .child(
-                    DialogHeader::new()
-                        .child(
-                            DialogTitle::new(umuryango_i18n::t(
-                                state.locale,
-                                "auth.terms_dialog_title",
-                            ))
-                            .theme(theme),
-                        )
-                        .child(
-                            DialogDescription::new(umuryango_i18n::t(
-                                state.locale,
-                                "auth.terms_dialog_body",
-                            ))
-                            .theme(theme),
-                        ),
-                )
-                .child(
-                    DialogFooter::new().theme(theme).child(
-                        Button::new("auth-terms-close-btn")
-                            .size(ButtonSize::Sm)
-                            .rounded(px(10.0))
-                            .label(close_label)
-                            .theme(theme)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.state.show_terms_dialog = false;
-                                cx.notify();
-                            })),
-                    ),
-                ),
         )
 }

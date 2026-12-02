@@ -7,7 +7,7 @@ use gpui_kit::{
 };
 
 use super::auth_backdrop::AuthBackdrop;
-use super::auth_footer::{render_auth_footer, render_terms_dialog};
+use super::auth_footer::render_auth_footer;
 use super::auth_inputs::AuthInputs;
 use super::auth_register::render_register_view;
 use super::auth_views::{render_login_view, render_welcome_view};
@@ -239,7 +239,6 @@ impl AuthScreen {
                     .pr(px(layout.outer_px) + state.safe_area.right_px())
                     .child(render_auth_footer(state, theme, cx))
             }))
-            .child(render_terms_dialog(state, theme, cx))
     }
 }
 
@@ -297,11 +296,24 @@ mod tests {
             "auth.next_btn",
             "auth.show_password",
             "auth.hide_password",
-            "auth.terms_and_conditions",
-            "auth.terms_required",
-            "auth.terms_privacy",
-            "auth.terms_dialog_title",
-            "auth.terms_dialog_body",
+            "legal.title",
+            "legal.free_app_title",
+            "legal.free_app_body",
+            "legal.no_selling_or_sharing_title",
+            "legal.no_selling_or_sharing_body",
+            "legal.private_families_codes_title",
+            "legal.private_families_codes_body",
+            "legal.same_family_visibility_title",
+            "legal.same_family_visibility_body",
+            "legal.local_neon_storage_title",
+            "legal.local_neon_storage_body",
+            "legal.user_security_title",
+            "legal.user_security_body",
+            "legal.data_safety_truth_title",
+            "legal.data_safety_truth_body",
+            "legal.consent_checkbox",
+            "legal.read_terms",
+            "legal.consent_required",
             "auth.google_auth_opening",
             "auth.google_auth_failed",
             "auth.google_auth_cancelled",

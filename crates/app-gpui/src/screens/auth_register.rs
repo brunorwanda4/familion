@@ -209,7 +209,7 @@ fn render_register_step_1(
                     Checkbox::new("auth-register-terms-checkbox")
                         .box_radius(px(5.0))
                         .checked(state.auth_terms_accepted)
-                        .label(umuryango_i18n::t(state.locale, "auth.terms_and_conditions"))
+                        .label(umuryango_i18n::t(state.locale, "legal.consent_checkbox"))
                         .theme(theme)
                         .on_change(cx.listener(|this, checked: &bool, _, cx| {
                             this.state.auth_terms_accepted = *checked;
@@ -224,10 +224,9 @@ fn render_register_step_1(
                         .underline()
                         .cursor_pointer()
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.state.show_terms_dialog = true;
-                            cx.notify();
+                            this.open_terms_screen(cx);
                         }))
-                        .child(umuryango_i18n::t(state.locale, "common.view")),
+                        .child(umuryango_i18n::t(state.locale, "legal.read_terms")),
                 ),
         )
         .child(render_primary_cta(

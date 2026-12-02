@@ -493,6 +493,28 @@ impl SettingsScreen {
                             ),
                     ),
             )
+            .child(
+                Card::new()
+                    .size(CardSize::Sm)
+                    .py(px(12.0))
+                    .mt(px(16.0))
+                    .border_1()
+                    .border_color(theme.border_subtle)
+                    .theme(theme)
+                    .child(
+                        CardContent::new().size(CardSize::Sm).child(
+                            Button::new("settings-legal-policy-btn")
+                                .w_full()
+                                .outline()
+                                .icon_start(AppIcon::Info)
+                                .label(umuryango_i18n::t(locale, "legal.title"))
+                                .theme(theme)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.open_terms_screen(cx);
+                                })),
+                        ),
+                    ),
+            )
     }
 
     fn render_color_token_card(

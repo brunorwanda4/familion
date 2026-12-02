@@ -384,7 +384,7 @@ impl RootView {
         };
         if !self.state.auth_terms_accepted {
             self.state
-                .set_toast(umuryango_i18n::t(locale, "auth.terms_required"), true);
+                .set_toast(umuryango_i18n::t(locale, "legal.consent_required"), true);
             cx.notify();
             return;
         }
@@ -516,7 +516,7 @@ impl RootView {
         self.state.auth_view_mode = AuthViewMode::Welcome;
         self.state.auth_register_step = 1;
         self.state.auth_terms_accepted = false;
-        self.state.show_terms_dialog = false;
+        self.state.terms_return_screen = None;
         self.state.auth_prefs_open = false;
         self.state.google_oauth_pending = false;
         self.state.onboarding_step = OnboardingStep::Choose;

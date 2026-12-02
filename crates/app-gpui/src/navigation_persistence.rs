@@ -74,6 +74,7 @@ impl Screen {
             Screen::Plans => "plans",
             Screen::Members => "members",
             Screen::Settings => "settings",
+            Screen::Terms => "terms",
         }
     }
 
@@ -90,13 +91,14 @@ impl Screen {
             "plans" => Some(Screen::Plans),
             "members" => Some(Screen::Members),
             "settings" => Some(Screen::Settings),
+            "terms" => Some(Screen::Terms),
             _ => None,
         }
     }
 
     /// Whether this screen requires an authenticated session.
     pub fn requires_auth(self) -> bool {
-        !matches!(self, Screen::Auth)
+        !matches!(self, Screen::Auth | Screen::Terms)
     }
 }
 
@@ -234,6 +236,7 @@ mod tests {
             Screen::Plans,
             Screen::Members,
             Screen::Settings,
+            Screen::Terms,
         ];
         for screen in screens {
             assert_eq!(Screen::from_slug(screen.as_slug()), Some(screen));
