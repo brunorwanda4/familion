@@ -1,4 +1,4 @@
-# AI Agent Workflow Rules — Umuryango Ledger
+# AI Agent Workflow Rules — Familion
 
 This document establishes the mandatory protocol that every AI agent must execute sequentially on every task.
 

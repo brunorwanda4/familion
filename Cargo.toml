@@ -13,9 +13,9 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-authors = ["Umuryango Ledger Contributors"]
+authors = ["Familion Contributors"]
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/umuryango/ledger"
+repository = "https://github.com/brunorwanda4/familion"
 
 [workspace.dependencies]
 # Internal workspace crates

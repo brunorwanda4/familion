@@ -30,18 +30,18 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             platform: WINDOWS
-            artifact_name: umuryango-ledger-windows-x64.exe
-            binary_path: target/release/umuryango-ledger.exe
+            artifact_name: familion-windows-x64.exe
+            binary_path: target/release/familion.exe
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             platform: LINUX
-            artifact_name: umuryango-ledger-linux-x64
-            binary_path: target/release/umuryango-ledger
+            artifact_name: familion-linux-x64
+            binary_path: target/release/familion
           - os: macos-latest
             target: aarch64-apple-darwin
             platform: MACOS
-            artifact_name: umuryango-ledger-macos-arm64
-            binary_path: target/release/umuryango-ledger
+            artifact_name: familion-macos-arm64
+            binary_path: target/release/familion
 
     steps:
       - name: Checkout repository
@@ -64,7 +64,7 @@ jobs:
           sudo apt-get install -y libx11-dev libxkbcommon-dev libwayland-dev libxcursor-dev libxrandr-dev libxi-dev libasound2-dev libssl-dev
 
       - name: Build release binary
-        run: cargo build --release --bin umuryango-ledger
+        run: cargo build --release --bin familion
 
       - name: Copy and rename artifact
         shell: bash
@@ -114,14 +114,14 @@ jobs:
         run: |
           mkdir -p dist
           cargo apk build --release
-          find target/release/apk -name "*.apk" -exec cp {} dist/umuryango-ledger-android.apk \;
+          find target/release/apk -name "*.apk" -exec cp {} dist/familion-android.apk \;
           cd dist
-          sha256sum umuryango-ledger-android.apk > umuryango-ledger-android.apk.sha256
+          sha256sum familion-android.apk > familion-android.apk.sha256
 
       - name: Upload Android artifact
         uses: actions/upload-artifact@v4
         with:
-          name: umuryango-ledger-android.apk
+          name: familion-android.apk
           path: dist/*
 
   publish-release:
@@ -173,10 +173,10 @@ jobs:
           fi
 
           declare -A PLATFORMS=(
-            ["WINDOWS"]="umuryango-ledger-windows-x64.exe"
-            ["LINUX"]="umuryango-ledger-linux-x64"
-            ["MACOS"]="umuryango-ledger-macos-arm64"
-            ["ANDROID"]="umuryango-ledger-android.apk"
+            ["WINDOWS"]="familion-windows-x64.exe"
+            ["LINUX"]="familion-linux-x64"
+            ["MACOS"]="familion-macos-arm64"
+            ["ANDROID"]="familion-android.apk"
           )
 
           for PLATFORM in "${!PLATFORMS[@]}"; do
@@ -195,8 +195,8 @@ jobs:
             "platform": "${PLATFORM}",
             "download_url": "${DOWNLOAD_URL}",
             "sha256_checksum": "${CHECKSUM}",
-            "release_notes_en": "Umuryango Ledger version ${VERSION} with performance improvements and offline sync enhancements.",
-            "release_notes_rw": "Umuryango Ledger verisiyo ${VERSION} irimo ibintu bishya no kwihutisha ihuza ry'amakuru.",
+            "release_notes_en": "Familion version ${VERSION} with performance improvements and offline sync enhancements.",
+            "release_notes_rw": "Familion verisiyo ${VERSION} irimo ibintu bishya no kwihutisha ihuza ry'amakuru.",
             "is_mandatory": ${IS_MANDATORY}
           }
           EOF

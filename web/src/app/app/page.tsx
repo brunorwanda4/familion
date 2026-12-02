@@ -94,14 +94,14 @@ export default function GpuiAppPage() {
           <div className="flex flex-col items-center gap-4">
             <img
               src="/logo-white.png"
-              alt="Umuryango Ledger Logo"
+              alt="Familion Logo"
               width={64}
               height={64}
               className="object-contain"
             />
             <Loader2 className="w-6 h-6 animate-spin text-[#c1121f]" />
             <div className="text-center">
-              <h2 className="text-xl font-bold font-archivo tracking-tight">Umuryango Ledger</h2>
+              <h2 className="text-xl font-bold font-archivo tracking-tight">Familion</h2>
               <p className="text-xs text-[#669bbc] mt-1 font-mono">Loading GPUI WebAssembly...</p>
             </div>
           </div>

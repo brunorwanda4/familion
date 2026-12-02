@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Automated Self-Update & OTA Release Publisher for Umuryango Ledger
+# Automated Self-Update & OTA Release Publisher for Familion
 # Increments .build_number, builds signed Android APK + Windows EXE + OTA bundle,
 # verifies SHA-256 digests, and uploads artifacts to POST /api/v1/releases/publish.
 

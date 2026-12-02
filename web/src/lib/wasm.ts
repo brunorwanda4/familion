@@ -1,5 +1,5 @@
 /**
- * WebAssembly Loader for Umuryango Ledger Client-Side Calculations
+ * WebAssembly Loader for Familion Client-Side Calculations
  */
 
 export interface BalanceBreakdownResult {

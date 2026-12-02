@@ -61,7 +61,7 @@ export const MothersReportCard: React.FC<MothersReportCardProps> = ({ data, loca
         <div className="w-16 h-16 bg-white/10 p-2 shadow-inner border border-white/20 mb-3 flex items-center justify-center">
           <img
             src="/logo-white.png"
-            alt="Umuryango Ledger Logo"
+            alt="Familion Logo"
             width={48}
             height={48}
             className="object-contain"

@@ -1,4 +1,4 @@
-# Umuryango Ledger
+# Familion
 
 > **Multi-tenant family & personal finance accountability platform** with native English and Kinyarwanda localization, custody management, offline sync, and zero-login reporting.
 
@@ -20,7 +20,7 @@
 ## Repository Structure
 
 ```text
-umuryango-ledger/
+familion/
 ├── AGENTS.md                               # Agent instructions & 8 core operating rules
 ├── Cargo.toml                              # Workspace manifest (edition = "2024", resolver = "3")
 ├── .env.example                            # Sample configuration variables

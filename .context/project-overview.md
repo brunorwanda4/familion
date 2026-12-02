@@ -1,11 +1,11 @@
-# Project Overview — Umuryango Ledger
+# Project Overview — Familion
 
 ## 1. Executive Summary
-`umuryango-ledger` is an offline-first, bilingual (`rw` / `en`) family financial accountability platform and personal ledger. It solves the friction, distrust, and cognitive load common in Rwandan and East African extended families when handling shared money.
+`familion` is an offline-first, bilingual (`rw` / `en`) family financial accountability platform and personal ledger. It solves the friction, distrust, and cognitive load common in Rwandan and East African extended families when handling shared money.
 
 In typical families, one or two members hold pooled family funds across bank accounts (e.g., Bank of Kigali), mobile wallets (MTN MoMo), or physical cash envelopes. They buy groceries at the local market, pay construction workers, and distribute funds for medical emergencies or school fees. Traditionally, accounting is done on loose paper or ad-hoc WhatsApp messages, causing confusion, misattribution of expenses, and tension between parents, custodians, and diaspora contributors.
 
-`umuryango-ledger` provides:
+`familion` provides:
 1. **Custodial Accountability:** Every franc belongs to a specific custody wallet (Bank, MoMo, Cash in Hand) assigned to a designated custodian.
 2. **Custody Handovers vs. Expenses:** Clear mathematical and visual distinction between spending money and handing over cash from one custodian to another.
 3. **Mother's Summary Report (Zero-Login):** Elder-friendly, password-free tokenized summary accessible via web and shareable to WhatsApp.

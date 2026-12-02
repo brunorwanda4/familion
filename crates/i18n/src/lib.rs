@@ -63,8 +63,8 @@ mod tests {
 
     #[test]
     fn test_basic_translation_lookup() {
-        assert_eq!(t(Locale::En, "common.app_name"), "Umuryango Ledger");
-        assert_eq!(t(Locale::Rw, "common.app_name"), "Umuryango Ledger");
+        assert_eq!(t(Locale::En, "common.app_name"), "Familion");
+        assert_eq!(t(Locale::Rw, "common.app_name"), "Familion");
 
         assert_eq!(t(Locale::En, "common.save"), "Save");
         assert_eq!(t(Locale::Rw, "common.save"), "Bika");
@@ -107,6 +107,6 @@ mod tests {
 
     #[test]
     fn test_legacy_key_canonicalization() {
-        assert_eq!(t(Locale::En, "app-name"), "Umuryango Ledger");
+        assert_eq!(t(Locale::En, "app-name"), "Familion");
     }
 }

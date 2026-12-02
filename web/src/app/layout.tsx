@@ -13,7 +13,7 @@ const archivo = Archivo({
 });
 
 export const metadata: Metadata = {
-  title: "Umuryango Ledger - Family & Personal Financial Accountability",
+  title: "Familion - Family & Personal Financial Accountability",
   description: "Multi-tenant bilingual family and personal finance accountability platform.",
   icons: {
     icon: [

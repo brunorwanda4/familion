@@ -1,4 +1,4 @@
-# UI Clarity & "Less Is More" — Umuryango Ledger
+# UI Clarity & "Less Is More" — Familion
 
 This document establishes the interaction design rules for radical simplicity, eliminating clutter, and maximizing clarity in financial reporting.
 
@@ -8,7 +8,7 @@ This document establishes the interaction design rules for radical simplicity, e
 
 Financial software often suffers from decorative clutter: unnecessary illustrations, long explanatory paragraphs, redundant status icons, and placeholder buttons that lead nowhere.
 
-In `umuryango-ledger`, we follow the **Less Is More** discipline:
+In `familion`, we follow the **Less Is More** discipline:
 1. **No Dead UI:** Every button, input, tab, and menu option must perform a concrete, working action. If a feature is not yet implemented, do not render a disabled or fake button.
 2. **Remove Redundant Text:** If a label says "Umutungo Wose (Total Balance)", do not add an explanatory paragraph underneath saying "Hano urasangamo amafaranga yose umuryango ufite". Let clear numbers and labels speak for themselves.
 3. **No Gratuitous Graphics:** Do not use full-page illustrations or decorative banners that push critical financial data below the fold.
@@ -17,7 +17,7 @@ In `umuryango-ledger`, we follow the **Less Is More** discipline:
 
 ## 2. The 5-Second Scan Test
 
-When a user opens any screen in `umuryango-ledger`, they must instantly discern the most important state:
+When a user opens any screen in `familion`, they must instantly discern the most important state:
 
 | Screen | Core Question Answered in 5 Seconds | Primary Visual Anchor |
 | :--- | :--- | :--- |

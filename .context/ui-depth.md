@@ -1,4 +1,4 @@
-# UI Depth, Hierarchy & Responsive Adaptation — Umuryango Ledger
+# UI Depth, Hierarchy & Responsive Adaptation — Familion
 
 This document establishes the depth hierarchy, elevation, color contrast, and responsive layout rules across form factors.
 

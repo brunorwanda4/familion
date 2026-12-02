@@ -1,4 +1,4 @@
-# UX Psychology & Trust Engineering — Umuryango Ledger
+# UX Psychology & Trust Engineering — Familion
 
 This document details the psychological dynamics of family money management, trust preservation, and reducing emotional friction among family members.
 
@@ -11,7 +11,7 @@ In family finance, conflicts rarely arise from mathematical errors; they arise f
 1. **The Overspending Accusation Trap:**
    - When a custodian withdraws 100,000 RWF from the family MoMo account to hand it to another family member for construction materials, an unrefined ledger records "-100,000 RWF".
    - An elder glancing at this might assume the first custodian spent 100,000 RWF.
-   - **Solution:** `umuryango-ledger` labels this as a **Custody Handover (Ihererekanya)** with mutual confirmation, clearly indicating that the money did not vanish but simply transitioned between custody hands.
+   - **Solution:** `familion` labels this as a **Custody Handover (Ihererekanya)** with mutual confirmation, clearly indicating that the money did not vanish but simply transitioned between custody hands.
 
 2. **The Elder Cognitive Burden (Password Fatigue):**
    - Requiring parents or elderly relatives to remember a password, verify a 2FA code, or navigate complex accounting sub-menus leads to immediate abandonment.

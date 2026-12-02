@@ -1,7 +1,7 @@
 # Feature Spec 06 — Cross-Platform Auto-Updates & Over-The-Air (OTA) Delivery
 
 ## 1. Overview
-The Auto-Update & Over-The-Air (OTA) Delivery system provides seamless updates across all platforms supported by Umuryango Ledger:
+The Auto-Update & Over-The-Air (OTA) Delivery system provides seamless updates across all platforms supported by Familion:
 - **Backend API Server (`crates/api-server`)**: Stores release manifests, enforces SemVer comparisons, and broadcasts update announcements over real-time WebSockets (`RealtimeEvent::AppUpdateAvailable`).
 - **GPUI Desktop (`crates/app-gpui/src/updater/desktop_updater.rs`)**: Performs in-place atomic executable replacement using `self-replace` after verifying SHA-256 checksums.
 - **GPUI Android Mobile (`crates/app-gpui/src/updater/android_updater.rs`)**: Downloads APKs to the local application cache, verifies SHA-256 checksums, and dispatches the native Android package installer intent.
@@ -47,7 +47,7 @@ CREATE TABLE ota_bundles (
   "update_available": true,
   "is_mandatory": false,
   "latest_version": "0.2.0",
-  "download_url": "https://github.com/umuryango/umuryango-ledger/releases/download/v0.2.0/umuryango-windows-x64.exe",
+  "download_url": "https://github.com/brunorwanda4/familion/releases/download/v0.2.0/umuryango-windows-x64.exe",
   "sha256_checksum": "...",
   "release_notes_en": "Performance improvements and offline sync fixes.",
   "release_notes_rw": "Ibintu bishya no kwihutisha ihuza ry'amakuru.",

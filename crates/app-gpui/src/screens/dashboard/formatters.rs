@@ -1,5 +1,5 @@
 //! Responsive layout tiers, time-period filters, and exact RWF integer formatters
-//! for the Umuryango Ledger Dashboard.
+//! for the Familion Dashboard.
 
 use chrono::{DateTime, Datelike, Utc};
 use rust_decimal::Decimal;

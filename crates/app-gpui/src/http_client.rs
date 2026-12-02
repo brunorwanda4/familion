@@ -30,7 +30,7 @@ impl Default for ReqwestHttpClient {
 
 impl ReqwestHttpClient {
     pub fn new() -> Self {
-        let user_agent = HeaderValue::from_static("UmuryangoLedger/0.1");
+        let user_agent = HeaderValue::from_static("Familion/0.1");
         let follow_client = reqwest::Client::builder()
             .redirect(redirect::Policy::limited(10))
             .build()

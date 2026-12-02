@@ -39,11 +39,11 @@ async fn main() -> std::io::Result<()> {
     let app_state = AppState::new(pool, jwt_secret, public_web_url);
 
     println!(
-        "[Umuryango Ledger] API server starting on http://{}:{}",
+        "[Familion] API server starting on http://{}:{}",
         host, port
     );
     println!(
-        "[Umuryango Ledger] Swagger UI documentation available at http://{}:{}/swagger-ui/",
+        "[Familion] Swagger UI documentation available at http://{}:{}/swagger-ui/",
         host, port
     );
 

@@ -1,4 +1,4 @@
-# Rust Actix-web Backend Standards — Umuryango Ledger
+# Rust Actix-web Backend Standards — Familion
 
 This document defines the architecture, routing, middleware, and database transaction standards for `crates/api-server`.
 

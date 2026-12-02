@@ -1,7 +1,7 @@
 //! Persistent window bounds memory and screen-aware sizing helpers.
 //!
 //! Stores user window geometry (`width`, `height`, `x`, `y`, `is_maximized`) in
-//! the OS config directory (`umuryango-ledger/window_state.json`) using atomic
+//! the OS config directory (`familion/window_state.json`) using atomic
 //! temp-file writes, and validates restored coordinates against currently
 //! connected displays so windows never launch off-screen.
 
@@ -318,7 +318,7 @@ pub fn resolve_startup_window(cx: &App) -> (SavedWindowState, WindowBounds) {
 
 #[cfg(feature = "native")]
 pub fn window_state_path() -> Option<std::path::PathBuf> {
-    dirs::config_dir().map(|dir| dir.join("umuryango-ledger").join("window_state.json"))
+    dirs::config_dir().map(|dir| dir.join("familion").join("window_state.json"))
 }
 
 #[cfg(feature = "native")]
@@ -503,7 +503,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir should succeed");
         let path = dir
             .path()
-            .join("umuryango-ledger")
+            .join("familion")
             .join("window_state.json");
 
         let initial = SavedWindowState {

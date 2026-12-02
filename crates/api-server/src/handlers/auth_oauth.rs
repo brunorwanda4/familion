@@ -203,7 +203,7 @@ fn oauth_html_page(locale: Locale, outcome: OAuthHtmlOutcome, detail: &str) -> H
                 (
                     "Kwinjira na Google byagenze neza",
                     "MWINJIYE NEZA",
-                    "Mushobora gufunga iyi paji mukagaruka muri Umuryango Ledger.",
+                    "Mushobora gufunga iyi paji mukagaruka muri Familion.",
                     "#2a9d8f",
                     true,
                 )
@@ -211,7 +211,7 @@ fn oauth_html_page(locale: Locale, outcome: OAuthHtmlOutcome, detail: &str) -> H
                 (
                     "Google Sign-In Successful",
                     "SIGN-IN COMPLETE",
-                    "You can close this browser tab and return to Umuryango Ledger.",
+                    "You can close this browser tab and return to Familion.",
                     "#2a9d8f",
                     true,
                 )
@@ -222,7 +222,7 @@ fn oauth_html_page(locale: Locale, outcome: OAuthHtmlOutcome, detail: &str) -> H
                 (
                     "Konti ya Google yemejwe",
                     "RANGIZA KWIYANDIKISHA",
-                    "Nta konti isanzwe yabonetse. Subira muri Umuryango Ledger wuzuze intambwe zo gufungura konti.",
+                    "Nta konti isanzwe yabonetse. Subira muri Familion wuzuze intambwe zo gufungura konti.",
                     "#2a9d8f",
                     true,
                 )
@@ -230,7 +230,7 @@ fn oauth_html_page(locale: Locale, outcome: OAuthHtmlOutcome, detail: &str) -> H
                 (
                     "Google Verified",
                     "COMPLETE REGISTRATION",
-                    "No existing account was found. Return to Umuryango Ledger to complete your registration steps.",
+                    "No existing account was found. Return to Familion to complete your registration steps.",
                     "#2a9d8f",
                     true,
                 )
@@ -286,7 +286,7 @@ fn oauth_html_page(locale: Locale, outcome: OAuthHtmlOutcome, detail: &str) -> H
 </head>
 <body>
   <div class="card">
-    <div class="badge">FAMILION · UMURYANGO LEDGER</div>
+    <div class="badge">FAMILION</div>
     <h1>{heading}</h1>
     <p>{subtitle}</p>
   </div>

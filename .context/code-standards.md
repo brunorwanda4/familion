@@ -1,4 +1,4 @@
-# Code Standards — Umuryango Ledger
+# Code Standards — Familion
 
 This document establishes the code quality, safety, and architectural standards enforced across all crates and web packages.
 

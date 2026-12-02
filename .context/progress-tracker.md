@@ -1,6 +1,6 @@
-# Progress Tracker & Roadmap — Umuryango Ledger
+# Progress Tracker & Roadmap — Familion
 
-This document tracks completed milestones, in-progress tasks, and upcoming roadmap items across all components of `umuryango-ledger`.
+This document tracks completed milestones, in-progress tasks, and upcoming roadmap items across all components of `familion`.
 
 > **CURRENT ACTIVE PHASE — APP ONLY (`web/` FROZEN):**
 > Development is focused **exclusively on the Rust app and backend** (`crates/app-gpui`, `crates/api-server`, `crates/api-client`, `crates/core-domain`, `crates/storage-local`, `crates/i18n`, `locales/`, `migrations/`).
@@ -152,6 +152,7 @@ This document tracks completed milestones, in-progress tasks, and upcoming roadm
 | **2026-12-01** | `1b8dba8` | `fix(api,dev): reload .env overrides on backend restart for oauth config` | `cargo fmt --check -- crates/api-server/src/main.rs`, `cargo check -p umuryango-api-server --all-targets --target-dir target_check`, `cargo clippy -p umuryango-api-server --all-targets --target-dir target_check` (0 warnings in `main.rs`), `cargo test -p umuryango-api-server --target-dir target_check` (14 passed: 6 `--lib`, 5 `e2e_offline_sync`, 3 `realtime_integration_test`), live `POST /api/v1/auth/google/start` verified |
 | **2026-12-01** | `6e4d2f8` | `feat(window): add screen-aware sizing, persistent window bounds, and custom desktop titlebar` | `cargo check -p umuryango-app`, `cargo test -p umuryango-app` (67 passed incl. 8 `window_state` tests), `cargo test -p umuryango-i18n` (7 passed incl. parity), line-count check (< 1,000 lines), `crates/app-gpui/src/common` untouched |
 | **2026-12-02** | `7a63f71` | `feat(auth): add Google OAuth register redirect and 3-step onboarding` | `cargo fmt --check`, `cargo check --workspace`, `cargo check -p umuryango-app --all-targets`, `cargo +nightly check -p umuryango-app --no-default-features --target wasm32-unknown-unknown`, `cargo clippy -p umuryango-core-domain -p umuryango-api-client -p umuryango-api-server -p umuryango-app --all-targets` (0 new warnings in touched files), tests (108 passed: 1 `api-client`, 9 `api-server --lib`, 5 `e2e_offline_sync`, 3 `realtime_integration_test`, 70 `umuryango-app --lib`, 6 `core-domain`, 7 `i18n`, 6 `storage-local`, 1 `wasm-bridge`), line-count check (< 1,000 lines), `web/` untouched |
+| **2026-12-02** | `92ce353` | `feat(updater,auth): rebuild self-update and OTA release pipeline and add user avatar_url` | `cargo check --workspace`, `cargo test --workspace` (118 passed), line-count check (< 1,000 lines) |
 
 ---
 
@@ -160,7 +161,7 @@ This document tracks completed milestones, in-progress tasks, and upcoming roadm
 ### A. Hooks & Style Utilities
 - [x] `web/src/hooks/use-mobile.ts` → `crates/app-gpui/src/hooks/use_mobile.rs` (`Breakpoint::Mobile | Tablet | Desktop`, `is_mobile(window)`, `observe_viewport`)
 - [x] `web/src/lib/utils.ts` → `crates/app-gpui/src/common/utils.rs` (`PresetRadius`, `PresetSpacing`, `PresetTokens`, `StyleComposeExt`, focus/invalid/surface shadow builders)
-- [x] `web/src/hooks/use-highlighted-code.ts` & `web/src/lib/highlighter.tsx` → **Skipped (Documented):** Zero installed components in `web/src/components/ui/` (including `code-block.tsx`) and zero Umuryango Ledger views import or depend on Shiki syntax highlighting; omitted per Rule 1 (Zero Dead Code).
+- [x] `web/src/hooks/use-highlighted-code.ts` & `web/src/lib/highlighter.tsx` → **Skipped (Documented):** Zero installed components in `web/src/components/ui/` (including `code-block.tsx`) and zero Familion views import or depend on Shiki syntax highlighting; omitted per Rule 1 (Zero Dead Code).
 
 ### B. All 63 Components (`web/src/components/ui/*.tsx` → `crates/app-gpui/src/common/*.rs`)
 - [x] 01. `direction.tsx` → `direction.rs`

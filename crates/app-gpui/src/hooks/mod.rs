@@ -2,7 +2,7 @@
 //!
 //! Note: `use-highlighted-code.ts` & `highlighter.tsx` are intentionally omitted
 //! because zero installed shadcn components in `web/src/components/ui/` and zero
-//! Umuryango Ledger screens depend on Shiki syntax highlighting (documented in
+//! Familion screens depend on Shiki syntax highlighting (documented in
 //! `.context/progress-tracker.md` per Rule 1: Zero Dead Code).
 
 pub mod use_mobile;

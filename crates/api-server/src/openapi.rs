@@ -215,7 +215,7 @@ impl Modify for SecurityAddon {
         (name = "Releases", description = "Over-the-Air updates, binary releases, and runtime bundles")
     ),
     info(
-        title = "Umuryango Ledger API",
+        title = "Familion API",
         version = "1.0.0",
         description = "Bilingual (Kinyarwanda & English) Double-Entry Custody Accounting Ledger for Rwandan Families and Diaspora."
     )

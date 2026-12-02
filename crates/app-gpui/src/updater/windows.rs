@@ -38,11 +38,11 @@ pub fn cleanup_old_executables() {
 
 pub fn stage_paths_for_exe(current_exe: &Path) -> (PathBuf, PathBuf) {
     let parent = current_exe.parent().unwrap_or_else(|| Path::new("."));
-    let new_exe = parent.join("umuryango-ledger.exe.new");
+    let new_exe = parent.join("familion.exe.new");
     let current_name = current_exe
         .file_name()
         .and_then(|n| n.to_str())
-        .unwrap_or("umuryango-ledger.exe");
+        .unwrap_or("familion.exe");
     let old_exe = parent.join(format!("{current_name}.old"));
     (new_exe, old_exe)
 }
@@ -70,7 +70,7 @@ pub fn apply_staged_binary_swap(
     Ok(())
 }
 
-/// Streams `.exe` to `umuryango-ledger.exe.new` with live progress, verifies SHA-256,
+/// Streams `.exe` to `familion.exe.new` with live progress, verifies SHA-256,
 /// swaps binaries in-place, launches the updated executable, and exits cleanly.
 pub async fn download_and_apply_windows_update(
     download_url: &str,

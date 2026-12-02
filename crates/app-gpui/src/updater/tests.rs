@@ -96,7 +96,7 @@ fn test_ota_json_hot_reload_updates_i18n_and_rules_in_memory() {
 #[test]
 fn test_windows_cleanup_old_executables_and_staged_swap() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let current = dir.path().join("umuryango-ledger.exe");
+    let current = dir.path().join("familion.exe");
     let old_leftover = dir.path().join("previous-run.exe.old");
     let unrelated = dir.path().join("notes.txt");
 

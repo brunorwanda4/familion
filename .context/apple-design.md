@@ -1,4 +1,4 @@
-# Apple Design Principles & Craftsmanship — Umuryango Ledger
+# Apple Design Principles & Craftsmanship — Familion
 
 This document establishes the craftsmanship standards inspired by Apple design philosophy: restraint, tactile ergonomics, optical balance, and fluid transitions.
 

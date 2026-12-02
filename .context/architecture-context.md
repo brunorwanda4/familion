@@ -1,11 +1,11 @@
-# Architecture Context — Umuryango Ledger
+# Architecture Context — Familion
 
 > **CURRENT DEVELOPMENT FOCUS — APP ONLY (`web/` DEFERRED):**
 > Active work targets the **Rust application and backend** (`crates/app-gpui`, `crates/api-server`, `crates/api-client`, `crates/core-domain`, `crates/storage-local`, `crates/i18n`, `locales/`, `migrations/`).
 > **`web/` (Next.js) is frozen for the next phase.** Do not build or modify anything in `web/` until the user explicitly moves to the Web phase.
 
 ## 1. System Vision & Architecture Paradigm
-`umuryango-ledger` is built on a **Local-First, High-Trust Monorepo** designed for Rwandan family financial accountability. It bridges modern digital finance (Mobile Money / MTN MoMo, Airtel Money, Bank of Kigali) with traditional, elder-friendly custody principles.
+`familion` is built on a **Local-First, High-Trust Monorepo** designed for Rwandan family financial accountability. It bridges modern digital finance (Mobile Money / MTN MoMo, Airtel Money, Bank of Kigali) with traditional, elder-friendly custody principles.
 
 Every financial unit is tied to a specific human or account custodian. No money exists in the abstract; transactions are either inflows, outflows, or custody handovers.
 
@@ -24,7 +24,7 @@ Zero React/Next.js pages exist for Login, Register, Onboarding, Dashboard, Trans
 ## 2. Monorepo Structure
 
 ```
-umuryango-ledger/
+familion/
 ├── crates/
 │   ├── core-domain/       # Pure domain models, ledger balance validation, financial math
 │   ├── storage-local/     # Rusqlite cache, offline sync_queue, conflict resolution (native)

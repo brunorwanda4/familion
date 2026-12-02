@@ -1,7 +1,7 @@
 # Feature Spec 01: Personal and Family Scopes
 
 ## 1. Objective
-Ensure cryptographic and architectural isolation between an individual's private personal finances and shared family accounts within `umuryango-ledger`.
+Ensure cryptographic and architectural isolation between an individual's private personal finances and shared family accounts within `familion`.
 
 ---
 

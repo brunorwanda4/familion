@@ -330,18 +330,18 @@ fn main() {
         let desktop_entry = r#"[Desktop Entry]
 Version=1.0
 Type=Application
-Name=Umuryango Ledger
+Name=Familion
 GenericName=Family & Personal Finance Accountability
 Comment=Multi-tenant family and personal finance accountability platform
 Exec=umuryango-app
-Icon=umuryango-ledger
+Icon=familion
 Terminal=false
 Categories=Office;Finance;
 StartupNotify=true
 StartupWMClass=umuryango-app
 "#;
         write_if_changed(
-            branding_dir.join("umuryango-ledger.desktop"),
+            branding_dir.join("familion.desktop"),
             desktop_entry.as_bytes(),
         );
     }

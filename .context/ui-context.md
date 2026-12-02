@@ -1,4 +1,4 @@
-# UI Context & Design System — Umuryango Ledger
+# UI Context & Design System — Familion
 
 This document establishes the visual design tokens, typography, color architecture, and component standards across GPUI Desktop/Mobile and Next.js Web.
 

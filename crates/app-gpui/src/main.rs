@@ -12,7 +12,7 @@ use umuryango_app::window_state::{
 };
 
 fn main() {
-    println!("Initializing Umuryango Ledger GPUI desktop/mobile application...");
+    println!("Initializing Familion GPUI desktop/mobile application...");
     let db =
         LocalDatabase::open_default().unwrap_or_else(|_| LocalDatabase::open_in_memory().unwrap());
     let state = AppState::default();
@@ -49,7 +49,7 @@ fn main() {
             window_bounds: Some(window_bounds),
             window_min_size: Some(size(px(MIN_WINDOW_WIDTH), px(MIN_WINDOW_HEIGHT))),
             titlebar: Some(TitlebarOptions {
-                title: Some("Umuryango Ledger".into()),
+                title: Some("Familion".into()),
                 appears_transparent: true,
                 traffic_light_position: None,
             }),

@@ -27,7 +27,7 @@ export const HeaderNav: React.FC<{ locale: "rw" | "en" }> = ({ locale }) => {
           <Link href={`/${locale}`} className="flex items-center space-x-3 group">
             <img
               src="/logo.png"
-              alt="Umuryango Ledger Logo"
+              alt="Familion Logo"
               width={36}
               height={36}
               className="object-contain group-hover:scale-105 transition-transform"

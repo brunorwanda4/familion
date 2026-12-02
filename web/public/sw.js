@@ -1,4 +1,4 @@
-const CACHE_NAME = "umuryango-ledger-v2";
+const CACHE_NAME = "familion-v2";
 const STATIC_ASSETS = [
   "/",
   "/manifest.json",

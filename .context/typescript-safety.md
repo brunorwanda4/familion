@@ -1,4 +1,4 @@
-# TypeScript & Web Standards — Umuryango Ledger
+# TypeScript & Web Standards — Familion
 
 This document defines TypeScript safety rules, component patterns, Bun runtime standards, and WASM bridge integration standards for `web/`.
 

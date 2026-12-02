@@ -3,8 +3,8 @@ import { t } from "./i18n";
 
 describe("Web i18n JSON Integration", () => {
   it("translates common keys in English and Kinyarwanda", () => {
-    expect(t("en", "common.app_name")).toBe("Umuryango Ledger");
-    expect(t("rw", "common.app_name")).toBe("Umuryango Ledger");
+    expect(t("en", "common.app_name")).toBe("Familion");
+    expect(t("rw", "common.app_name")).toBe("Familion");
 
     expect(t("en", "common.save")).toBe("Save");
     expect(t("rw", "common.save")).toBe("Bika");

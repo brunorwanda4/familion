@@ -1,4 +1,4 @@
-//! Pure financial aggregations and analytical snapshot builders for the Umuryango Ledger Dashboard.
+//! Pure financial aggregations and analytical snapshot builders for the Familion Dashboard.
 
 use chrono::{DateTime, Datelike, Duration, Utc};
 use rust_decimal::Decimal;
