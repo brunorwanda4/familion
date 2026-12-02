@@ -21,8 +21,6 @@ next-env.d.ts
 *.sqlite3
 
 # Environment & Local Secrets
-.env
-.env.*
 !.env.example
 
 # Android keystores & Release artifacts
