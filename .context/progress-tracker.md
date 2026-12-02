@@ -155,6 +155,7 @@ This document tracks completed milestones, in-progress tasks, and upcoming roadm
 | **2026-12-02** | `92ce353` | `feat(updater,auth): rebuild self-update and OTA release pipeline and add user avatar_url` | `cargo check --workspace`, `cargo test --workspace` (118 passed), line-count check (< 1,000 lines) |
 | **2026-12-02** | `224fb8f` | `chore(brand): rename app to Familion and update repo URL` | `cargo check --workspace`, `cargo test --workspace` (118 passed), `bun run typecheck`, `bun test` (4 passed), `bun run build`; Android package ID `rw.umuryango.app`, keystore, DB name, and `crates/app-gpui/src/common` unchanged |
 | **2026-12-02** | `dad94ce` | `feat(app-gpui): add bilingual Terms & Privacy screen and signup consent` | `cargo fmt --all`, `cargo check -p umuryango-app`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --all --workspace` (existing warnings only), line-count check (< 1,000 lines), `web/` and `crates/app-gpui/src/common` untouched |
+| **2026-12-02** | `f54c8b5` | `style(theme): apply shadcn b4Fywy preset tokens to gpui theme` | `cargo check --workspace`, `cargo test --workspace` (all passed), line-count check (< 1,000 lines), `web/` untouched |
 
 ---
 
