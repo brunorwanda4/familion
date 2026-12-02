@@ -33,6 +33,8 @@ tracing-actix-web = { workspace = true }
 utoipa = { workspace = true, features = ["actix_extras", "uuid", "chrono", "decimal"] }
 utoipa-swagger-ui = { workspace = true, features = ["actix-web"] }
 reqwest.workspace = true
+actix-multipart = "0.8.9"
+sha2.workspace = true
 
 [dev-dependencies]
 tempfile = { workspace = true }

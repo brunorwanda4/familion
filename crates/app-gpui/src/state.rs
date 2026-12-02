@@ -22,12 +22,14 @@ use crate::db_facade::LocalDatabase;
 use crate::safe_area::SafeAreaInsets;
 use crate::screens::dashboard::metrics::DashboardPeriod;
 use crate::theme::{SemanticTheme, ThemeConfig, ThemeMode};
-use crate::updater::AppUpdater;
+use crate::updater::{AppUpdater, RuntimeAppRules};
 
 pub(crate) const SESSION_KEY_TOKEN: &str = "session.token";
 pub(crate) const SESSION_KEY_USER_ID: &str = "session.user_id";
 pub(crate) const SESSION_KEY_USER_NAME: &str = "session.user_name";
 pub(crate) const SESSION_KEY_USER_PHONE: &str = "session.user_phone";
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const SESSION_KEY_USER_AVATAR: &str = "session.user_avatar_url";
 pub(crate) const SESSION_KEY_LOCALE: &str = "session.locale";
 pub(crate) const SESSION_KEY_FAMILY_ID: &str = "session.active_family_id";
 
@@ -161,6 +163,7 @@ pub struct AppState {
     pub user_id: Uuid,
     pub user_name: String,
     pub user_phone: String,
+    pub user_avatar_url: Option<String>,
     pub auth_token: Option<String>,
     pub api_base_url: String,
 
@@ -235,6 +238,7 @@ pub struct AppState {
     pub auth_birth_year: Option<i32>,
     pub auth_google_signup_token: Option<String>,
     pub auth_google_email: Option<String>,
+    pub auth_google_avatar_url: Option<String>,
     pub pending_auth_full_name_prefill: Option<String>,
     pub pending_auth_clear_passwords: bool,
     pub auth_step_transition_id: u64,
@@ -250,6 +254,7 @@ pub struct AppState {
 
     // Automatic Self-Updating and OTA Engine
     pub updater: AppUpdater,
+    pub runtime_rules: RuntimeAppRules,
 }
 
 impl Default for AppState {
@@ -265,6 +270,7 @@ impl Default for AppState {
             user_id,
             user_name: String::new(),
             user_phone: String::new(),
+            user_avatar_url: None,
             auth_token: None,
             api_base_url,
 
@@ -336,6 +342,7 @@ impl Default for AppState {
             auth_birth_year: None,
             auth_google_signup_token: None,
             auth_google_email: None,
+            auth_google_avatar_url: None,
             pending_auth_full_name_prefill: None,
             pending_auth_clear_passwords: false,
             auth_step_transition_id: 0,
@@ -348,6 +355,7 @@ impl Default for AppState {
 
             safe_area,
             updater: AppUpdater::new(env!("CARGO_PKG_VERSION").to_string()),
+            runtime_rules: RuntimeAppRules::default(),
         }
     }
 }
@@ -374,6 +382,17 @@ impl AppState {
     pub fn apply_scope_snapshot(&mut self, snap: ScopeSnapshot) {
         self.families = snap.families;
         self.pending_invites = snap.pending_invites;
+
+        if let Some(avatar) = snap
+            .members
+            .iter()
+            .find(|m| m.user_id == self.user_id)
+            .and_then(|m| m.avatar_url.as_deref())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            self.user_avatar_url = Some(avatar.to_string());
+        }
 
         if snap.scope == self.active_scope {
             self.wallets = snap.wallets;

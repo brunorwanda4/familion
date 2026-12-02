@@ -25,8 +25,9 @@ use crate::handlers::{
         RepayLoanResponse,
     },
     releases::{
-        self, CheckReleaseQuery, CheckReleaseResponse, OtaBundleResponse, PublishOtaPayload,
-        PublishOtaResponse, PublishReleasePayload, PublishReleaseResponse,
+        self, CheckReleaseQuery, CheckReleaseResponse, LatestReleaseQuery, LatestReleaseResponse,
+        OtaBundleResponse, PublishOtaPayload, PublishOtaResponse, PublishReleasePayload,
+        PublishReleaseResponse, ReleaseMetadata,
     },
     reports::{
         self, CreateShareLinkPayload, ReportSummaryQuery, ShareLinkResponse, SummaryReportResponse,
@@ -65,6 +66,10 @@ impl Modify for SecurityAddon {
             components.add_security_scheme(
                 "admin_key",
                 SecurityScheme::ApiKey(ApiKey::Header(ApiKeyValue::new("X-Admin-Key"))),
+            );
+            components.add_security_scheme(
+                "release_token",
+                SecurityScheme::ApiKey(ApiKey::Header(ApiKeyValue::new("X-Release-Token"))),
             );
         }
     }
@@ -108,10 +113,12 @@ impl Modify for SecurityAddon {
         reports::get_summary_report,
         reports::create_share_link,
         reports::get_public_report,
-        releases::check_release,
+        releases::get_latest_release,
         releases::get_ota_bundle,
+        releases::check_release,
         releases::publish_release,
         releases::publish_ota_bundle,
+        releases::download_artifact,
     ),
     components(
         schemas(
@@ -182,6 +189,9 @@ impl Modify for SecurityAddon {
             CreateShareLinkPayload,
             SummaryReportResponse,
             ShareLinkResponse,
+            LatestReleaseQuery,
+            ReleaseMetadata,
+            LatestReleaseResponse,
             CheckReleaseQuery,
             CheckReleaseResponse,
             PublishReleasePayload,

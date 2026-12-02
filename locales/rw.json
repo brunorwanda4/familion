@@ -588,7 +588,23 @@
     "download_now": "Kura Verisiyo Nshya",
     "update_failed": "Kugenzura amavugurura byanze",
     "restart_ready": "Verisiyo {version} iriteguye. Funga wongere ufungure.",
-    "failed": "Kuvugurura byanze: {error}"
+    "failed": "Kuvugurura byanze: {error}",
+    "update_available": "Amavugurura mashya arabonetse ({version}) — Shyiramo Ubu",
+    "downloading_progress": "Birimo gukururwa... {progress}%",
+    "verifying_checksum": "Iri kugenzura umutekano wa SHA-256...",
+    "installing_update": "Birimo gushyirwa muri sisitemu...",
+    "restart_to_apply": "Amavugurura yateguwe. Iraza kongera gufunguka...",
+    "tap_to_install_android": "Byagenzuwe neza. Kanda Install kugira ngo uvugurure utatakaje amakuru.",
+    "ota_applied": "Porogaramu yavuguruwe n'ibikosorwa bishya",
+    "up_to_date": "Ufite verisiyo nshya kurusha izindi (v{version}, build {build})",
+    "check_updates_btn": "Genzura Amavugurura",
+    "update_failed_retry": "Kuvugurura byanze: {error}. Ongera ugerageze",
+    "checking": "Birimo kugenzura amavugurura...",
+    "install_now": "Shyiramo Ubu",
+    "later": "Nyuma",
+    "retry": "Ongera ugerageze",
+    "build_label": "Build #{build}",
+    "mandatory_desc": "Amavugurura akomeye ({version}) arakenewe kugira ngo ukomeze. Amakuru yawe yose aragumaho."
   },
   "errors": {
     "insufficient_custody": "Konti '{wallet}' ifite {available} RWF gusa; ntihagije ngo ukoreshe {requested} RWF.",
@@ -610,7 +626,12 @@
     "record_already_exists": "Ibyo wanditse birasanzwe muri sisitemu.",
     "database_error": "Habaye ikibazo mu bubiko bw'amakuru. Ongera ugerageze.",
     "family_id_required": "Ugomba gutanga family_id igihe ukora iby'umuryango.",
-    "phone_password_required": "Nimero ya telefoni n'ijambo banga birakenewe."
+    "phone_password_required": "Nimero ya telefoni n'ijambo banga birakenewe.",
+    "release_unauthorized": "Uruhushya rwo gutangaza amavugurura ntirwemewe.",
+    "release_invalid_platform": "Ubwoko bwa porogaramu bugomba kuba android, windows, cyangwa ota.",
+    "release_checksum_mismatch": "Umubare w'umutekano (SHA-256) w'igikoresho ntabwo uhura.",
+    "release_missing_artifact": "Dosiye y'amavugurura cyangwa aho ikururwa birakenewe.",
+    "release_invalid_payload": "Amakuru y'amavugurura cyangwa build_number ntabwo ari yo."
   },
   "landing": {
     "title": "Imicungire n'Ibaruramari ry'Umuryango n'Umuntu ku Giti Cye",

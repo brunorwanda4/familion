@@ -6,6 +6,8 @@ fn test_default_state_has_no_fake_seed_data() {
     let state = AppState::default();
     assert!(!state.is_authenticated);
     assert!(state.user_name.is_empty());
+    assert!(state.user_avatar_url.is_none());
+    assert!(state.auth_google_avatar_url.is_none());
     assert!(state.active_family_name.is_none());
     assert!(state.wallets.is_empty());
     assert!(state.categories.is_empty());
@@ -79,6 +81,38 @@ fn test_save_money_category_local_persists_and_sorts() {
         assert_eq!(reloaded.categories[0].name, "Coffee Harvest");
         assert_eq!(reloaded.categories[1].name, "School Fees");
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn test_session_persistence_round_trips_and_clears_user_avatar_url() {
+    let db = LocalDatabase::open_in_memory().unwrap();
+    let user_id = Uuid::new_v4();
+    let avatar = "https://lh3.googleusercontent.com/a/example-avatar".to_string();
+    let state = AppState {
+        user_id,
+        user_name: "Bruno".to_string(),
+        user_phone: "+250788123456".to_string(),
+        user_avatar_url: Some(avatar.clone()),
+        auth_token: Some("jwt-test-token".to_string()),
+        is_authenticated: true,
+        ..Default::default()
+    };
+
+    state.save_session_to_db(&db);
+
+    let mut restored = AppState::default();
+    let token = restored.restore_session_from_db(&db);
+    assert_eq!(token.as_deref(), Some("jwt-test-token"));
+    assert_eq!(restored.user_avatar_url.as_deref(), Some(avatar.as_str()));
+
+    AppState::clear_session_in_db(&db);
+    restored.reset_session();
+    assert!(restored.user_avatar_url.is_none());
+
+    let mut after_clear = AppState::default();
+    assert!(after_clear.restore_session_from_db(&db).is_none());
+    assert!(after_clear.user_avatar_url.is_none());
 }
 
 #[test]

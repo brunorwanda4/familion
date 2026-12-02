@@ -240,11 +240,12 @@ impl MembersScreen {
             .bg(theme.bg_surface)
             .justify_between()
             .theme(theme)
-            .child(
-                ItemMedia::new()
-                    .theme(theme)
-                    .child(Avatar::from_name(name, theme).size(AvatarSize::Lg)),
-            )
+            .child(ItemMedia::new().theme(theme).child(Avatar::from_profile(
+                name,
+                member.avatar_url.as_deref(),
+                AvatarSize::Lg,
+                theme,
+            )))
             .child(
                 ItemContent::new()
                     .gap(px(2.0))

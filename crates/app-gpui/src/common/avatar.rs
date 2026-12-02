@@ -55,6 +55,11 @@ fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
     })
 }
 
+/// Normalizes an optional avatar URL by trimming whitespace and rejecting empty strings.
+pub fn normalize_avatar_url(avatar_url: Option<&str>) -> Option<&str> {
+    avatar_url.map(str::trim).filter(|s| !s.is_empty())
+}
+
 /// Extracts up to 2 uppercase initials from a person or wallet name (e.g. `"Mama Uwase"` -> `"MU"`).
 pub fn initials_from_name(name: &str) -> String {
     let parts: Vec<&str> = name.split_whitespace().filter(|s| !s.is_empty()).collect();
@@ -106,6 +111,30 @@ impl Avatar {
         Self::new()
             .theme(theme)
             .child(AvatarFallback::new(initials_from_name(full_name)).theme(theme))
+    }
+
+    /// Renders a circular profile image when `avatar_url` is present, gracefully falling back
+    /// to uppercase initials derived from `full_name` while loading or on load failure.
+    pub fn from_profile(
+        full_name: &str,
+        avatar_url: Option<&str>,
+        size: AvatarSize,
+        theme: &SemanticTheme,
+    ) -> Self {
+        let base = Self::new().size(size).theme(theme);
+        if let Some(url) = normalize_avatar_url(avatar_url) {
+            base.child(AvatarImage::new(url.to_string()).fallback_initials(
+                initials_from_name(full_name),
+                size,
+                theme,
+            ))
+        } else {
+            base.child(
+                AvatarFallback::new(initials_from_name(full_name))
+                    .size(size)
+                    .theme(theme),
+            )
+        }
     }
 
     pub fn size(mut self, size: AvatarSize) -> Self {
@@ -165,6 +194,7 @@ impl RenderOnce for Avatar {
 #[derive(IntoElement)]
 pub struct AvatarImage {
     source: ImageSource,
+    fallback_initials: Option<(String, AvatarSize, SemanticTheme)>,
     style: StyleRefinement,
 }
 
@@ -172,8 +202,20 @@ impl AvatarImage {
     pub fn new(source: impl Into<ImageSource>) -> Self {
         Self {
             source: source.into(),
+            fallback_initials: None,
             style: StyleRefinement::default(),
         }
+    }
+
+    /// Configures loading and error fallback initials for remote or uncached images.
+    pub fn fallback_initials(
+        mut self,
+        initials: impl Into<String>,
+        size: AvatarSize,
+        theme: &SemanticTheme,
+    ) -> Self {
+        self.fallback_initials = Some((initials.into(), size, theme.clone()));
+        self
     }
 }
 
@@ -185,11 +227,31 @@ impl Styled for AvatarImage {
 
 impl RenderOnce for AvatarImage {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        img(self.source)
+        let mut el = img(self.source)
             .size_full()
             .rounded(PresetRadius::FULL)
             .object_fit(ObjectFit::Cover)
-            .refine_style(&self.style)
+            .refine_style(&self.style);
+
+        if let Some((initials, size, theme)) = self.fallback_initials {
+            let loading_initials = initials.clone();
+            let loading_theme = theme.clone();
+            el = el
+                .with_loading(move || {
+                    AvatarFallback::new(loading_initials.clone())
+                        .size(size)
+                        .theme(&loading_theme)
+                        .into_any_element()
+                })
+                .with_fallback(move || {
+                    AvatarFallback::new(initials.clone())
+                        .size(size)
+                        .theme(&theme)
+                        .into_any_element()
+                });
+        }
+
+        el
     }
 }
 
@@ -472,5 +534,15 @@ mod tests {
         assert_eq!(initials_from_name("Mama Uwase"), "MU");
         assert_eq!(initials_from_name("Bruno"), "BR");
         assert_eq!(initials_from_name(""), "?");
+    }
+
+    #[test]
+    fn normalizes_avatar_url_trims_and_skips_blank() {
+        assert_eq!(normalize_avatar_url(None), None);
+        assert_eq!(normalize_avatar_url(Some("   ")), None);
+        assert_eq!(
+            normalize_avatar_url(Some("  https://lh3.googleusercontent.com/a/abc  ")),
+            Some("https://lh3.googleusercontent.com/a/abc")
+        );
     }
 }

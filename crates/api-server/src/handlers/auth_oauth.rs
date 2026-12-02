@@ -73,12 +73,15 @@ pub(crate) struct GoogleSignupClaims {
     pub typ: String,
     pub sub: String,
     pub email: Option<String>,
+    #[serde(default)]
+    pub avatar_url: Option<String>,
     pub exp: usize,
 }
 
 pub(crate) fn create_google_signup_token(
     google_id: &str,
     email: Option<&str>,
+    avatar_url: Option<&str>,
     secret: &str,
 ) -> Result<String, jsonwebtoken::errors::Error> {
     let expiration = Utc::now() + Duration::minutes(30);
@@ -86,6 +89,10 @@ pub(crate) fn create_google_signup_token(
         typ: "google_signup".to_string(),
         sub: google_id.to_string(),
         email: email.map(str::to_string),
+        avatar_url: avatar_url
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
         exp: expiration.timestamp() as usize,
     };
     encode(
@@ -121,6 +128,29 @@ struct GoogleUserInfo {
     email: Option<String>,
     name: Option<String>,
     given_name: Option<String>,
+    family_name: Option<String>,
+    picture: Option<String>,
+}
+
+fn clean_non_empty(value: Option<&str>) -> Option<String> {
+    value
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+fn extract_google_display_name(info: &GoogleUserInfo) -> String {
+    if let Some(full) = clean_non_empty(info.name.as_deref()) {
+        return full;
+    }
+    let given = clean_non_empty(info.given_name.as_deref());
+    let family = clean_non_empty(info.family_name.as_deref());
+    match (given, family) {
+        (Some(g), Some(f)) => format!("{g} {f}"),
+        (Some(g), None) => g,
+        (None, Some(f)) => f,
+        (None, None) => String::new(),
+    }
 }
 
 enum GoogleCallbackOutcome {
@@ -378,6 +408,7 @@ async fn resolve_google_user(
     struct GoogleUserRow {
         id: Uuid,
         email: Option<String>,
+        avatar_url: Option<String>,
         phone: String,
         gender: String,
         birth_date: Option<NaiveDate>,
@@ -391,7 +422,7 @@ async fn resolve_google_user(
 
     let existing = sqlx::query_as::<_, GoogleUserRow>(
         r#"
-        SELECT id, email, COALESCE(phone, '') as phone, gender, birth_date, full_name,
+        SELECT id, email, avatar_url, COALESCE(phone, '') as phone, gender, birth_date, full_name,
                preferred_locale::TEXT as preferred_locale, is_active, created_at, updated_at, google_id
         FROM users
         WHERE google_id = $1
@@ -415,13 +446,30 @@ async fn resolve_google_user(
             return Err(ApiError::forbidden(msg, loc));
         }
 
-        if row.google_id.as_deref() != Some(info.sub.as_str()) {
-            sqlx::query("UPDATE users SET google_id = $1, updated_at = NOW() WHERE id = $2")
-                .bind(&info.sub)
-                .bind(row.id)
-                .execute(db)
-                .await
-                .map_err(|e| ApiError::database(e, loc))?;
+        let google_avatar = clean_non_empty(info.picture.as_deref());
+        let should_sync_avatar = google_avatar.as_ref().is_some_and(|pic| {
+            row.avatar_url.as_deref().is_none_or(|existing_av| {
+                let trimmed = existing_av.trim();
+                trimmed.is_empty()
+                    || (trimmed != pic.as_str() && trimmed.contains("googleusercontent.com"))
+            })
+        });
+        let effective_avatar = if should_sync_avatar {
+            google_avatar.clone()
+        } else {
+            row.avatar_url.clone()
+        };
+
+        if row.google_id.as_deref() != Some(info.sub.as_str()) || should_sync_avatar {
+            sqlx::query(
+                "UPDATE users SET google_id = $1, avatar_url = $2, updated_at = NOW() WHERE id = $3",
+            )
+            .bind(&info.sub)
+            .bind(&effective_avatar)
+            .bind(row.id)
+            .execute(db)
+            .await
+            .map_err(|e| ApiError::database(e, loc))?;
         }
 
         let auth = load_auth_response_for_user(
@@ -430,6 +478,7 @@ async fn resolve_google_user(
             AuthUserRecord {
                 id: row.id,
                 email: row.email,
+                avatar_url: effective_avatar,
                 phone: row.phone,
                 gender: row.gender,
                 birth_date: row.birth_date,
@@ -445,28 +494,22 @@ async fn resolve_google_user(
         return Ok(GoogleCallbackOutcome::Authenticated(auth));
     }
 
-    let display_name = info
-        .name
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            info.given_name
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-        })
-        .unwrap_or("")
-        .to_string();
+    let display_name = extract_google_display_name(&info);
+    let avatar_url = clean_non_empty(info.picture.as_deref());
 
-    let google_signup_token =
-        create_google_signup_token(&info.sub, info.email.as_deref(), jwt_secret)
-            .map_err(|e| ApiError::internal(format!("JWT creation error: {}", e), loc))?;
+    let google_signup_token = create_google_signup_token(
+        &info.sub,
+        info.email.as_deref(),
+        avatar_url.as_deref(),
+        jwt_secret,
+    )
+    .map_err(|e| ApiError::internal(format!("JWT creation error: {}", e), loc))?;
 
     Ok(GoogleCallbackOutcome::NeedsRegistration(
         GoogleProfilePrefill {
             full_name: display_name,
             email: info.email,
+            avatar_url,
             google_signup_token,
         },
     ))
@@ -722,15 +765,56 @@ mod tests {
 
     #[test]
     fn google_signup_token_round_trips() {
-        let token =
-            create_google_signup_token("google-sub-123", Some("bruno@gmail.com"), "secret_key")
-                .expect("create google signup token");
+        let token = create_google_signup_token(
+            "google-sub-123",
+            Some("bruno@gmail.com"),
+            Some("https://lh3.googleusercontent.com/a/bruno"),
+            "secret_key",
+        )
+        .expect("create google signup token");
         let claims =
             decode_google_signup_token(&token, "secret_key").expect("decode google signup token");
         assert_eq!(claims.typ, "google_signup");
         assert_eq!(claims.sub, "google-sub-123");
         assert_eq!(claims.email.as_deref(), Some("bruno@gmail.com"));
+        assert_eq!(
+            claims.avatar_url.as_deref(),
+            Some("https://lh3.googleusercontent.com/a/bruno")
+        );
         assert!(decode_google_signup_token(&token, "wrong_secret").is_err());
+    }
+
+    #[test]
+    fn extracts_google_display_name_with_fallbacks() {
+        let full = GoogleUserInfo {
+            sub: "1".into(),
+            email: None,
+            name: Some("  Bruno Hapiman ".into()),
+            given_name: Some("Bruno".into()),
+            family_name: Some("Hapiman".into()),
+            picture: None,
+        };
+        assert_eq!(extract_google_display_name(&full), "Bruno Hapiman");
+
+        let split = GoogleUserInfo {
+            sub: "2".into(),
+            email: None,
+            name: Some("   ".into()),
+            given_name: Some("Bruno".into()),
+            family_name: Some("Hapiman".into()),
+            picture: None,
+        };
+        assert_eq!(extract_google_display_name(&split), "Bruno Hapiman");
+
+        let given_only = GoogleUserInfo {
+            sub: "3".into(),
+            email: None,
+            name: None,
+            given_name: Some("Bruno".into()),
+            family_name: None,
+            picture: None,
+        };
+        assert_eq!(extract_google_display_name(&given_only), "Bruno");
     }
 
     #[actix_web::test]
@@ -837,6 +921,7 @@ mod tests {
                 status: GoogleOAuthSessionStatus::NeedsRegistration(GoogleProfilePrefill {
                     full_name: "Bruno Hapiman".to_string(),
                     email: Some("bruno@gmail.com".to_string()),
+                    avatar_url: Some("https://lh3.googleusercontent.com/a/bruno".to_string()),
                     google_signup_token: "signed-token".to_string(),
                 }),
             },
@@ -859,6 +944,10 @@ mod tests {
         let profile = poll_resp.google_profile.expect("google profile");
         assert_eq!(profile.full_name, "Bruno Hapiman");
         assert_eq!(profile.email.as_deref(), Some("bruno@gmail.com"));
+        assert_eq!(
+            profile.avatar_url.as_deref(),
+            Some("https://lh3.googleusercontent.com/a/bruno")
+        );
         assert_eq!(profile.google_signup_token, "signed-token");
     }
 }

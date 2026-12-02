@@ -12,6 +12,9 @@ pub struct User {
     pub full_name: String,
     #[schema(example = "bruno@example.rw")]
     pub email: Option<String>,
+    #[serde(default)]
+    #[schema(example = "https://lh3.googleusercontent.com/a/example")]
+    pub avatar_url: Option<String>,
     #[schema(example = "+250788123456")]
     pub phone: String,
     #[serde(default)]

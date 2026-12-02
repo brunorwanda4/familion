@@ -1,90 +1,236 @@
-#[cfg(not(target_arch = "wasm32"))]
-pub mod android_updater;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod desktop_updater;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod ota_sync;
-pub mod update_banner;
+#[cfg(target_os = "android")]
+pub mod android;
+pub mod checker;
+pub mod ui;
+#[cfg(target_os = "windows")]
+pub mod windows;
 
+#[cfg(test)]
+mod tests;
+
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::Path;
+
+use chrono::{DateTime, Utc};
+use semver::Version;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tracing::info;
 use umuryango_core_domain::realtime::RealtimeEvent;
+
+pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+pub fn current_build_number() -> u32 {
+    option_env!("UMURYANGO_BUILD_NUMBER")
+        .and_then(|s| s.trim().parse::<u32>().ok())
+        .filter(|&n| n > 0)
+        .unwrap_or(1)
+}
+
+pub const fn active_platform_id() -> &'static str {
+    if cfg!(target_arch = "wasm32") {
+        "web"
+    } else if cfg!(target_os = "android") {
+        "android"
+    } else if cfg!(target_os = "windows") {
+        "windows"
+    } else if cfg!(target_os = "macos") {
+        "macos"
+    } else {
+        "linux"
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuntimeAppRules {
+    pub max_transaction_amount_rwf: i64,
+    pub min_password_length: usize,
+    pub require_handover_note: bool,
+    pub feature_flags: serde_json::Value,
+}
+
+impl Default for RuntimeAppRules {
+    fn default() -> Self {
+        Self {
+            max_transaction_amount_rwf: 1_000_000_000,
+            min_password_length: 8,
+            require_handover_note: false,
+            feature_flags: serde_json::json!({}),
+        }
+    }
+}
+
+impl RuntimeAppRules {
+    pub fn from_ota_values(rules: &serde_json::Value, flags: &serde_json::Value) -> Self {
+        let mut out = Self {
+            feature_flags: flags.clone(),
+            ..Self::default()
+        };
+        if let Some(max_amt) = rules
+            .get("max_transaction_amount_rwf")
+            .and_then(|v| v.as_i64())
+            && max_amt > 0
+        {
+            out.max_transaction_amount_rwf = max_amt;
+        }
+        if let Some(min_pw) = rules.get("min_password_length").and_then(|v| v.as_u64())
+            && min_pw >= 4
+        {
+            out.min_password_length = min_pw as usize;
+        }
+        if let Some(req_note) = rules.get("require_handover_note").and_then(|v| v.as_bool()) {
+            out.require_handover_note = req_note;
+        }
+        out
+    }
+
+    pub fn is_flag_enabled(&self, flag_name: &str) -> bool {
+        self.feature_flags
+            .get(flag_name)
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReleaseMetadata {
+    pub id: uuid::Uuid,
+    pub platform: String,
+    pub version_name: String,
+    pub build_number: u32,
+    pub sha256: String,
+    pub download_url: String,
+    pub is_mandatory: bool,
+    pub release_notes_en: String,
+    pub release_notes_rw: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LatestReleaseResponse {
+    pub has_binary_update: bool,
+    pub latest_release: Option<ReleaseMetadata>,
+    pub has_ota_update: bool,
+    pub ota_bundle_hash: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OtaBundlePayload {
+    pub bundle_version: i32,
+    pub bundle_hash: String,
+    pub en_json: serde_json::Value,
+    pub rw_json: serde_json::Value,
+    pub validation_rules: serde_json::Value,
+    pub feature_flags: serde_json::Value,
+    pub updated_at: DateTime<Utc>,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum UpdateStatus {
     Idle,
     Checking,
+    UpToDate {
+        checked_at: DateTime<Utc>,
+    },
     Available {
         version: String,
+        build_number: u32,
         download_url: String,
         sha256_checksum: String,
         is_mandatory: bool,
         release_notes: String,
     },
     Downloading {
+        version: String,
         progress: f32,
+        is_mandatory: bool,
+    },
+    Verifying {
+        version: String,
+        is_mandatory: bool,
+    },
+    Installing {
+        version: String,
+        is_mandatory: bool,
     },
     ReadyToRestart {
         version: String,
         is_mandatory: bool,
+        is_android: bool,
     },
     Failed {
         error: String,
+        is_mandatory: bool,
     },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ReleaseCheckResponse {
-    pub update_available: bool,
-    pub is_mandatory: bool,
-    pub latest_version: String,
-    pub download_url: String,
-    pub sha256_checksum: String,
-    pub release_notes_en: String,
-    pub release_notes_rw: String,
-    pub latest_bundle_version: i32,
+impl UpdateStatus {
+    pub const fn is_mandatory(&self) -> bool {
+        match self {
+            Self::Available { is_mandatory, .. }
+            | Self::Downloading { is_mandatory, .. }
+            | Self::Verifying { is_mandatory, .. }
+            | Self::Installing { is_mandatory, .. }
+            | Self::ReadyToRestart { is_mandatory, .. }
+            | Self::Failed { is_mandatory, .. } => *is_mandatory,
+            Self::Idle | Self::Checking | Self::UpToDate { .. } => false,
+        }
+    }
+
+    pub const fn is_busy(&self) -> bool {
+        matches!(
+            self,
+            Self::Checking
+                | Self::Downloading { .. }
+                | Self::Verifying { .. }
+                | Self::Installing { .. }
+        )
+    }
 }
 
 pub struct AppUpdater {
     pub current_version: String,
+    pub current_build: u32,
     pub platform: &'static str,
     pub status: UpdateStatus,
+    pub ota_bundle_hash: Option<String>,
+    pub last_checked_at: Option<DateTime<Utc>>,
+    pub pending_release: Option<ReleaseMetadata>,
 }
 
 impl AppUpdater {
     pub fn new(current_version: impl Into<String>) -> Self {
-        let platform = if cfg!(target_arch = "wasm32") {
-            "WEB"
-        } else if cfg!(target_os = "android") {
-            "ANDROID"
-        } else if cfg!(target_os = "windows") {
-            "WINDOWS"
-        } else if cfg!(target_os = "macos") {
-            "MACOS"
-        } else {
-            "LINUX"
-        };
-
         Self {
             current_version: current_version.into(),
-            platform,
+            current_build: current_build_number(),
+            platform: active_platform_id(),
             status: UpdateStatus::Idle,
+            ota_bundle_hash: None,
+            last_checked_at: None,
+            pending_release: None,
         }
     }
 
-    /// Reacts to real-time broadcast events from Actix-web WebSocket hub
+    /// Reacts to real-time broadcast events from the Actix-web WebSocket hub.
     pub fn handle_realtime_event(&mut self, event: &RealtimeEvent) {
         if let RealtimeEvent::AppUpdateAvailable {
             version,
             platform,
             is_mandatory,
         } = event
+            && (platform.eq_ignore_ascii_case(self.platform)
+                || platform.eq_ignore_ascii_case("ALL")
+                || platform.eq_ignore_ascii_case("OTA"))
         {
-            if platform.eq_ignore_ascii_case(self.platform) || platform.eq_ignore_ascii_case("ALL")
-            {
-                info!(version = %version, is_mandatory = *is_mandatory, "Realtime update broadcast received");
+            info!(
+                version = %version,
+                is_mandatory = *is_mandatory,
+                "Realtime update broadcast received"
+            );
+            if !platform.eq_ignore_ascii_case("OTA") {
                 self.status = UpdateStatus::Available {
                     version: version.clone(),
+                    build_number: self.current_build.saturating_add(1),
                     download_url: String::new(),
                     sha256_checksum: String::new(),
                     is_mandatory: *is_mandatory,
@@ -93,146 +239,119 @@ impl AppUpdater {
             }
         }
     }
+}
 
-    /// Queries the backend /api/v1/releases/check endpoint to verify if an update is available
-    pub async fn check_for_updates(&mut self, api_base_url: &str) -> Result<bool, String> {
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = api_base_url;
-            self.status = UpdateStatus::Idle;
-            Ok(false)
-        }
-
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.status = UpdateStatus::Checking;
-            let url = format!(
-                "{}/api/v1/releases/check?platform={}&current_version={}",
-                api_base_url.trim_end_matches('/'),
-                self.platform,
-                self.current_version
-            );
-
-            info!(url = %url, "Checking for application updates");
-
-            let client = match reqwest::Client::builder()
-                .user_agent("Umuryango-Updater/1.0")
-                .build()
-            {
-                Ok(c) => c,
-                Err(e) => {
-                    let err = format!("Failed to create HTTP client: {}", e);
-                    self.status = UpdateStatus::Failed { error: err.clone() };
-                    return Err(err);
-                }
-            };
-
-            let response = match client.get(&url).send().await {
-                Ok(r) => r,
-                Err(e) => {
-                    let err = format!("Update check failed: {}", e);
-                    self.status = UpdateStatus::Failed { error: err.clone() };
-                    return Err(err);
-                }
-            };
-
-            if !response.status().is_success() {
-                let err = format!("Server returned error: {}", response.status());
-                self.status = UpdateStatus::Failed { error: err.clone() };
-                return Err(err);
-            }
-
-            let release: ReleaseCheckResponse = match response.json().await {
-                Ok(res) => res,
-                Err(e) => {
-                    let err = format!("Failed to decode release JSON: {}", e);
-                    self.status = UpdateStatus::Failed { error: err.clone() };
-                    return Err(err);
-                }
-            };
-
-            if release.update_available {
-                info!(
-                    version = %release.latest_version,
-                    mandatory = release.is_mandatory,
-                    "New application release detected"
-                );
-                self.status = UpdateStatus::Available {
-                    version: release.latest_version,
-                    download_url: release.download_url,
-                    sha256_checksum: release.sha256_checksum,
-                    is_mandatory: release.is_mandatory,
-                    release_notes: release.release_notes_en,
-                };
-                Ok(true)
-            } else {
-                self.status = UpdateStatus::Idle;
-                Ok(false)
-            }
-        }
+pub fn is_newer_release(
+    current_build: u32,
+    current_version: &str,
+    latest_build: u32,
+    latest_version: &str,
+) -> bool {
+    if latest_build != current_build {
+        return latest_build > current_build;
     }
+    let clean_curr = current_version.trim().trim_start_matches('v');
+    let clean_latest = latest_version.trim().trim_start_matches('v');
+    match (Version::parse(clean_curr), Version::parse(clean_latest)) {
+        (Ok(curr), Ok(latest)) => latest > curr,
+        _ => false,
+    }
+}
 
-    /// Downloads and applies the pending update based on active platform
-    pub async fn perform_update(&mut self) -> Result<(), String> {
-        #[cfg(target_arch = "wasm32")]
-        {
-            Err("Browser web application updates automatically upon page reload".to_string())
+pub fn sha256_hex_bytes(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    format!("{:x}", hasher.finalize())
+}
+
+pub fn verify_sha256_bytes(bytes: &[u8], expected_hex: &str) -> Result<String, String> {
+    let actual = sha256_hex_bytes(bytes);
+    let expected = expected_hex.trim().to_ascii_lowercase();
+    if !expected.is_empty() && actual != expected {
+        return Err(format!(
+            "SHA-256 mismatch: expected {expected}, calculated {actual}"
+        ));
+    }
+    Ok(actual)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn verify_sha256_file(path: &Path, expected_hex: &str) -> Result<String, String> {
+    use std::io::Read;
+
+    let mut file = std::fs::File::open(path).map_err(|e| format!("Failed to open file: {e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = file
+            .read(&mut buf)
+            .map_err(|e| format!("Failed to read downloaded file: {e}"))?;
+        if n == 0 {
+            break;
         }
+        hasher.update(&buf[..n]);
+    }
+    let actual = format!("{:x}", hasher.finalize());
+    let expected = expected_hex.trim().to_ascii_lowercase();
+    if !expected.is_empty() && actual != expected {
+        return Err(format!(
+            "SHA-256 mismatch: expected {expected}, calculated {actual}"
+        ));
+    }
+    Ok(actual)
+}
 
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            use tracing::error;
-            let (version, url, sha256, is_mandatory) = match &self.status {
-                UpdateStatus::Available {
-                    version,
-                    download_url,
-                    sha256_checksum,
-                    is_mandatory,
-                    ..
-                } => (
-                    version.clone(),
-                    download_url.clone(),
-                    sha256_checksum.clone(),
-                    *is_mandatory,
-                ),
-                _ => return Err("No update currently available to download".to_string()),
-            };
-
-            self.status = UpdateStatus::Downloading { progress: 0.1 };
-
-            if self.platform == "ANDROID" {
-                match android_updater::download_and_install_apk(&url, &sha256).await {
-                    Ok(_) => {
-                        self.status = UpdateStatus::ReadyToRestart {
-                            version,
-                            is_mandatory,
-                        };
-                        Ok(())
+pub fn deep_merge_json(base: &mut serde_json::Value, overlay: &serde_json::Value) {
+    match (base, overlay) {
+        (serde_json::Value::Object(base_map), serde_json::Value::Object(overlay_map)) => {
+            for (k, v) in overlay_map {
+                match base_map.get_mut(k) {
+                    Some(existing) if existing.is_object() && v.is_object() => {
+                        deep_merge_json(existing, v);
                     }
-                    Err(e) => {
-                        let err = format!("Android APK installation failed: {}", e);
-                        error!("{}", err);
-                        self.status = UpdateStatus::Failed { error: err.clone() };
-                        Err(err)
-                    }
-                }
-            } else {
-                match desktop_updater::download_and_apply_desktop_update(&url, &sha256).await {
-                    Ok(_) => {
-                        self.status = UpdateStatus::ReadyToRestart {
-                            version,
-                            is_mandatory,
-                        };
-                        Ok(())
-                    }
-                    Err(e) => {
-                        let err = format!("Desktop self-update failed: {}", e);
-                        error!("{}", err);
-                        self.status = UpdateStatus::Failed { error: err.clone() };
-                        Err(err)
+                    _ => {
+                        base_map.insert(k.clone(), v.clone());
                     }
                 }
             }
         }
+        (base_slot, overlay_val) if !overlay_val.is_null() => {
+            *base_slot = overlay_val.clone();
+        }
+        _ => {}
     }
+}
+
+pub fn canonicalize_json(value: &serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(map) => {
+            let mut entries: Vec<(&String, &serde_json::Value)> = map.iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(b.0));
+            let mut sorted = serde_json::Map::new();
+            for (k, v) in entries {
+                sorted.insert(k.clone(), canonicalize_json(v));
+            }
+            serde_json::Value::Object(sorted)
+        }
+        serde_json::Value::Array(arr) => {
+            serde_json::Value::Array(arr.iter().map(canonicalize_json).collect())
+        }
+        other => other.clone(),
+    }
+}
+
+pub fn compute_ota_bundle_hash(
+    en_json: &serde_json::Value,
+    rw_json: &serde_json::Value,
+    validation_rules: &serde_json::Value,
+    feature_flags: &serde_json::Value,
+) -> String {
+    let canonical = canonicalize_json(&serde_json::json!({
+        "en_json": en_json,
+        "rw_json": rw_json,
+        "validation_rules": validation_rules,
+        "feature_flags": feature_flags,
+    }));
+    let bytes = serde_json::to_vec(&canonical).unwrap_or_default();
+    sha256_hex_bytes(&bytes)
 }

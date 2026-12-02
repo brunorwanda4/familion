@@ -120,9 +120,15 @@ impl RootView {
         if mode == AuthViewMode::Register {
             self.state.auth_register_step = self.state.auth_register_step.clamp(1, 3);
         } else {
+            let had_google = self.state.auth_google_signup_token.is_some();
             self.state.auth_register_step = 1;
             self.state.auth_google_signup_token = None;
             self.state.auth_google_email = None;
+            self.state.auth_google_avatar_url = None;
+            if had_google {
+                self.state.auth_full_name.clear();
+                self.state.pending_auth_full_name_prefill = Some(String::new());
+            }
         }
         if prev_mode != mode {
             self.state.auth_step_direction = match (prev_mode, mode) {
@@ -386,12 +392,18 @@ impl RootView {
                                 this.state.google_oauth_pending = false;
                                 if let Some(profile) = poll.google_profile {
                                     let name = profile.full_name.trim().to_string();
+                                    let avatar = profile
+                                        .avatar_url
+                                        .as_deref()
+                                        .map(str::trim)
+                                        .filter(|s| !s.is_empty())
+                                        .map(ToOwned::to_owned);
                                     this.state.auth_google_signup_token =
                                         Some(profile.google_signup_token);
                                     this.state.auth_google_email = profile.email;
+                                    this.state.auth_google_avatar_url = avatar;
                                     this.state.auth_full_name = name.clone();
-                                    this.state.pending_auth_full_name_prefill =
-                                        (!name.is_empty()).then_some(name);
+                                    this.state.pending_auth_full_name_prefill = Some(name);
                                     this.state.auth_terms_accepted = false;
                                     this.state.auth_birth_day = None;
                                     this.state.auth_birth_month = None;

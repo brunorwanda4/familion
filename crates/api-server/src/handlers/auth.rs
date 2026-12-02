@@ -61,6 +61,8 @@ pub struct RegisterPayload {
     pub confirm_password: Option<String>,
     #[schema(example = "bruno@example.rw")]
     pub email: Option<String>,
+    #[schema(example = "https://lh3.googleusercontent.com/a/example")]
+    pub avatar_url: Option<String>,
     pub google_signup_token: Option<String>,
     #[schema(example = "rw")]
     pub preferred_locale: Option<Locale>,
@@ -97,6 +99,7 @@ pub struct AuthResponse {
 pub(crate) struct AuthUserRecord {
     pub id: Uuid,
     pub email: Option<String>,
+    pub avatar_url: Option<String>,
     pub phone: String,
     pub gender: String,
     pub birth_date: Option<NaiveDate>,
@@ -234,6 +237,7 @@ pub(crate) async fn load_auth_response_for_user(
     let user = User {
         id: user_row.id,
         email: user_row.email,
+        avatar_url: user_row.avatar_url,
         phone: user_row.phone,
         phone_number,
         gender: user_row.gender,
@@ -294,7 +298,7 @@ pub async fn register(
         ));
     }
 
-    let (google_id, verified_google_email) = if let Some(tok) = payload
+    let (google_id, verified_google_email, verified_google_avatar) = if let Some(tok) = payload
         .google_signup_token
         .as_deref()
         .map(str::trim)
@@ -303,10 +307,24 @@ pub async fn register(
         let claims = decode_google_signup_token(tok, &data.jwt_secret).map_err(|_| {
             ApiError::conflict(umuryango_i18n::t(loc, "auth.google_signup_expired"), loc)
         })?;
-        (Some(claims.sub), claims.email)
+        (Some(claims.sub), claims.email, claims.avatar_url)
     } else {
-        (None, None)
+        (None, None, None)
     };
+
+    let effective_avatar = verified_google_avatar
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            payload
+                .avatar_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        });
 
     let effective_email = verified_google_email.or_else(|| {
         payload
@@ -418,14 +436,15 @@ pub async fn register(
     // Insert user
     sqlx::query(
         r#"
-        INSERT INTO users (id, email, phone, google_id, full_name, gender, birth_date, password_hash, preferred_locale, is_active, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::app_locale, TRUE, $10, $10)
+        INSERT INTO users (id, email, phone, google_id, avatar_url, full_name, gender, birth_date, password_hash, preferred_locale, is_active, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::app_locale, TRUE, $11, $11)
         "#,
     )
     .bind(user_id)
     .bind(&effective_email)
     .bind(&clean_phone)
     .bind(&google_id)
+    .bind(&effective_avatar)
     .bind(full_name)
     .bind(&gender_val)
     .bind(payload.birth_date)
@@ -524,6 +543,7 @@ pub async fn register(
     let user = User {
         id: user_id,
         email: effective_email,
+        avatar_url: effective_avatar,
         phone: clean_phone.clone(),
         phone_number: Some(clean_phone),
         gender: gender_val,
@@ -584,6 +604,7 @@ pub async fn login(
     struct LoginUserRow {
         id: Uuid,
         email: Option<String>,
+        avatar_url: Option<String>,
         phone: String,
         gender: String,
         birth_date: Option<NaiveDate>,
@@ -597,7 +618,7 @@ pub async fn login(
 
     let row = sqlx::query_as::<_, LoginUserRow>(
         r#"
-        SELECT id, email, COALESCE(phone, '') as phone, gender, birth_date, full_name, password_hash, preferred_locale::TEXT as preferred_locale, is_active, created_at, updated_at
+        SELECT id, email, avatar_url, COALESCE(phone, '') as phone, gender, birth_date, full_name, password_hash, preferred_locale::TEXT as preferred_locale, is_active, created_at, updated_at
         FROM users
         WHERE phone = $1 OR phone = $2 OR email = $2
         "#,
@@ -645,6 +666,7 @@ pub async fn login(
         AuthUserRecord {
             id: user_row.id,
             email: user_row.email,
+            avatar_url: user_row.avatar_url,
             phone: user_row.phone,
             gender: user_row.gender,
             birth_date: user_row.birth_date,

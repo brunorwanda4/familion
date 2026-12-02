@@ -81,6 +81,9 @@ pub struct FamilyMemberView {
     pub user_id: Uuid,
     #[schema(example = "Bruno Hapiman")]
     pub full_name: String,
+    #[serde(default)]
+    #[schema(example = "https://lh3.googleusercontent.com/a/example")]
+    pub avatar_url: Option<String>,
     #[schema(example = "+250788123456")]
     pub phone: String,
     #[schema(example = "Papa")]

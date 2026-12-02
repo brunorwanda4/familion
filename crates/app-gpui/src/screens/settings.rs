@@ -3,12 +3,13 @@ use gpui_kit::{Context, ElementId, FontWeight, IntoElement, ParentElement, Style
 
 use crate::RootView;
 use crate::common::{
-    Badge, Button, ButtonSize, Card, CardAction, CardContent, CardHeader, CardSize, CardTitle,
-    Item, ItemContent, ItemSize,
+    Avatar, AvatarSize, Badge, Button, ButtonSize, Card, CardAction, CardContent, CardHeader,
+    CardSize, CardTitle, Item, ItemContent, ItemSize,
 };
 use crate::components::icon::{AppIcon, BrandMark, IconSize, IconTone, app_icon, brand_mark};
 use crate::state::AppState;
 use crate::theme::{SemanticTheme, hex_to_hsla};
+use crate::updater::{UpdateStatus, current_build_number};
 
 pub struct SettingsScreen;
 
@@ -24,6 +25,8 @@ impl SettingsScreen {
             .active_family_name
             .clone()
             .unwrap_or_else(|| umuryango_i18n::t(locale, "settings.none_family"));
+        let is_checking = state.updater.status.is_busy();
+        let build_str = current_build_number().to_string();
 
         div()
             .id(id)
@@ -110,17 +113,41 @@ impl SettingsScreen {
                             .size(CardSize::Sm)
                             .flex()
                             .flex_col()
-                            .gap(px(4.0))
+                            .gap(px(8.0))
                             .child(
                                 div()
-                                    .text_xs()
-                                    .text_color(theme.text_secondary)
-                                    .child(format!(
-                                        "{}: {} ({})",
-                                        umuryango_i18n::t(locale, "settings.signed_in_as"),
-                                        state.user_name,
-                                        state.user_phone
-                                    )),
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(12.0))
+                                    .child(Avatar::from_profile(
+                                        &state.user_name,
+                                        state.user_avatar_url.as_deref(),
+                                        AvatarSize::Lg,
+                                        theme,
+                                    ))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_col()
+                                            .gap(px(2.0))
+                                            .min_w_0()
+                                            .child(
+                                                div()
+                                                    .text_sm()
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(theme.text_primary)
+                                                    .truncate()
+                                                    .child(state.user_name.clone()),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .text_color(theme.text_muted)
+                                                    .truncate()
+                                                    .child(state.user_phone.clone()),
+                                            ),
+                                    ),
                             )
                             .child(div().text_xs().text_color(theme.text_muted).child(format!(
                                 "{}: {}",
@@ -384,7 +411,7 @@ impl SettingsScreen {
                         ),
                     ),
             )
-            // Section 3: About
+            // Section 3: About & Software Updates
             .child(
                 Card::new()
                     .size(CardSize::Sm)
@@ -398,27 +425,71 @@ impl SettingsScreen {
                             .flex()
                             .flex_row()
                             .items_center()
+                            .justify_between()
                             .gap(px(16.0))
-                            .child(brand_mark(BrandMark::AppIcon, 54.0))
                             .child(
                                 div()
                                     .flex()
-                                    .flex_col()
-                                    .gap(px(2.0))
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(16.0))
+                                    .min_w_0()
+                                    .child(brand_mark(BrandMark::AppIcon, 54.0))
                                     .child(
-                                        CardTitle::new(umuryango_i18n::t(
-                                            locale,
-                                            "settings.about_app",
-                                        ))
-                                        .text_base()
-                                        .theme(theme),
-                                    )
-                                    .child(div().text_xs().text_color(theme.text_muted).child(
-                                        format!(
-                                            "v{} • PostgreSQL + SQLite WAL",
-                                            env!("CARGO_PKG_VERSION")
-                                        ),
-                                    )),
+                                        div()
+                                            .flex()
+                                            .flex_col()
+                                            .gap(px(4.0))
+                                            .child(
+                                                CardTitle::new(umuryango_i18n::t(
+                                                    locale,
+                                                    "settings.about_app",
+                                                ))
+                                                .text_base()
+                                                .theme(theme),
+                                            )
+                                            .child(
+                                                div().text_xs().text_color(theme.text_muted).child(
+                                                    format!(
+                                                        "v{} ({} #{}) • PostgreSQL + SQLite WAL",
+                                                        env!("CARGO_PKG_VERSION"),
+                                                        umuryango_i18n::t(
+                                                            locale,
+                                                            "updater.build_label"
+                                                        ),
+                                                        build_str
+                                                    ),
+                                                ),
+                                            )
+                                            .children(match &state.updater.status {
+                                                UpdateStatus::UpToDate { .. } => Some(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(theme.income_color)
+                                                        .child(umuryango_i18n::t(
+                                                            locale,
+                                                            "updater.up_to_date",
+                                                        )),
+                                                ),
+                                                _ => None,
+                                            }),
+                                    ),
+                            )
+                            .child(
+                                Button::new("settings-check-updates-btn")
+                                    .size(ButtonSize::Sm)
+                                    .icon_start(AppIcon::UpdateAvailable)
+                                    .label(if is_checking {
+                                        umuryango_i18n::t(locale, "updater.checking")
+                                    } else {
+                                        umuryango_i18n::t(locale, "updater.check_updates_btn")
+                                    })
+                                    .loading(is_checking)
+                                    .disabled(is_checking)
+                                    .theme(theme)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.check_for_updates(true, cx);
+                                    })),
                             ),
                     ),
             )

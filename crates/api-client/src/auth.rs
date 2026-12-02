@@ -50,6 +50,8 @@ pub struct GoogleProfilePrefill {
     pub full_name: String,
     #[serde(default)]
     pub email: Option<String>,
+    #[serde(default)]
+    pub avatar_url: Option<String>,
     pub google_signup_token: String,
 }
 
@@ -156,17 +158,19 @@ mod tests {
         assert!(poll_resp.google_profile.is_none());
 
         let reg_poll_resp: GooglePollResponse = serde_json::from_str(
-            r#"{"status":"needs_registration","needs_registration":true,"google_profile":{"full_name":"Bruno","email":"bruno@gmail.com","google_signup_token":"tok"}}"#,
+            r#"{"status":"needs_registration","needs_registration":true,"google_profile":{"full_name":"Bruno","email":"bruno@gmail.com","avatar_url":"https://lh3.googleusercontent.com/a/bruno","google_signup_token":"tok"}}"#,
         )
         .expect("deserialize needs_registration google_poll");
         assert_eq!(reg_poll_resp.status, "needs_registration");
         assert!(reg_poll_resp.needs_registration);
+        let profile = reg_poll_resp
+            .google_profile
+            .as_ref()
+            .expect("google profile");
+        assert_eq!(profile.full_name, "Bruno");
         assert_eq!(
-            reg_poll_resp
-                .google_profile
-                .as_ref()
-                .map(|p| p.full_name.as_str()),
-            Some("Bruno")
+            profile.avatar_url.as_deref(),
+            Some("https://lh3.googleusercontent.com/a/bruno")
         );
     }
 }

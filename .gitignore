@@ -25,6 +25,12 @@ next-env.d.ts
 .env.*
 !.env.example
 
+# Android keystores & Release artifacts
+android/keystore/*.jks
+android/keystore/*.keystore
+data/releases/
+dist/
+
 # IDEs & System
 .idea/
 *.swp

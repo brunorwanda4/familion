@@ -176,7 +176,32 @@ fn generate_text_logo_variant(src_path: &Path, gpui_out: &Path) {
     }
 }
 
+fn resolve_build_number(workspace_root: &Path) -> String {
+    if let Ok(raw) = std::env::var("UMURYANGO_BUILD_NUMBER") {
+        let trimmed = raw.trim();
+        if let Ok(n) = trimmed.parse::<u32>()
+            && n > 0
+        {
+            return n.to_string();
+        }
+    }
+    let build_file = workspace_root.join(".build_number");
+    if let Ok(raw) = fs::read_to_string(&build_file) {
+        let trimmed = raw.trim();
+        if let Ok(n) = trimmed.parse::<u32>()
+            && n > 0
+        {
+            return n.to_string();
+        }
+    }
+    "1".to_string()
+}
+
 fn main() {
+    println!("cargo:rerun-if-env-changed=UMURYANGO_BUILD_NUMBER");
+    println!("cargo:rerun-if-changed=../../.build_number");
+    println!("cargo:rerun-if-changed=.build_number");
+
     for file in [
         "icon.png",
         "logo.png",
@@ -204,6 +229,9 @@ fn main() {
             .unwrap()
             .to_path_buf()
     };
+
+    let build_number = resolve_build_number(&workspace_root);
+    println!("cargo:rustc-env=UMURYANGO_BUILD_NUMBER={build_number}");
 
     let gpui_icons_dir = manifest_dir.join("assets/icons");
     let mobile_dir = manifest_dir.join("assets/mobile");

@@ -21,7 +21,8 @@ use super::auth_views::{
 use crate::RootView;
 use crate::actions_auth_oauth::days_in_month;
 use crate::common::{
-    Checkbox, Label, PhoneInput, RadioGroupContainer, RadioGroupItem, Select, SelectItem,
+    Avatar, AvatarSize, Checkbox, Label, PhoneInput, RadioGroupContainer, RadioGroupItem, Select,
+    SelectItem,
 };
 use crate::state::{AppState, AuthViewMode};
 use crate::theme::{SemanticTheme, ThemeMode};
@@ -135,12 +136,54 @@ fn render_register_step_1(
     theme: &SemanticTheme,
     cx: &Context<RootView>,
 ) -> impl IntoElement {
+    let google_chip = (state.auth_google_signup_token.is_some()
+        && (state.auth_google_email.is_some() || state.auth_google_avatar_url.is_some()))
+    .then(|| {
+        let email_label = state
+            .auth_google_email
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&state.auth_full_name)
+            .to_string();
+        div()
+            .id("auth-register-google-profile")
+            .w_full()
+            .px(px(12.0))
+            .py(px(8.0))
+            .rounded(px(CONTROL_RADIUS_PX))
+            .bg(field_bg_color(theme))
+            .border_1()
+            .border_color(field_border_color(theme, false))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(10.0))
+            .child(Avatar::from_profile(
+                &state.auth_full_name,
+                state.auth_google_avatar_url.as_deref(),
+                AvatarSize::Sm,
+                theme,
+            ))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme.text_secondary)
+                    .truncate()
+                    .child(email_label),
+            )
+    });
+
     div()
         .id("auth-register-step-1")
         .w_full()
         .flex()
         .flex_col()
         .gap(px(form_gap))
+        .children(google_chip)
         .child(render_floating_text_input(
             "auth-register-full-name",
             umuryango_i18n::t(state.locale, "auth.full_name"),

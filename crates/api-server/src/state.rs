@@ -46,6 +46,9 @@ pub struct GoogleProfilePrefill {
     #[serde(default)]
     #[schema(example = "bruno@gmail.com")]
     pub email: Option<String>,
+    #[serde(default)]
+    #[schema(example = "https://lh3.googleusercontent.com/a/example")]
+    pub avatar_url: Option<String>,
     pub google_signup_token: String,
 }
 

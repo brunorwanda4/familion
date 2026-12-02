@@ -4,6 +4,7 @@ use gpui_kit::{AppContext, TitlebarOptions, WindowOptions, px, size};
 use umuryango_app::RootView;
 use umuryango_app::assets::AppAssets;
 use umuryango_app::db_facade::LocalDatabase;
+use umuryango_app::http_client::ReqwestHttpClient;
 use umuryango_app::state::AppState;
 use umuryango_app::theme::archivo_font_bytes;
 use umuryango_app::window_state::{
@@ -22,7 +23,9 @@ fn main() {
         state.api_base_url, state.locale
     );
 
-    let app = gpui_kit::application().with_assets(AppAssets);
+    let app = gpui_kit::application()
+        .with_assets(AppAssets)
+        .with_http_client(Arc::new(ReqwestHttpClient::new()));
     app.run(move |cx| {
         gpui_kit::init(cx);
 

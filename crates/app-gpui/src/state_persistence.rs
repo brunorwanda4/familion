@@ -14,8 +14,8 @@ use crate::db_facade::{CacheRepository, SyncMutation, SyncQueueRepository};
 use crate::state::{AppState, AuthViewMode, MoneyTab, OnboardingStep, Screen};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::state::{
-    SESSION_KEY_FAMILY_ID, SESSION_KEY_LOCALE, SESSION_KEY_TOKEN, SESSION_KEY_USER_ID,
-    SESSION_KEY_USER_NAME, SESSION_KEY_USER_PHONE,
+    SESSION_KEY_FAMILY_ID, SESSION_KEY_LOCALE, SESSION_KEY_TOKEN, SESSION_KEY_USER_AVATAR,
+    SESSION_KEY_USER_ID, SESSION_KEY_USER_NAME, SESSION_KEY_USER_PHONE,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::theme::{SemanticTheme, ThemeConfig, ThemeMode};
@@ -81,6 +81,10 @@ impl AppState {
             let _ = db.set_config(SESSION_KEY_USER_ID, &self.user_id.to_string());
             let _ = db.set_config(SESSION_KEY_USER_NAME, &self.user_name);
             let _ = db.set_config(SESSION_KEY_USER_PHONE, &self.user_phone);
+            let _ = db.set_config(
+                SESSION_KEY_USER_AVATAR,
+                self.user_avatar_url.as_deref().unwrap_or(""),
+            );
             let _ = db.set_config(SESSION_KEY_LOCALE, self.locale.as_str());
             let fam_val = self
                 .active_family_id
@@ -114,6 +118,12 @@ impl AppState {
             .ok()
             .flatten()
             .unwrap_or_default();
+        let user_avatar_url = db
+            .get_config(SESSION_KEY_USER_AVATAR)
+            .ok()
+            .flatten()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
         if let Ok(Some(loc)) = db.get_config(SESSION_KEY_LOCALE) {
             self.locale = match loc.as_str() {
                 "en" => Locale::En,
@@ -129,6 +139,7 @@ impl AppState {
         self.user_id = user_id;
         self.user_name = user_name;
         self.user_phone = user_phone;
+        self.user_avatar_url = user_avatar_url;
         self.auth_token = Some(token.clone());
         self.is_authenticated = true;
         self.active_family_id = saved_family_id;
@@ -152,6 +163,7 @@ impl AppState {
             SESSION_KEY_USER_ID,
             SESSION_KEY_USER_NAME,
             SESSION_KEY_USER_PHONE,
+            SESSION_KEY_USER_AVATAR,
             SESSION_KEY_FAMILY_ID,
         ] {
             let _ = db.set_config(key, "");
@@ -163,6 +175,7 @@ impl AppState {
         self.user_id = Uuid::nil();
         self.user_name.clear();
         self.user_phone.clear();
+        self.user_avatar_url = None;
         self.auth_token = None;
         self.is_authenticated = false;
         self.active_scope = LedgerScope::Personal {
@@ -211,6 +224,7 @@ impl AppState {
         self.auth_birth_year = None;
         self.auth_google_signup_token = None;
         self.auth_google_email = None;
+        self.auth_google_avatar_url = None;
         self.pending_auth_full_name_prefill = None;
         self.pending_auth_clear_passwords = true;
         self.auth_step_transition_id = 0;

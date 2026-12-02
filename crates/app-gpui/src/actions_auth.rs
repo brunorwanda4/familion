@@ -429,6 +429,7 @@ impl RootView {
                 password,
                 confirm_password: Some(confirm),
                 email: self.state.auth_google_email.clone(),
+                avatar_url: self.state.auth_google_avatar_url.clone(),
                 preferred_locale: Some(locale),
                 birth_date: Some(birth_date),
                 google_signup_token: self.state.auth_google_signup_token.clone(),
@@ -489,6 +490,12 @@ impl RootView {
             .as_ref()
             .and_then(|u| u.phone_number.clone())
             .unwrap_or(fallback_phone);
+        let user_avatar_url = auth
+            .user
+            .as_ref()
+            .and_then(|u| u.avatar_url.clone())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
 
         if let Some(loc) = auth
             .user
@@ -502,6 +509,7 @@ impl RootView {
         self.state.user_id = user_id;
         self.state.user_name = user_name;
         self.state.user_phone = user_phone;
+        self.state.user_avatar_url = user_avatar_url;
         self.state.auth_token = Some(auth.token);
         self.state.is_authenticated = true;
         self.state.auth_mode_register = false;
@@ -519,6 +527,7 @@ impl RootView {
         self.state.auth_birth_year = None;
         self.state.auth_google_signup_token = None;
         self.state.auth_google_email = None;
+        self.state.auth_google_avatar_url = None;
         self.state.pending_auth_full_name_prefill = None;
         self.state.pending_auth_clear_passwords = true;
         self.state.families = auth.families;

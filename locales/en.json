@@ -588,7 +588,23 @@
     "download_now": "Download Update",
     "update_failed": "Update check failed",
     "restart_ready": "Version {version} ready. Restart application to apply.",
-    "failed": "Update failed: {error}"
+    "failed": "Update failed: {error}",
+    "update_available": "New update available ({version}) — Install Now",
+    "downloading_progress": "Downloading update... {progress}%",
+    "verifying_checksum": "Verifying SHA-256 security checksum...",
+    "installing_update": "Installing update...",
+    "restart_to_apply": "Update ready. Restarting to apply...",
+    "tap_to_install_android": "Download verified. Tap Install on the Android prompt to upgrade without losing data.",
+    "ota_applied": "App updated with latest fixes",
+    "up_to_date": "You are on the latest version (v{version}, build {build})",
+    "check_updates_btn": "Check for Updates",
+    "update_failed_retry": "Update failed: {error}. Retry",
+    "checking": "Checking for updates...",
+    "install_now": "Install Now",
+    "later": "Later",
+    "retry": "Retry",
+    "build_label": "Build #{build}",
+    "mandatory_desc": "A critical update ({version}) is required before continuing. Your wallets and local data stay preserved."
   },
   "errors": {
     "insufficient_custody": "Wallet '{wallet}' only holds {available} RWF, which is not enough for {requested} RWF.",
@@ -610,7 +626,12 @@
     "record_already_exists": "Record already exists.",
     "database_error": "A database error occurred. Please try again.",
     "family_id_required": "family_id is required for family operations.",
-    "phone_password_required": "Phone number and password are required."
+    "phone_password_required": "Phone number and password are required.",
+    "release_unauthorized": "Unauthorized release token.",
+    "release_invalid_platform": "Platform must be android, windows, or ota.",
+    "release_checksum_mismatch": "Uploaded artifact SHA-256 checksum does not match.",
+    "release_missing_artifact": "Release artifact file or download_url is required.",
+    "release_invalid_payload": "Invalid release metadata or build_number."
   },
   "landing": {
     "title": "Family & Personal Financial Accountability",

@@ -9,7 +9,7 @@ use crate::common::dropdown_menu::{
     DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator,
     DropdownMenuTrigger,
 };
-use crate::common::{Button, ButtonSize, PopoverAlign, PopoverSide};
+use crate::common::{Avatar, AvatarSize, Button, ButtonSize, PopoverAlign, PopoverSide};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon, locale_flag};
 use crate::components::lang_toggle::LangToggle;
 use crate::state::{AppState, Screen};
@@ -344,12 +344,6 @@ fn user_footer(
     theme: &SemanticTheme,
     cx: &Context<RootView>,
 ) -> impl IntoElement {
-    let initial = state
-        .user_name
-        .chars()
-        .next()
-        .map(|c| c.to_uppercase().to_string())
-        .unwrap_or_else(|| "?".to_string());
     let loc = state.locale;
     let next_loc = LangToggle::next_locale(loc);
     let menu_open = state.user_menu_open;
@@ -369,18 +363,12 @@ fn user_footer(
             theme.bg_canvas
         })
         .hover(move |s| s.bg(hover_bg))
-        .child(
-            div()
-                .size(px(32.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(theme.accent_primary)
-                .text_color(theme.bg_canvas)
-                .text_sm()
-                .font_weight(FontWeight::BOLD)
-                .child(initial),
-        )
+        .child(Avatar::from_profile(
+            &state.user_name,
+            state.user_avatar_url.as_deref(),
+            AvatarSize::Default,
+            theme,
+        ))
         .child(
             div()
                 .flex_1()

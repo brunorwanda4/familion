@@ -2,18 +2,21 @@ mod actions_auth;
 mod actions_auth_oauth;
 mod actions_ledger;
 mod actions_modals;
+mod actions_updater;
 pub mod api_bridge;
 pub mod assets;
 pub mod common;
 pub mod components;
 pub mod db_facade;
 pub mod hooks;
+#[cfg(feature = "native")]
+pub mod http_client;
 pub mod mobile;
 mod navigation_persistence;
 pub mod safe_area;
 pub mod screens;
 pub mod state;
-mod state_persistence;
+pub mod state_persistence;
 pub mod theme;
 pub mod updater;
 pub mod web;
@@ -88,6 +91,10 @@ pub struct RootView {
     toast_scheduled_id: u64,
     _toast_timer_task: Option<Task<()>>,
     _viewport_sub: Subscription,
+    _updater_activation_sub: Option<Subscription>,
+    _updater_poll_task: Option<Task<()>>,
+    _updater_action_task: Option<Task<()>>,
+    _updater_progress_task: Option<Task<()>>,
 }
 
 impl RootView {
@@ -254,6 +261,10 @@ impl RootView {
             toast_scheduled_id: 0,
             _toast_timer_task: None,
             _viewport_sub: viewport_sub,
+            _updater_activation_sub: None,
+            _updater_poll_task: None,
+            _updater_action_task: None,
+            _updater_progress_task: None,
         };
 
         #[cfg(feature = "native")]
@@ -270,6 +281,7 @@ impl RootView {
             view.schedule_startup_splash(has_restored_token, cx);
         }
 
+        view.init_updater(window, cx);
         view
     }
 
@@ -742,6 +754,13 @@ impl Render for RootView {
                     .bg(theme.bg_canvas)
                     .font_family(theme.font_family)
                     .relative()
+                    .children(updater::ui::UpdateBanner::render(
+                        "public-update-banner",
+                        &self.state.updater.status,
+                        self.state.locale,
+                        &theme,
+                        cx,
+                    ))
                     .child(screen_element)
                     .children(self.render_toast(&theme, cx))
                     .into_any_element()
@@ -774,11 +793,12 @@ impl Render for RootView {
                                 &theme,
                                 cx,
                             ))
-                            .children(updater::update_banner::UpdateBanner::render(
+                            .children(updater::ui::UpdateBanner::render(
                                 "app-update-banner",
                                 &self.state.updater.status,
                                 self.state.locale,
                                 &theme,
+                                cx,
                             ))
                             .child(
                                 div()
@@ -884,6 +904,19 @@ impl Render for RootView {
                     .min_h_0()
                     .overflow_hidden()
                     .child(body_element),
+            )
+            .children(
+                (!self.is_startup_loading)
+                    .then(|| {
+                        updater::ui::MandatoryUpdateDialog::render(
+                            "app-mandatory-update-dialog",
+                            &self.state.updater.status,
+                            self.state.locale,
+                            &theme,
+                            cx,
+                        )
+                    })
+                    .flatten(),
             )
     }
 }

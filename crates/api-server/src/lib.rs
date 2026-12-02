@@ -33,6 +33,10 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
         SwaggerUi::new("/swagger-ui/{_:.*}").url("/api-docs/openapi.json", ApiDoc::openapi()),
     )
     .route("/health", web::get().to(health_check))
+    .route(
+        "/releases/artifacts/{filename}",
+        web::get().to(handlers::releases::download_artifact),
+    )
     .service(
         web::scope("/api/v1")
             .route("/health", web::get().to(health_check))
@@ -159,10 +163,22 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             )
             .service(
                 web::scope("/releases")
+                    .route(
+                        "/latest",
+                        web::get().to(handlers::releases::get_latest_release),
+                    )
+                    .route(
+                        "/ota-bundle",
+                        web::get().to(handlers::releases::get_ota_bundle),
+                    )
                     .route("/check", web::get().to(handlers::releases::check_release))
                     .route(
                         "/publish",
                         web::post().to(handlers::releases::publish_release),
+                    )
+                    .route(
+                        "/artifacts/{filename}",
+                        web::get().to(handlers::releases::download_artifact),
                     ),
             )
             .service(

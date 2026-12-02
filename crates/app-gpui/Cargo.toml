@@ -21,6 +21,7 @@ native = [
     "dep:umuryango-storage-local",
     "dep:umuryango-api-client",
     "dep:reqwest",
+    "dep:anyhow",
     "dep:self-replace",
     "dep:dirs",
 ]
@@ -45,11 +46,16 @@ tokio = { workspace = true, optional = true }
 umuryango-storage-local = { workspace = true, optional = true }
 umuryango-api-client = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
+anyhow = { workspace = true, optional = true }
 self-replace = { workspace = true, optional = true }
 dirs = { version = "5", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlCanvasElement", "console"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1.1"
 
 [build-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }
@@ -57,3 +63,26 @@ winres = "0.1"
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[package.metadata.android]
+package = "rw.umuryango.app"
+build_targets = ["aarch64-linux-android"]
+resources = "../../android/res"
+assets = "../../crates/app-gpui/assets"
+
+[package.metadata.android.sdk]
+min_sdk_version = 24
+target_sdk_version = 34
+
+[package.metadata.android.application]
+label = "Umuryango Ledger"
+icon = "@mipmap/ic_launcher"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.INTERNET"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.ACCESS_NETWORK_STATE"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.REQUEST_INSTALL_PACKAGES"
