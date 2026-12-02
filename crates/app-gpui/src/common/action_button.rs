@@ -18,6 +18,18 @@ use crate::theme::SemanticTheme;
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
+/// Controls whether [`ActionButton`] renders an icon, a label, or both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ActionButtonDisplay {
+    /// Renders both the action icon and localized label.
+    #[default]
+    IconAndLabel,
+    /// Renders only the action icon using an icon-sized [`ButtonSize`].
+    IconOnly,
+    /// Renders only the localized or overridden text label.
+    LabelOnly,
+}
+
 /// Standard semantic actions shared across screens and dialogs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CommonButtonAction {
@@ -99,7 +111,7 @@ pub struct ActionButton {
     size: Option<ButtonSize>,
     label_override: Option<SharedString>,
     copy_value: Option<SharedString>,
-    icon_only: bool,
+    display: ActionButtonDisplay,
     disabled: bool,
     loading: bool,
     on_click: Option<ClickHandler>,
@@ -122,7 +134,7 @@ impl ActionButton {
             size: None,
             label_override: None,
             copy_value: None,
-            icon_only: false,
+            display: ActionButtonDisplay::default(),
             disabled: false,
             loading: false,
             on_click: None,
@@ -227,8 +239,25 @@ impl ActionButton {
         self
     }
 
+    pub fn display(mut self, display: ActionButtonDisplay) -> Self {
+        self.display = display;
+        self
+    }
+
+    pub fn icon_and_label(self) -> Self {
+        self.display(ActionButtonDisplay::IconAndLabel)
+    }
+
+    pub fn label_only(self) -> Self {
+        self.display(ActionButtonDisplay::LabelOnly)
+    }
+
     pub fn icon_only(mut self, icon_only: bool) -> Self {
-        self.icon_only = icon_only;
+        self.display = if icon_only {
+            ActionButtonDisplay::IconOnly
+        } else {
+            ActionButtonDisplay::IconAndLabel
+        };
         self
     }
 
@@ -263,15 +292,16 @@ impl RenderOnce for ActionButton {
             .variant
             .unwrap_or_else(|| self.action.default_variant());
         let default_size = self.action.default_size();
-        let size = if self.icon_only {
-            match self.size.unwrap_or(default_size) {
+        let size = match self.display {
+            ActionButtonDisplay::IconOnly => match self.size.unwrap_or(default_size) {
                 ButtonSize::Xs | ButtonSize::IconXs => ButtonSize::IconXs,
                 ButtonSize::Sm | ButtonSize::IconSm => ButtonSize::IconSm,
                 ButtonSize::Lg | ButtonSize::IconLg => ButtonSize::IconLg,
                 ButtonSize::Default | ButtonSize::Icon => ButtonSize::Icon,
+            },
+            ActionButtonDisplay::IconAndLabel | ActionButtonDisplay::LabelOnly => {
+                self.size.unwrap_or(default_size)
             }
-        } else {
-            self.size.unwrap_or(default_size)
         };
 
         let mut btn = Button::new(self.id)
@@ -282,13 +312,22 @@ impl RenderOnce for ActionButton {
             .loading(self.loading)
             .theme(&self.theme);
 
-        if self.icon_only {
-            btn = btn.icon(self.action.icon());
-        } else {
-            let label = self
-                .label_override
-                .unwrap_or_else(|| self.action.label(self.locale).into());
-            btn = btn.icon_start(self.action.icon()).label(label);
+        match self.display {
+            ActionButtonDisplay::IconOnly => {
+                btn = btn.icon(self.action.icon());
+            }
+            ActionButtonDisplay::LabelOnly => {
+                let label = self
+                    .label_override
+                    .unwrap_or_else(|| self.action.label(self.locale).into());
+                btn = btn.label(label);
+            }
+            ActionButtonDisplay::IconAndLabel => {
+                let label = self
+                    .label_override
+                    .unwrap_or_else(|| self.action.label(self.locale).into());
+                btn = btn.icon_start(self.action.icon()).label(label);
+            }
         }
 
         match (self.copy_value, self.on_click) {
@@ -357,5 +396,25 @@ mod tests {
 
         let reset = btn.copied(false);
         assert_eq!(reset.action, CommonButtonAction::Copy);
+    }
+
+    #[test]
+    fn action_button_display_helpers_set_display_mode() {
+        let theme = SemanticTheme::from_config(
+            &crate::theme::ThemeConfig::default(),
+            crate::theme::ThemeMode::Dark,
+        );
+
+        let default_btn = ActionButton::save("save-btn", Locale::En, &theme);
+        assert_eq!(default_btn.display, ActionButtonDisplay::IconAndLabel);
+
+        let icon_btn = ActionButton::save("save-icon", Locale::En, &theme).icon_only(true);
+        assert_eq!(icon_btn.display, ActionButtonDisplay::IconOnly);
+
+        let label_btn = ActionButton::save("save-label", Locale::En, &theme).label_only();
+        assert_eq!(label_btn.display, ActionButtonDisplay::LabelOnly);
+
+        let back_to_both = label_btn.icon_and_label();
+        assert_eq!(back_to_both.display, ActionButtonDisplay::IconAndLabel);
     }
 }
