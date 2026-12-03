@@ -158,6 +158,7 @@ This document tracks completed milestones, in-progress tasks, and upcoming roadm
 | **2026-12-02** | `f54c8b5` | `style(theme): apply shadcn b4Fywy preset tokens to gpui theme` | `cargo check --workspace`, `cargo test --workspace` (all passed), line-count check (< 1,000 lines), `web/` untouched |
 | **2026-12-02** | `722c60c` | `fix(ui): prevent Card scroll clipping and improve TermsScreen layout and UX` | `cargo check --workspace`, `cargo test --workspace` (all passed), line-count check (< 1,000 lines), `web/` untouched |
 | **2026-12-02** | `daf8bfc` | `feat(ui): add ActionButton common wrapper on Button and use in TermsScreen` | `cargo check --workspace`, `cargo test --workspace` (all passed, incl. 2 `action_button` tests), line-count check (< 1,000 lines), `web/` untouched |
+| **2026-12-03** | `eba5494` | `fix(auth,gpui): refine phone normalization, auth field focus, and login UI` | `cargo check --workspace` (passed prior to today's edits), line-count check (< 1,000 lines), `web/` untouched; `cargo test --workspace` skipped per user request |
 
 ---
 
