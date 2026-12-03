@@ -747,6 +747,9 @@ impl Render for RootView {
                 .update(cx, |input, cx| input.set_value(&prefill_name, window, cx));
             self.state.auth_full_name = prefill_name;
         }
+        if let Some(focus_field) = self.state.pending_auth_focus.take() {
+            self.auth_inputs.focus_field(focus_field, window, cx);
+        }
         let is_mobile = hooks::use_mobile::is_mobile(window);
         self.is_mobile_viewport = is_mobile;
 

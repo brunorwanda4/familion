@@ -22,6 +22,8 @@ pub fn normalize_phone(raw: &str) -> String {
     let digits_only: String = trimmed.chars().filter(|c| c.is_ascii_digit()).collect();
     if digits_only.starts_with("250") && digits_only.len() == 12 {
         format!("+{}", digits_only)
+    } else if digits_only.starts_with("25007") && digits_only.len() == 13 {
+        format!("+250{}", &digits_only[4..])
     } else if digits_only.starts_with("07") && digits_only.len() == 10 {
         format!("+250{}", &digits_only[1..])
     } else if digits_only.starts_with('7') && digits_only.len() == 9 {

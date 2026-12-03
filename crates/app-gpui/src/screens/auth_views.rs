@@ -16,7 +16,7 @@ use crate::common::{FloatingInput, InputState, PhoneInput, Separator, Spinner, t
 use crate::components::icon::{
     AppIcon, BrandMark, IconSize, IconTone, app_icon, brand_mark, brand_wordmark,
 };
-use crate::state::{AppState, AuthViewMode};
+use crate::state::AppState;
 use crate::theme::{SemanticTheme, ThemeMode};
 
 pub(super) const CONTROL_HEIGHT_PX: f32 = 48.0;
@@ -131,6 +131,7 @@ pub(crate) fn render_login_view(
     } else {
         umuryango_i18n::t(state.locale, "auth.login_btn")
     };
+    let header_gap = layout.section_gap + 22.0;
 
     div()
         .id("auth-login-view")
@@ -139,7 +140,7 @@ pub(crate) fn render_login_view(
         .flex()
         .flex_col()
         .items_center()
-        .gap(px(layout.section_gap))
+        .gap(px(header_gap))
         // Lion mark + WELCOME BACK
         .child(
             div()
@@ -185,15 +186,6 @@ pub(crate) fn render_login_view(
                     state.is_busy,
                     theme,
                     cx.listener(|this, _, _, cx| this.handle_login_submit(cx)),
-                ))
-                .child(render_mode_switch_link(
-                    "auth-login-to-register",
-                    umuryango_i18n::t(state.locale, "auth.switch_to_register"),
-                    theme,
-                    cx.listener(|this, _, _, cx| {
-                        this.state.auth_register_step = 1;
-                        this.set_auth_view_mode(AuthViewMode::Register, cx);
-                    }),
                 )),
         )
 }

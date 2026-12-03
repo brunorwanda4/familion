@@ -340,11 +340,15 @@ pub async fn check_phone(
     }
 
     let normalized_phone = normalize_phone(raw);
+    let local_phone = normalized_phone
+        .strip_prefix("+250")
+        .map(|rest| format!("0{rest}"));
     let exists = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS(SELECT 1 FROM users WHERE phone = $1 OR phone = $2)",
+        "SELECT EXISTS(SELECT 1 FROM users WHERE phone = $1 OR phone = $2 OR ($3::TEXT IS NOT NULL AND phone = $3))",
     )
     .bind(&normalized_phone)
     .bind(raw)
+    .bind(local_phone)
     .fetch_one(&data.db)
     .await
     .map_err(|e| ApiError::database(e, loc))?;

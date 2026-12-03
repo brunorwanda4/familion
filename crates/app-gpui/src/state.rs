@@ -41,6 +41,13 @@ pub enum AuthViewMode {
     Register,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AuthFocusField {
+    Phone,
+    Password,
+    FullName,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum OnboardingStep {
     #[default]
@@ -243,6 +250,7 @@ pub struct AppState {
     pub auth_google_avatar_url: Option<String>,
     pub pending_auth_full_name_prefill: Option<String>,
     pub pending_auth_clear_passwords: bool,
+    pub pending_auth_focus: Option<AuthFocusField>,
     pub auth_step_transition_id: u64,
     pub auth_step_direction: i8,
     pub onboarding_step: OnboardingStep,
@@ -347,6 +355,7 @@ impl Default for AppState {
             auth_google_avatar_url: None,
             pending_auth_full_name_prefill: None,
             pending_auth_clear_passwords: false,
+            pending_auth_focus: None,
             auth_step_transition_id: 0,
             auth_step_direction: 1,
             onboarding_step: OnboardingStep::Choose,

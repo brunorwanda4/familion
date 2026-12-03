@@ -530,6 +530,7 @@ impl RootView {
         self.state.auth_google_avatar_url = None;
         self.state.pending_auth_full_name_prefill = None;
         self.state.pending_auth_clear_passwords = true;
+        self.state.pending_auth_focus = None;
         self.state.families = auth.families;
         self.state.pending_invites = auth.pending_invites;
 

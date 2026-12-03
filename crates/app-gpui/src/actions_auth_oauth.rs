@@ -7,7 +7,7 @@ use chrono::{Datelike, NaiveDate, Utc};
 use gpui_kit::Context;
 
 use crate::RootView;
-use crate::state::AuthViewMode;
+use crate::state::{AuthFocusField, AuthViewMode};
 
 /// Returns the number of calendar days in `(year, month)` accounting for leap years.
 pub fn days_in_month(year: i32, month: u32) -> u32 {
@@ -206,13 +206,27 @@ impl RootView {
                     this.state.is_busy = false;
                     match res {
                         Ok(check) => {
-                            let next_mode = if check.exists {
-                                AuthViewMode::Login
-                            } else {
-                                AuthViewMode::Register
-                            };
+                            this.state.auth_password.clear();
+                            this.state.auth_confirm_password.clear();
+                            this.state.pending_auth_clear_passwords = true;
                             this.state.auth_register_step = 1;
-                            this.set_auth_view_mode(next_mode, cx);
+                            if check.exists {
+                                this.state.pending_auth_focus = Some(AuthFocusField::Password);
+                                this.set_auth_view_mode(AuthViewMode::Login, cx);
+                            } else {
+                                this.state.auth_google_signup_token = None;
+                                this.state.auth_google_email = None;
+                                this.state.auth_google_avatar_url = None;
+                                this.state.auth_terms_accepted = false;
+                                this.state.auth_birth_day = None;
+                                this.state.auth_birth_month = None;
+                                this.state.auth_birth_year = None;
+                                this.state.auth_gender = "MALE".to_string();
+                                this.state.auth_full_name.clear();
+                                this.state.pending_auth_full_name_prefill = Some(String::new());
+                                this.state.pending_auth_focus = Some(AuthFocusField::FullName);
+                                this.set_auth_view_mode(AuthViewMode::Register, cx);
+                            }
                         }
                         Err(err) => {
                             this.state.set_toast(err.user_message(locale), true);
@@ -280,6 +294,7 @@ impl RootView {
                 self.state.auth_step_direction = 1;
                 self.state.auth_step_transition_id =
                     self.state.auth_step_transition_id.wrapping_add(1);
+                self.state.pending_auth_focus = Some(AuthFocusField::Password);
                 cx.notify();
             }
             _ => {
@@ -403,7 +418,7 @@ impl RootView {
                                     this.state.auth_google_email = profile.email;
                                     this.state.auth_google_avatar_url = avatar;
                                     this.state.auth_full_name = name.clone();
-                                    this.state.pending_auth_full_name_prefill = Some(name);
+                                    this.state.pending_auth_full_name_prefill = Some(name.clone());
                                     this.state.auth_terms_accepted = false;
                                     this.state.auth_birth_day = None;
                                     this.state.auth_birth_month = None;
@@ -411,6 +426,11 @@ impl RootView {
                                     this.state.auth_password.clear();
                                     this.state.auth_confirm_password.clear();
                                     this.state.pending_auth_clear_passwords = true;
+                                    this.state.pending_auth_focus = Some(if name.is_empty() {
+                                        AuthFocusField::FullName
+                                    } else {
+                                        AuthFocusField::Phone
+                                    });
                                     this.state.auth_register_step = 1;
                                     this.set_auth_view_mode(AuthViewMode::Register, cx);
                                     this.state.set_toast(

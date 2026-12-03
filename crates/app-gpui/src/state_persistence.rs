@@ -227,6 +227,7 @@ impl AppState {
         self.auth_google_avatar_url = None;
         self.pending_auth_full_name_prefill = None;
         self.pending_auth_clear_passwords = true;
+        self.pending_auth_focus = None;
         self.auth_step_transition_id = 0;
         self.auth_step_direction = 1;
         self.onboarding_step = OnboardingStep::Choose;

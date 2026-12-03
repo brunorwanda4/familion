@@ -14,7 +14,7 @@ use umuryango_i18n::Locale;
 
 use crate::RootView;
 use crate::common::phone_input_state;
-use crate::state::{AppState, AuthViewMode};
+use crate::state::{AppState, AuthFocusField, AuthViewMode};
 
 pub struct AuthInputs {
     pub full_name: Entity<InputState>,
@@ -47,6 +47,20 @@ impl AuthInputs {
             confirm_password,
             _subscriptions: subscriptions,
         }
+    }
+
+    pub fn focus_field(
+        &self,
+        field: AuthFocusField,
+        window: &mut Window,
+        cx: &mut Context<RootView>,
+    ) {
+        let target = match field {
+            AuthFocusField::Phone => &self.phone,
+            AuthFocusField::Password => &self.password,
+            AuthFocusField::FullName => &self.full_name,
+        };
+        target.update(cx, |input, cx| input.focus(window, cx));
     }
 
     pub fn clear_passwords(&self, window: &mut Window, cx: &mut Context<RootView>) {
