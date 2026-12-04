@@ -2,7 +2,7 @@ use actix_web::{HttpResponse, web};
 use chrono::{DateTime, Utc};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
-use umuryango_core_domain::models::{Family, FamilyRole, PendingFamilyInvite};
+use umuryango_core_domain::models::{Family, FamilyRelationship, FamilyRole, PendingFamilyInvite};
 pub use umuryango_core_domain::models::{FamilyMemberView, FamilyWithRole};
 use umuryango_i18n::{Locale, Translator, terms};
 use utoipa::ToSchema;
@@ -38,6 +38,9 @@ pub struct CreateFamilyRequest {
     pub member_phones: Vec<String>,
     #[serde(default)]
     pub role: Option<FamilyRole>,
+    #[serde(default)]
+    #[schema(example = "father")]
+    pub relationship_role: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -48,6 +51,9 @@ pub struct JoinFamilyRequest {
     #[schema(example = "Eric Custodian")]
     pub display_name: Option<String>,
     pub role: Option<FamilyRole>,
+    #[serde(default)]
+    #[schema(example = "son")]
+    pub relationship_role: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -116,13 +122,14 @@ pub async fn list_families(
         description: Option<String>,
         currency: String,
         role: String,
+        relationship_role: Option<String>,
         invite_code: Option<String>,
         joined_at: DateTime<Utc>,
     }
 
     let rows = sqlx::query_as::<_, FamilyRow>(
         r#"
-        SELECT f.id, f.name, f.description, f.currency, fm.role::TEXT as role, f.invite_code, fm.joined_at
+        SELECT f.id, f.name, f.description, f.currency, fm.role::TEXT as role, fm.relationship_role, f.invite_code, fm.joined_at
         FROM families f
         JOIN family_members fm ON f.id = fm.family_id
         WHERE fm.user_id = $1 AND fm.is_active = TRUE
@@ -148,6 +155,7 @@ pub async fn list_families(
                 description: r.description,
                 currency: r.currency,
                 role,
+                relationship_role: r.relationship_role,
                 invite_code: r.invite_code,
                 joined_at: r.joined_at,
             }
@@ -192,6 +200,7 @@ pub async fn list_family_members(
         phone: String,
         display_name: Option<String>,
         role: String,
+        relationship_role: Option<String>,
         is_active: bool,
         joined_at: DateTime<Utc>,
     }
@@ -207,6 +216,7 @@ pub async fn list_family_members(
             u.phone,
             fm.display_name,
             fm.role::TEXT as role,
+            fm.relationship_role,
             fm.is_active,
             fm.joined_at
         FROM family_members fm
@@ -237,6 +247,7 @@ pub async fn list_family_members(
                 phone: r.phone,
                 display_name: r.display_name,
                 role,
+                relationship_role: r.relationship_role,
                 is_active: r.is_active,
                 joined_at: r.joined_at,
             }
@@ -401,7 +412,7 @@ pub async fn list_pending_invites(
     Ok(HttpResponse::Ok().json(invites))
 }
 
-/// Create a new family group with the caller as HEAD, provision primary vault wallet, and register phone invites
+/// Create a new family group with the caller as HEAD (Family Admin), store their relationship role, and provision primary vault wallet
 #[utoipa::path(
     post,
     path = "/api/v1/families",
@@ -432,6 +443,11 @@ pub async fn create_family(
         };
         return Err(ApiError::conflict(msg, user.locale));
     }
+
+    let relationship_role = payload
+        .relationship_role
+        .as_deref()
+        .and_then(FamilyRelationship::normalize_slug);
 
     let family_id = Uuid::new_v4();
     let invite_code = generate_4char_invite_code();
@@ -465,8 +481,9 @@ pub async fn create_family(
     .await
     .map_err(|e| ApiError::database(e, user.locale))?;
 
-    // 2. Insert creator with selected role (defaults to Head)
-    let creator_role = payload.role.unwrap_or(FamilyRole::Head);
+    // 2. The family creator is always Head (Family Admin) by default regardless of kinship role
+    let creator_role = FamilyRole::Head;
+    let _ = payload.role;
     let creator_role_str = match creator_role {
         FamilyRole::Head => "head",
         FamilyRole::Custodian => "treasurer",
@@ -474,14 +491,15 @@ pub async fn create_family(
     };
     sqlx::query(
         r#"
-        INSERT INTO family_members (id, family_id, user_id, role, is_active, joined_at, updated_at)
-        VALUES ($1, $2, $3, $4::family_role, TRUE, $5, $5)
+        INSERT INTO family_members (id, family_id, user_id, role, relationship_role, is_active, joined_at, updated_at)
+        VALUES ($1, $2, $3, $4::family_role, $5, TRUE, $6, $6)
         "#,
     )
     .bind(Uuid::new_v4())
     .bind(family_id)
     .bind(user.user_id)
     .bind(creator_role_str)
+    .bind(relationship_role)
     .bind(now)
     .execute(&mut *tx)
     .await
@@ -591,6 +609,11 @@ pub async fn join_family(
         updated_at: DateTime<Utc>,
     }
 
+    let relationship_role = payload
+        .relationship_role
+        .as_deref()
+        .and_then(FamilyRelationship::normalize_slug);
+
     let (family, assigned_role) = if let Some(code) = &payload.invite_code {
         let clean_code = code.trim().to_uppercase();
         if clean_code.len() != 4 {
@@ -691,11 +714,12 @@ pub async fn join_family(
     // 1. Upsert membership
     sqlx::query(
         r#"
-        INSERT INTO family_members (id, family_id, user_id, role, display_name, is_active, joined_at, updated_at)
-        VALUES ($1, $2, $3, $4::family_role, $5, TRUE, $6, $6)
+        INSERT INTO family_members (id, family_id, user_id, role, display_name, relationship_role, is_active, joined_at, updated_at)
+        VALUES ($1, $2, $3, $4::family_role, $5, $6, TRUE, $7, $7)
         ON CONFLICT (family_id, user_id) DO UPDATE SET
             is_active = TRUE,
             display_name = COALESCE(excluded.display_name, family_members.display_name),
+            relationship_role = COALESCE(excluded.relationship_role, family_members.relationship_role),
             updated_at = excluded.updated_at
         "#,
     )
@@ -704,6 +728,7 @@ pub async fn join_family(
     .bind(user.user_id)
     .bind(role_str)
     .bind(&payload.display_name)
+    .bind(relationship_role)
     .bind(now)
     .execute(&mut *tx)
     .await

@@ -6,9 +6,9 @@ use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
 use umuryango_core_domain::SyncStatus;
 use umuryango_core_domain::models::{
-    CategoryKind, FamilyMemberView, FamilyRole, FamilyWithRole, FuturePlan, Loan, LoanDirection,
-    MoneyCategory, PendingFamilyInvite, Project, Transaction, TransactionType, Wallet,
-    WalletChannel,
+    CategoryKind, FamilyMemberView, FamilyRelationship, FamilyRole, FamilyWithRole, FuturePlan,
+    Loan, LoanDirection, MoneyCategory, PendingFamilyInvite, Project, Transaction, TransactionType,
+    Wallet, WalletChannel,
 };
 use umuryango_core_domain::realtime::RealtimeEvent;
 use umuryango_core_domain::scope::LedgerScope;
@@ -28,6 +28,8 @@ pub(crate) const SESSION_KEY_TOKEN: &str = "session.token";
 pub(crate) const SESSION_KEY_USER_ID: &str = "session.user_id";
 pub(crate) const SESSION_KEY_USER_NAME: &str = "session.user_name";
 pub(crate) const SESSION_KEY_USER_PHONE: &str = "session.user_phone";
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const SESSION_KEY_USER_GENDER: &str = "session.user_gender";
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) const SESSION_KEY_USER_AVATAR: &str = "session.user_avatar_url";
 pub(crate) const SESSION_KEY_LOCALE: &str = "session.locale";
@@ -173,6 +175,7 @@ pub struct AppState {
     pub user_id: Uuid,
     pub user_name: String,
     pub user_phone: String,
+    pub user_gender: String,
     pub user_avatar_url: Option<String>,
     pub auth_token: Option<String>,
     pub api_base_url: String,
@@ -256,7 +259,7 @@ pub struct AppState {
     pub auth_step_direction: i8,
     pub onboarding_step: OnboardingStep,
     pub onboarding_family_name: String,
-    pub onboarding_role: Option<FamilyRole>,
+    pub onboarding_family_role: Option<FamilyRelationship>,
     pub onboarding_phone_draft: String,
     pub onboarding_member_phones: Vec<String>,
     pub onboarding_join_code: String,
@@ -282,6 +285,7 @@ impl Default for AppState {
             user_id,
             user_name: String::new(),
             user_phone: String::new(),
+            user_gender: "OTHER".to_string(),
             user_avatar_url: None,
             auth_token: None,
             api_base_url,
@@ -362,7 +366,7 @@ impl Default for AppState {
             auth_step_direction: 1,
             onboarding_step: OnboardingStep::Choose,
             onboarding_family_name: String::new(),
-            onboarding_role: None,
+            onboarding_family_role: None,
             onboarding_phone_draft: String::new(),
             onboarding_member_phones: Vec::new(),
             onboarding_join_code: String::new(),

@@ -490,6 +490,18 @@ impl RootView {
             .as_ref()
             .and_then(|u| u.phone_number.clone())
             .unwrap_or(fallback_phone);
+        let user_gender = auth
+            .user
+            .as_ref()
+            .map(|u| u.gender.trim().to_ascii_uppercase())
+            .filter(|g| !g.is_empty())
+            .unwrap_or_else(|| {
+                if is_new_account && !self.state.auth_gender.trim().is_empty() {
+                    self.state.auth_gender.trim().to_ascii_uppercase()
+                } else {
+                    "OTHER".to_string()
+                }
+            });
         let user_avatar_url = auth
             .user
             .as_ref()
@@ -509,6 +521,7 @@ impl RootView {
         self.state.user_id = user_id;
         self.state.user_name = user_name;
         self.state.user_phone = user_phone;
+        self.state.user_gender = user_gender;
         self.state.user_avatar_url = user_avatar_url;
         self.state.auth_token = Some(auth.token);
         self.state.is_authenticated = true;
@@ -520,7 +533,7 @@ impl RootView {
         self.state.auth_prefs_open = false;
         self.state.google_oauth_pending = false;
         self.state.onboarding_step = OnboardingStep::Choose;
-        self.state.onboarding_role = None;
+        self.state.onboarding_family_role = None;
         self.state.onboarding_family_name.clear();
         self.state.onboarding_join_code.clear();
         self.state.auth_password.clear();
@@ -627,7 +640,7 @@ impl RootView {
             cx.notify();
             return;
         }
-        let Some(selected_role) = self.state.onboarding_role else {
+        let Some(selected_rel) = self.state.onboarding_family_role else {
             self.state
                 .set_toast(umuryango_i18n::t(locale, "onboarding.role_required"), true);
             cx.notify();
@@ -662,7 +675,9 @@ impl RootView {
                 description: None,
                 currency: Some("RWF".to_string()),
                 member_phones: phones,
-                role: Some(selected_role),
+                // Creator is always Family Head (admin) regardless of kinship role
+                role: Some(FamilyRole::Head),
+                relationship_role: Some(selected_rel.slug().to_string()),
             };
             let fut = self
                 .api
@@ -681,13 +696,13 @@ impl RootView {
                                 LedgerScope::Family { family_id: fam.id },
                                 Some(fam.name),
                                 Some(code.clone()),
-                                selected_role,
+                                FamilyRole::Head,
                                 db_lock.as_deref(),
                             );
                             drop(db_lock);
                             this.state.onboarding_step = OnboardingStep::FamilyCreated;
                             this.state.onboarding_family_name.clear();
-                            this.state.onboarding_role = None;
+                            this.state.onboarding_family_role = None;
                             this.state.onboarding_phone_draft.clear();
                             this.state.onboarding_member_phones.clear();
                             this.state.current_screen = Screen::Onboarding;
@@ -718,7 +733,7 @@ impl RootView {
         }
         #[cfg(target_arch = "wasm32")]
         {
-            let _ = (phones, selected_role);
+            let _ = (phones, selected_rel);
             self.state
                 .set_toast(umuryango_i18n::t(locale, "errors.network_offline"), true);
             cx.notify();
@@ -748,6 +763,7 @@ impl RootView {
                     invite_id: None,
                     display_name: None,
                     role: None,
+                    relationship_role: None,
                 },
                 None,
                 cx,
@@ -773,6 +789,7 @@ impl RootView {
                     invite_id: Some(invite_id),
                     display_name: None,
                     role: None,
+                    relationship_role: None,
                 },
                 Some(invite_id),
                 cx,
@@ -852,7 +869,7 @@ impl RootView {
     pub fn handle_continue_to_family(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.onboarding_inputs.clear_all(window, cx);
         self.state.onboarding_step = OnboardingStep::Choose;
-        self.state.onboarding_role = None;
+        self.state.onboarding_family_role = None;
         self.state.onboarding_family_name.clear();
         self.state.onboarding_join_code.clear();
         self.state.current_screen = Screen::Dashboard;
@@ -874,7 +891,7 @@ impl RootView {
         );
         drop(db_lock);
         self.state.onboarding_step = OnboardingStep::Choose;
-        self.state.onboarding_role = None;
+        self.state.onboarding_family_role = None;
         self.state.onboarding_family_name.clear();
         self.state.onboarding_join_code.clear();
         self.state.current_screen = Screen::Dashboard;

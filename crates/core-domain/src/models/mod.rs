@@ -9,7 +9,8 @@ pub mod wallet;
 
 pub use category::{CategoryKind, MoneyCategory};
 pub use family::{
-    Family, FamilyMember, FamilyMemberView, FamilyRole, FamilyWithRole, PendingFamilyInvite,
+    Family, FamilyMember, FamilyMemberView, FamilyRelationship, FamilyRole, FamilyWithRole,
+    PendingFamilyInvite,
 };
 pub use loan::{Loan, LoanDirection, LoanStatus};
 pub use plan::FuturePlan;

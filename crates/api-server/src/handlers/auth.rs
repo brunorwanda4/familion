@@ -129,13 +129,14 @@ pub(crate) async fn load_auth_response_for_user(
         description: Option<String>,
         currency: String,
         role: String,
+        relationship_role: Option<String>,
         invite_code: Option<String>,
         joined_at: DateTime<Utc>,
     }
 
     let family_rows = sqlx::query_as::<_, FamilyRow>(
         r#"
-        SELECT f.id, f.name, f.description, f.currency, fm.role::TEXT as role, f.invite_code, fm.joined_at
+        SELECT f.id, f.name, f.description, f.currency, fm.role::TEXT as role, fm.relationship_role, f.invite_code, fm.joined_at
         FROM families f
         JOIN family_members fm ON f.id = fm.family_id
         WHERE fm.user_id = $1 AND fm.is_active = TRUE
@@ -161,6 +162,7 @@ pub(crate) async fn load_auth_response_for_user(
                 description: r.description,
                 currency: r.currency,
                 role,
+                relationship_role: r.relationship_role,
                 invite_code: r.invite_code,
                 joined_at: r.joined_at,
             }

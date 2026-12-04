@@ -8,7 +8,7 @@ use gpui_kit::{
     Animation, AnimationExt as _, Context, ElementId, FontWeight, InteractiveElement, IntoElement,
     ParentElement, SharedString, Styled, Window, div, ease_out_quint, px,
 };
-use umuryango_core_domain::models::FamilyRole;
+use umuryango_core_domain::models::FamilyRelationship;
 use umuryango_i18n::{Translator, terms};
 
 use super::auth_footer::render_prefs_popover;
@@ -518,6 +518,17 @@ impl OnboardingScreen {
             umuryango_i18n::t(locale, "onboarding.create_btn")
         };
 
+        let role_items: Vec<SelectItem> = FamilyRelationship::for_gender(&state.user_gender)
+            .iter()
+            .map(|rel| {
+                SelectItem::new(
+                    ElementId::Name(format!("onboarding-role-{}", rel.slug()).into()),
+                    rel.slug(),
+                    umuryango_i18n::t(locale, rel.i18n_key()),
+                )
+            })
+            .collect();
+
         let mut role_select = Select::new("onboarding-role-select")
             .w_full()
             .min_w_0()
@@ -534,30 +545,14 @@ impl OnboardingScreen {
                 "onboarding.select_role_placeholder",
             ))
             .theme(theme)
-            .items([
-                SelectItem::new(
-                    ElementId::Name("onboarding-role-head".into()),
-                    "head",
-                    umuryango_i18n::t(locale, "members.role_head"),
-                ),
-                SelectItem::new(
-                    ElementId::Name("onboarding-role-custodian".into()),
-                    "custodian",
-                    umuryango_i18n::t(locale, "members.role_custodian"),
-                ),
-                SelectItem::new(
-                    ElementId::Name("onboarding-role-member".into()),
-                    "member",
-                    umuryango_i18n::t(locale, "members.role_member"),
-                ),
-            ])
+            .items(role_items)
             .on_value_change(cx.listener(|this, val: &SharedString, _, cx| {
-                this.state.onboarding_role = parse_family_role(val.as_ref());
+                this.state.onboarding_family_role = FamilyRelationship::from_slug(val.as_ref());
                 cx.notify();
             }));
 
-        if let Some(role) = state.onboarding_role {
-            role_select = role_select.value(role_slug(role));
+        if let Some(rel) = state.onboarding_family_role {
+            role_select = role_select.value(rel.slug());
         }
 
         div()
@@ -813,23 +808,6 @@ impl OnboardingScreen {
     }
 }
 
-fn role_slug(role: FamilyRole) -> &'static str {
-    match role {
-        FamilyRole::Head => "head",
-        FamilyRole::Custodian => "custodian",
-        FamilyRole::Member => "member",
-    }
-}
-
-fn parse_family_role(slug: &str) -> Option<FamilyRole> {
-    match slug.trim().to_ascii_lowercase().as_str() {
-        "head" => Some(FamilyRole::Head),
-        "custodian" => Some(FamilyRole::Custodian),
-        "member" => Some(FamilyRole::Member),
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -861,13 +839,35 @@ mod tests {
             assert_ne!(en, key, "Missing English key {key}");
             assert_ne!(rw, key, "Missing Kinyarwanda key {key}");
         }
+
+        for rel in FamilyRelationship::ALL_ROLES {
+            let key = rel.i18n_key();
+            let en = umuryango_i18n::t(Locale::En, key);
+            let rw = umuryango_i18n::t(Locale::Rw, key);
+            assert_ne!(en, key, "Missing English key {key}");
+            assert_ne!(rw, key, "Missing Kinyarwanda key {key}");
+        }
     }
 
     #[test]
-    fn family_role_slug_roundtrips() {
-        for role in [FamilyRole::Head, FamilyRole::Custodian, FamilyRole::Member] {
-            assert_eq!(parse_family_role(role_slug(role)), Some(role));
-        }
-        assert_eq!(parse_family_role("unknown"), None);
+    fn gender_filtered_roles_match_male_and_female_expectations() {
+        let male = FamilyRelationship::for_gender("MALE");
+        assert_eq!(male, FamilyRelationship::MALE_ROLES);
+        assert!(male.contains(&FamilyRelationship::Father));
+        assert!(male.contains(&FamilyRelationship::Uncle));
+        assert!(male.contains(&FamilyRelationship::Son));
+        assert!(male.contains(&FamilyRelationship::Grandfather));
+        assert!(!male.contains(&FamilyRelationship::Mother));
+
+        let female = FamilyRelationship::for_gender("FEMALE");
+        assert_eq!(female, FamilyRelationship::FEMALE_ROLES);
+        assert!(female.contains(&FamilyRelationship::Mother));
+        assert!(female.contains(&FamilyRelationship::Aunt));
+        assert!(female.contains(&FamilyRelationship::Daughter));
+        assert!(female.contains(&FamilyRelationship::Grandmother));
+        assert!(!female.contains(&FamilyRelationship::Father));
+
+        let other = FamilyRelationship::for_gender("OTHER");
+        assert_eq!(other, FamilyRelationship::ALL_ROLES);
     }
 }

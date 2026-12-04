@@ -114,6 +114,7 @@ fn test_session_persistence_round_trips_and_clears_user_avatar_url() {
         user_id,
         user_name: "Bruno".to_string(),
         user_phone: "+250788123456".to_string(),
+        user_gender: "FEMALE".to_string(),
         user_avatar_url: Some(avatar.clone()),
         auth_token: Some("jwt-test-token".to_string()),
         is_authenticated: true,
@@ -125,14 +126,17 @@ fn test_session_persistence_round_trips_and_clears_user_avatar_url() {
     let mut restored = AppState::default();
     let token = restored.restore_session_from_db(&db);
     assert_eq!(token.as_deref(), Some("jwt-test-token"));
+    assert_eq!(restored.user_gender, "FEMALE");
     assert_eq!(restored.user_avatar_url.as_deref(), Some(avatar.as_str()));
 
     AppState::clear_session_in_db(&db);
     restored.reset_session();
+    assert_eq!(restored.user_gender, "OTHER");
     assert!(restored.user_avatar_url.is_none());
 
     let mut after_clear = AppState::default();
     assert!(after_clear.restore_session_from_db(&db).is_none());
+    assert_eq!(after_clear.user_gender, "OTHER");
     assert!(after_clear.user_avatar_url.is_none());
 }
 

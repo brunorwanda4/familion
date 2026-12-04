@@ -15,7 +15,7 @@ use crate::state::{AppState, AuthViewMode, MoneyTab, OnboardingStep, Screen};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::state::{
     SESSION_KEY_FAMILY_ID, SESSION_KEY_LOCALE, SESSION_KEY_TOKEN, SESSION_KEY_USER_AVATAR,
-    SESSION_KEY_USER_ID, SESSION_KEY_USER_NAME, SESSION_KEY_USER_PHONE,
+    SESSION_KEY_USER_GENDER, SESSION_KEY_USER_ID, SESSION_KEY_USER_NAME, SESSION_KEY_USER_PHONE,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::theme::{SemanticTheme, ThemeConfig, ThemeMode};
@@ -81,6 +81,7 @@ impl AppState {
             let _ = db.set_config(SESSION_KEY_USER_ID, &self.user_id.to_string());
             let _ = db.set_config(SESSION_KEY_USER_NAME, &self.user_name);
             let _ = db.set_config(SESSION_KEY_USER_PHONE, &self.user_phone);
+            let _ = db.set_config(SESSION_KEY_USER_GENDER, &self.user_gender);
             let _ = db.set_config(
                 SESSION_KEY_USER_AVATAR,
                 self.user_avatar_url.as_deref().unwrap_or(""),
@@ -118,6 +119,13 @@ impl AppState {
             .ok()
             .flatten()
             .unwrap_or_default();
+        let user_gender = db
+            .get_config(SESSION_KEY_USER_GENDER)
+            .ok()
+            .flatten()
+            .map(|s| s.trim().to_ascii_uppercase())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "OTHER".to_string());
         let user_avatar_url = db
             .get_config(SESSION_KEY_USER_AVATAR)
             .ok()
@@ -139,6 +147,7 @@ impl AppState {
         self.user_id = user_id;
         self.user_name = user_name;
         self.user_phone = user_phone;
+        self.user_gender = user_gender;
         self.user_avatar_url = user_avatar_url;
         self.auth_token = Some(token.clone());
         self.is_authenticated = true;
@@ -163,6 +172,7 @@ impl AppState {
             SESSION_KEY_USER_ID,
             SESSION_KEY_USER_NAME,
             SESSION_KEY_USER_PHONE,
+            SESSION_KEY_USER_GENDER,
             SESSION_KEY_USER_AVATAR,
             SESSION_KEY_FAMILY_ID,
         ] {
@@ -175,6 +185,7 @@ impl AppState {
         self.user_id = Uuid::nil();
         self.user_name.clear();
         self.user_phone.clear();
+        self.user_gender = "OTHER".to_string();
         self.user_avatar_url = None;
         self.auth_token = None;
         self.is_authenticated = false;
@@ -232,7 +243,7 @@ impl AppState {
         self.auth_step_direction = 1;
         self.onboarding_step = OnboardingStep::Choose;
         self.onboarding_family_name.clear();
-        self.onboarding_role = None;
+        self.onboarding_family_role = None;
         self.onboarding_phone_draft.clear();
         self.onboarding_member_phones.clear();
         self.onboarding_join_code.clear();

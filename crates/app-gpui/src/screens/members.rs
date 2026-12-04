@@ -1,6 +1,6 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, ElementId, FontWeight, IntoElement, ParentElement, Styled, div, px};
-use umuryango_core_domain::models::{FamilyMemberView, FamilyRole};
+use umuryango_core_domain::models::{FamilyMemberView, FamilyRelationship, FamilyRole};
 use umuryango_i18n::{Locale, Translator, terms};
 
 use crate::RootView;
@@ -195,6 +195,18 @@ impl MembersScreen {
             .unwrap_or(&member.full_name);
         let detail = member.phone.as_str();
 
+        let relationship_badge = member
+            .relationship_role
+            .as_deref()
+            .and_then(FamilyRelationship::from_slug)
+            .map(|rel| {
+                Badge::new(umuryango_i18n::t(locale, rel.i18n_key()))
+                    .secondary()
+                    .px(px(6.0))
+                    .py(px(1.0))
+                    .theme(theme)
+            });
+
         let (role_label, role_color) = match member.role {
             FamilyRole::Head => (
                 umuryango_i18n::t(locale, "members.role_head"),
@@ -261,6 +273,7 @@ impl MembersScreen {
                                     .text_color(theme.text_primary)
                                     .child(name.to_string()),
                             )
+                            .children(relationship_badge)
                             .children(if is_you {
                                 Some(
                                     Badge::new(umuryango_i18n::t(locale, "common.you_badge"))

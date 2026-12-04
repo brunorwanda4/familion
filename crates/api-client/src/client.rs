@@ -115,6 +115,8 @@ pub struct CreateFamilyRequest {
     pub member_phones: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<FamilyRole>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relationship_role: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -131,6 +133,8 @@ pub struct JoinFamilyRequest {
     pub invite_id: Option<Uuid>,
     pub display_name: Option<String>,
     pub role: Option<FamilyRole>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relationship_role: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -532,6 +536,7 @@ impl ApiClient {
                 invite_id: None,
                 display_name: None,
                 role: None,
+                relationship_role: None,
             })
             .await?;
         Ok(res.family)
