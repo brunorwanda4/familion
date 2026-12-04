@@ -165,7 +165,20 @@
     "code_placeholder": "e.g. HK0N",
     "creating_family": "Creating...",
     "joining_family": "Joining...",
-    "remove_phone": "Remove"
+    "remove_phone": "Remove",
+    "choose_title": "Family or Personal",
+    "create_family_desc": "Start a new family space & invite members",
+    "join_family_desc": "Enter an invite code from your family",
+    "continue_personal": "Continue Personal",
+    "select_role_placeholder": "Select your role",
+    "role_required": "Please select your role in the family.",
+    "create_btn": "Create",
+    "family_created_title": "Family Created",
+    "family_invite_code_label": "Family Invite Code",
+    "share_code_hint": "Share this character code so family members can join.",
+    "copy_code_btn": "Copy Code",
+    "continue_to_family": "Continue to Family",
+    "join_btn_short": "Join"
   },
   "scopes": {
     "personal_money": "My Personal Money",

@@ -165,7 +165,20 @@
     "code_placeholder": "urugero: HK0N",
     "creating_family": "Birimo kuremwa...",
     "joining_family": "Birimo kwinjira...",
-    "remove_phone": "Kuraho"
+    "remove_phone": "Kuraho",
+    "choose_title": "Umuryango cyangwa Wenyine",
+    "create_family_desc": "Tangira umuryango mushya utumire abanyamuryango",
+    "join_family_desc": "Shyiramo kode y'ubutumire y'umuryango wawe",
+    "continue_personal": "Komeza Wenyine",
+    "select_role_placeholder": "Hitamo inshingano zawe",
+    "role_required": "Nyamuneka hitamo inshingano zawe mu muryango.",
+    "create_btn": "Rema",
+    "family_created_title": "Umuryango Waremwe",
+    "family_invite_code_label": "Kode yo Gutumira mu Muryango",
+    "share_code_hint": "Sangiza iyi kode abanyamuryango kugira ngo babashe kwinjira.",
+    "copy_code_btn": "Kopera Kode",
+    "continue_to_family": "Komeza mu Muryango",
+    "join_btn_short": "Injira"
   },
   "scopes": {
     "personal_money": "Amafaranga Yanjye",

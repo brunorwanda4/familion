@@ -113,6 +113,8 @@ pub struct CreateFamilyRequest {
     pub currency: Option<String>,
     #[serde(default)]
     pub member_phones: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<FamilyRole>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -19,8 +19,8 @@ use crate::components::icon::{
 use crate::state::AppState;
 use crate::theme::{SemanticTheme, ThemeMode};
 
-pub(super) const CONTROL_HEIGHT_PX: f32 = 48.0;
-pub(super) const CONTROL_RADIUS_PX: f32 = 12.0;
+pub(crate) const CONTROL_HEIGHT_PX: f32 = 48.0;
+pub(crate) const CONTROL_RADIUS_PX: f32 = 12.0;
 
 pub(crate) fn render_welcome_view(
     state: &AppState,
@@ -245,7 +245,7 @@ fn render_google_button(
     btn.child(label)
 }
 
-pub(super) fn render_primary_cta(
+pub(crate) fn render_primary_cta(
     id: &'static str,
     label: String,
     loading: bool,
@@ -290,7 +290,7 @@ pub(super) fn render_primary_cta(
     btn.child(label)
 }
 
-pub(super) fn render_back_square_button(
+pub(crate) fn render_back_square_button(
     id: &'static str,
     disabled: bool,
     theme: &SemanticTheme,
@@ -327,7 +327,7 @@ pub(super) fn render_back_square_button(
     btn
 }
 
-pub(super) fn render_floating_text_input(
+pub(crate) fn render_floating_text_input(
     id: &'static str,
     label: impl Into<gpui_kit::SharedString>,
     state: &Entity<InputState>,
@@ -385,7 +385,7 @@ pub(super) fn render_mode_switch_link(
     )
 }
 
-pub(super) fn field_bg_color(theme: &SemanticTheme) -> gpui_kit::Hsla {
+pub(crate) fn field_bg_color(theme: &SemanticTheme) -> gpui_kit::Hsla {
     if theme.mode == ThemeMode::Dark {
         theme.bg_surface.opacity(0.88)
     } else {
@@ -393,7 +393,7 @@ pub(super) fn field_bg_color(theme: &SemanticTheme) -> gpui_kit::Hsla {
     }
 }
 
-pub(super) fn field_border_color(theme: &SemanticTheme, is_focused: bool) -> gpui_kit::Hsla {
+pub(crate) fn field_border_color(theme: &SemanticTheme, is_focused: bool) -> gpui_kit::Hsla {
     if is_focused {
         theme.primary_hover
     } else if theme.mode == ThemeMode::Dark {
@@ -403,7 +403,7 @@ pub(super) fn field_border_color(theme: &SemanticTheme, is_focused: bool) -> gpu
     }
 }
 
-pub(super) fn divider_stroke(theme: &SemanticTheme) -> gpui_kit::Hsla {
+pub(crate) fn divider_stroke(theme: &SemanticTheme) -> gpui_kit::Hsla {
     if theme.mode == ThemeMode::Dark {
         theme.text_primary.opacity(0.14)
     } else {

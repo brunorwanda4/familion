@@ -45,6 +45,7 @@ impl OnboardingStep {
         match self {
             OnboardingStep::Choose => "choose",
             OnboardingStep::CreateFamily => "create",
+            OnboardingStep::FamilyCreated => "created",
             OnboardingStep::JoinFamily => "join",
         }
     }
@@ -54,6 +55,7 @@ impl OnboardingStep {
         match slug.trim().to_ascii_lowercase().as_str() {
             "choose" => Some(OnboardingStep::Choose),
             "create" => Some(OnboardingStep::CreateFamily),
+            "created" => Some(OnboardingStep::FamilyCreated),
             "join" => Some(OnboardingStep::JoinFamily),
             _ => None,
         }
@@ -202,7 +204,7 @@ impl AppState {
             .filter(|screen| screen.requires_auth())
             .unwrap_or(Screen::Dashboard);
 
-        self.onboarding_step = if restored_screen == Screen::Onboarding {
+        let restored_step = if restored_screen == Screen::Onboarding {
             db.get_config(NAV_KEY_ONBOARDING_STEP)
                 .ok()
                 .flatten()
@@ -211,6 +213,13 @@ impl AppState {
         } else {
             OnboardingStep::Choose
         };
+
+        self.onboarding_step =
+            if restored_step == OnboardingStep::FamilyCreated && self.active_family_id.is_none() {
+                OnboardingStep::Choose
+            } else {
+                restored_step
+            };
 
         self.current_screen = restored_screen;
     }
@@ -255,6 +264,7 @@ mod tests {
         for step in [
             OnboardingStep::Choose,
             OnboardingStep::CreateFamily,
+            OnboardingStep::FamilyCreated,
             OnboardingStep::JoinFamily,
         ] {
             assert_eq!(OnboardingStep::from_slug(step.as_slug()), Some(step));
@@ -371,6 +381,27 @@ mod tests {
 
         assert_eq!(reopened.current_screen, Screen::Onboarding);
         assert_eq!(reopened.onboarding_step, OnboardingStep::JoinFamily);
+    }
+
+    #[test]
+    fn authenticated_startup_falls_back_from_family_created_when_no_family_active() {
+        let db = LocalDatabase::open_in_memory().expect("in-memory db");
+        let uid = Uuid::new_v4();
+
+        let mut first_run = AppState::new(uid, "Bob".to_string());
+        first_run.auth_token = Some("jwt-onboarding".to_string());
+        first_run.is_authenticated = true;
+        first_run.current_screen = Screen::Onboarding;
+        first_run.onboarding_step = OnboardingStep::FamilyCreated;
+        first_run.save_session_to_db(&db);
+        first_run.save_navigation_to_db(&db);
+
+        let mut reopened = AppState::default();
+        assert!(reopened.restore_session_from_db(&db).is_some());
+        reopened.restore_navigation_from_db(&db);
+
+        assert_eq!(reopened.current_screen, Screen::Onboarding);
+        assert_eq!(reopened.onboarding_step, OnboardingStep::Choose);
     }
 
     #[test]

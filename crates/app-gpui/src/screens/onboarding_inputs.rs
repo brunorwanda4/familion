@@ -19,10 +19,11 @@ pub struct OnboardingInputs {
 
 impl OnboardingInputs {
     pub fn new(locale: Locale, window: &mut Window, cx: &mut Context<RootView>) -> Self {
-        let fam_ph = umuryango_i18n::t(locale, "onboarding.family_placeholder");
         let phone_ph = umuryango_i18n::t(locale, "onboarding.phone_placeholder");
 
-        let family_name = cx.new(|cx| InputState::new(window, cx).placeholder(fam_ph));
+        // `family_name` omits a static placeholder because it is paired with
+        // `FloatingInput`, whose spring-animated label acts as the resting prompt.
+        let family_name = cx.new(|cx| InputState::new(window, cx));
         let member_phone = cx.new(|cx| phone_input_state(phone_ph, window, cx));
         let join_code = cx.new(|cx| OtpState::new(FAMILY_INVITE_CODE_LEN, window, cx));
 

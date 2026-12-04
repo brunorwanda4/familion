@@ -53,6 +53,7 @@ pub enum OnboardingStep {
     #[default]
     Choose,
     CreateFamily,
+    FamilyCreated,
     JoinFamily,
 }
 
@@ -255,6 +256,7 @@ pub struct AppState {
     pub auth_step_direction: i8,
     pub onboarding_step: OnboardingStep,
     pub onboarding_family_name: String,
+    pub onboarding_role: Option<FamilyRole>,
     pub onboarding_phone_draft: String,
     pub onboarding_member_phones: Vec<String>,
     pub onboarding_join_code: String,
@@ -360,6 +362,7 @@ impl Default for AppState {
             auth_step_direction: 1,
             onboarding_step: OnboardingStep::Choose,
             onboarding_family_name: String::new(),
+            onboarding_role: None,
             onboarding_phone_draft: String::new(),
             onboarding_member_phones: Vec::new(),
             onboarding_join_code: String::new(),

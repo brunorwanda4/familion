@@ -3,8 +3,8 @@
 //! Matches `--preset b1oaDsAa` (`base-sera`):
 //! - `InputOTP`: interactive OTP input backed by `gpui_kit::component::input::{OtpEvent, OtpState}`
 //! - Supports optional uppercase alphanumeric code entry (e.g. 4-character family invite codes like `HK0N`)
-//! - `InputOTPGroup`: `flex items-center gap-1 rounded-none`
-//! - `InputOTPSlot`: `relative flex size-10 items-center justify-center border-b border-b-input bg-transparent text-sm data-[active=true]:border-b-ring aria-invalid:border-b-destructive`
+//! - `InputOTPGroup`: `flex items-center gap-1 rounded-none` (or wider `gap-2.5` when `.boxed(true)`)
+//! - `InputOTPSlot`: underline slot by default, or rounded crimson/surface boxes when `.boxed(true)`
 //! - `InputOTPSeparator`: `app_icon(AppIcon::Minus, IconSize::Sm, IconTone::Muted, theme)`.
 
 use std::rc::Rc;
@@ -92,13 +92,14 @@ pub fn apply_uppercase_alphanumeric_key(
 
 /// Interactive OTP input matching `InputOTP` in `web/src/components/ui/input-otp.tsx`.
 ///
-/// Can either auto-render `groups` of underline slots from an `Entity<OtpState>`
+/// Can either auto-render `groups` of slots from an `Entity<OtpState>`
 /// or wrap explicit [`InputOTPGroup`] / [`InputOTPSeparator`] children.
 #[derive(IntoElement)]
 pub struct InputOTP {
     state: Option<Entity<OtpState>>,
     groups: usize,
     uppercase_alphanumeric: bool,
+    boxed: bool,
     disabled: bool,
     invalid: bool,
     theme: Option<SemanticTheme>,
@@ -120,6 +121,7 @@ impl InputOTP {
             state: Some(state.clone()),
             groups: 2,
             uppercase_alphanumeric: false,
+            boxed: false,
             disabled: false,
             invalid: false,
             theme: None,
@@ -135,6 +137,7 @@ impl InputOTP {
             state: None,
             groups: 1,
             uppercase_alphanumeric: false,
+            boxed: false,
             disabled: false,
             invalid: false,
             theme: None,
@@ -154,6 +157,13 @@ impl InputOTP {
     /// including pasted clipboard content.
     pub fn uppercase_alphanumeric(mut self, enabled: bool) -> Self {
         self.uppercase_alphanumeric = enabled;
+        self
+    }
+
+    /// Renders each character cell as a large rounded box matching onboarding code cards
+    /// instead of a minimalist bottom-underline cell.
+    pub fn boxed(mut self, enabled: bool) -> Self {
+        self.boxed = enabled;
         self
     }
 
@@ -204,7 +214,7 @@ impl RenderOnce for InputOTP {
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap(px(8.0))
+                .gap(px(if self.boxed { 10.0 } else { 8.0 }))
                 .preset_disabled(self.disabled)
                 .refine_style(&self.style);
 
@@ -243,7 +253,7 @@ impl RenderOnce for InputOTP {
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(8.0))
+            .gap(px(if self.boxed { 10.0 } else { 8.0 }))
             .cursor_text()
             .preset_disabled(self.disabled)
             .on_mouse_down(MouseButton::Left, {
@@ -330,7 +340,7 @@ impl RenderOnce for InputOTP {
             }
             let start = g * per_group;
             let end = ((g + 1) * per_group).min(total_len);
-            let mut grp = InputOTPGroup::new();
+            let mut grp = InputOTPGroup::new().boxed(self.boxed);
             for idx in start..end {
                 let ch = chars.get(idx).copied().map(|c| {
                     if is_masked {
@@ -347,6 +357,7 @@ impl RenderOnce for InputOTP {
                         .character(ch)
                         .active(slot_active)
                         .caret(slot_active && ch.is_none() && blink_visible)
+                        .boxed(self.boxed)
                         .invalid(self.invalid)
                         .theme(&theme),
                 );
@@ -361,6 +372,7 @@ impl RenderOnce for InputOTP {
 /// Horizontal cluster of OTP digit slots (`InputOTPGroup` in `input-otp.tsx`).
 #[derive(IntoElement)]
 pub struct InputOTPGroup {
+    boxed: bool,
     style: StyleRefinement,
     children: Vec<AnyElement>,
 }
@@ -374,9 +386,15 @@ impl Default for InputOTPGroup {
 impl InputOTPGroup {
     pub fn new() -> Self {
         Self {
+            boxed: false,
             style: StyleRefinement::default(),
             children: Vec::new(),
         }
+    }
+
+    pub fn boxed(mut self, enabled: bool) -> Self {
+        self.boxed = enabled;
+        self
     }
 }
 
@@ -394,24 +412,26 @@ impl ParentElement for InputOTPGroup {
 
 impl RenderOnce for InputOTPGroup {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        let gap_px = if self.boxed { 10.0 } else { 4.0 };
         div()
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(4.0)) // gap-1
+            .gap(px(gap_px))
             .rounded(PresetRadius::NONE)
             .refine_style(&self.style)
             .children(self.children)
     }
 }
 
-/// Single `44x44px` character cell (`InputOTPSlot` in `input-otp.tsx`).
+/// Single character cell (`InputOTPSlot` in `input-otp.tsx`).
 #[derive(IntoElement)]
 pub struct InputOTPSlot {
     index: usize,
     character: Option<char>,
     active: bool,
     caret: bool,
+    boxed: bool,
     invalid: bool,
     theme: Option<SemanticTheme>,
     style: StyleRefinement,
@@ -424,6 +444,7 @@ impl InputOTPSlot {
             character: None,
             active: false,
             caret: false,
+            boxed: false,
             invalid: false,
             theme: None,
             style: StyleRefinement::default(),
@@ -442,6 +463,11 @@ impl InputOTPSlot {
 
     pub fn caret(mut self, caret: bool) -> Self {
         self.caret = caret;
+        self
+    }
+
+    pub fn boxed(mut self, enabled: bool) -> Self {
+        self.boxed = enabled;
         self
     }
 
@@ -466,6 +492,58 @@ impl RenderOnce for InputOTPSlot {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = resolve_theme(self.theme.as_ref(), cx);
         let tokens = PresetTokens::from_theme(&theme);
+        let is_dark = theme.mode == ThemeMode::Dark;
+
+        if self.boxed {
+            let filled = self.character.is_some();
+            let bg = if self.active || filled {
+                theme.primary.opacity(if is_dark { 0.14 } else { 0.08 })
+            } else if is_dark {
+                theme.bg_surface.opacity(0.88)
+            } else {
+                theme.bg_surface
+            };
+            let border = if self.invalid {
+                tokens.destructive
+            } else if self.active {
+                theme.primary_hover
+            } else if filled {
+                theme.primary.opacity(if is_dark { 0.50 } else { 0.40 })
+            } else if is_dark {
+                theme.text_primary.opacity(0.16)
+            } else {
+                theme.border_subtle
+            };
+
+            let mut cell = div()
+                .id(ElementId::NamedInteger(
+                    "otp-slot".into(),
+                    self.index as u64,
+                ))
+                .relative()
+                .flex()
+                .items_center()
+                .justify_center()
+                .w(px(58.0))
+                .h(px(62.0))
+                .rounded(px(12.0))
+                .border_1()
+                .border_color(border)
+                .bg(bg)
+                .font_family(FONT_FAMILY)
+                .text_xl()
+                .font_weight(FontWeight::BOLD)
+                .text_color(theme.text_primary)
+                .refine_style(&self.style);
+
+            if let Some(ch) = self.character {
+                cell = cell.child(ch.to_string());
+            } else if self.caret {
+                cell = cell.child(div().h(px(22.0)).w(px(1.5)).bg(theme.primary_hover));
+            }
+
+            return cell;
+        }
 
         let border_bottom = if self.invalid {
             tokens.destructive

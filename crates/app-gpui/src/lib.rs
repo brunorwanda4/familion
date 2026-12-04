@@ -605,6 +605,7 @@ impl RootView {
                 &self.state,
                 &self.onboarding_inputs,
                 theme,
+                window,
                 cx,
             )
             .into_any_element(),

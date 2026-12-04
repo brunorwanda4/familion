@@ -16,14 +16,14 @@ use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon, locale_flag
 use crate::state::AppState;
 use crate::theme::{SemanticTheme, ThemeMode};
 
-pub(crate) fn render_auth_footer(
+pub(crate) fn render_prefs_popover(
+    popover_id: &'static str,
     state: &AppState,
     theme: &SemanticTheme,
     cx: &Context<RootView>,
 ) -> impl IntoElement {
     let is_dark = theme.mode == ThemeMode::Dark;
     let is_open = state.auth_prefs_open;
-    let hover_color = theme.text_primary;
     let current_lang_key = match state.locale {
         Locale::En => "auth.locale_english",
         Locale::Rw => "auth.locale_kinyarwanda",
@@ -39,9 +39,9 @@ pub(crate) fn render_auth_footer(
         gpui_kit::transparent_black()
     };
 
-    let trigger = PopoverTrigger::new("auth-footer-prefs-trigger").child(
+    let trigger = PopoverTrigger::new(format!("{popover_id}-trigger")).child(
         div()
-            .id("auth-footer-prefs-trigger-pill")
+            .id(format!("{popover_id}-trigger-pill"))
             .h(px(30.0))
             .px(px(8.0))
             .rounded(px(8.0))
@@ -109,7 +109,7 @@ pub(crate) fn render_auth_footer(
                         ),
                 )
                 .child(render_popover_option_row(
-                    "auth-prefs-lang-en",
+                    format!("{popover_id}-lang-en"),
                     locale_flag(Locale::En, 16.0).into_any_element(),
                     umuryango_i18n::t(state.locale, "auth.locale_english"),
                     state.locale == Locale::En,
@@ -117,7 +117,7 @@ pub(crate) fn render_auth_footer(
                     cx.listener(|this, _, _, cx| this.set_locale(Locale::En, cx)),
                 ))
                 .child(render_popover_option_row(
-                    "auth-prefs-lang-rw",
+                    format!("{popover_id}-lang-rw"),
                     locale_flag(Locale::Rw, 16.0).into_any_element(),
                     umuryango_i18n::t(state.locale, "auth.locale_kinyarwanda"),
                     state.locale == Locale::Rw,
@@ -141,7 +141,7 @@ pub(crate) fn render_auth_footer(
                         .child(umuryango_i18n::t(state.locale, "auth.theme_label").to_uppercase()),
                 )
                 .child(render_popover_option_row(
-                    "auth-prefs-theme-light",
+                    format!("{popover_id}-theme-light"),
                     app_icon(
                         AppIcon::Sun,
                         IconSize::Sm,
@@ -159,7 +159,7 @@ pub(crate) fn render_auth_footer(
                     cx.listener(|this, _, _, cx| this.set_theme_mode(false, cx)),
                 ))
                 .child(render_popover_option_row(
-                    "auth-prefs-theme-dark",
+                    format!("{popover_id}-theme-dark"),
                     app_icon(
                         AppIcon::Moon,
                         IconSize::Sm,
@@ -178,6 +178,23 @@ pub(crate) fn render_auth_footer(
                 )),
         );
 
+    Popover::new(popover_id)
+        .open(is_open)
+        .on_open_change(cx.listener(|this, open: &bool, _, cx| {
+            this.state.auth_prefs_open = *open;
+            cx.notify();
+        }))
+        .trigger(trigger)
+        .content(content)
+}
+
+pub(crate) fn render_auth_footer(
+    state: &AppState,
+    theme: &SemanticTheme,
+    cx: &Context<RootView>,
+) -> impl IntoElement {
+    let hover_color = theme.text_primary;
+
     div()
         .id("auth-terms-privacy-footer")
         .w_full()
@@ -194,16 +211,12 @@ pub(crate) fn render_auth_footer(
                 .flex_wrap()
                 .gap_x(px(12.0))
                 .gap_y(px(8.0))
-                .child(
-                    Popover::new("auth-footer-prefs-popover")
-                        .open(is_open)
-                        .on_open_change(cx.listener(|this, open: &bool, _, cx| {
-                            this.state.auth_prefs_open = *open;
-                            cx.notify();
-                        }))
-                        .trigger(trigger)
-                        .content(content),
-                )
+                .child(render_prefs_popover(
+                    "auth-footer-prefs-popover",
+                    state,
+                    theme,
+                    cx,
+                ))
                 .child(
                     div()
                         .id("auth-terms-privacy-trigger")
@@ -223,7 +236,7 @@ pub(crate) fn render_auth_footer(
 }
 
 fn render_popover_option_row(
-    id: &'static str,
+    id: impl Into<gpui_kit::ElementId>,
     leading: AnyElement,
     label: String,
     active: bool,

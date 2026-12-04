@@ -520,6 +520,9 @@ impl RootView {
         self.state.auth_prefs_open = false;
         self.state.google_oauth_pending = false;
         self.state.onboarding_step = OnboardingStep::Choose;
+        self.state.onboarding_role = None;
+        self.state.onboarding_family_name.clear();
+        self.state.onboarding_join_code.clear();
         self.state.auth_password.clear();
         self.state.auth_confirm_password.clear();
         self.state.auth_birth_day = None;
@@ -624,6 +627,12 @@ impl RootView {
             cx.notify();
             return;
         }
+        let Some(selected_role) = self.state.onboarding_role else {
+            self.state
+                .set_toast(umuryango_i18n::t(locale, "onboarding.role_required"), true);
+            cx.notify();
+            return;
+        };
 
         let mut phones = self.state.onboarding_member_phones.clone();
         let draft = self.state.onboarding_phone_draft.trim().to_string();
@@ -653,6 +662,7 @@ impl RootView {
                 description: None,
                 currency: Some("RWF".to_string()),
                 member_phones: phones,
+                role: Some(selected_role),
             };
             let fut = self
                 .api
@@ -671,15 +681,16 @@ impl RootView {
                                 LedgerScope::Family { family_id: fam.id },
                                 Some(fam.name),
                                 Some(code.clone()),
-                                FamilyRole::Head,
+                                selected_role,
                                 db_lock.as_deref(),
                             );
                             drop(db_lock);
-                            this.state.onboarding_step = OnboardingStep::Choose;
+                            this.state.onboarding_step = OnboardingStep::FamilyCreated;
                             this.state.onboarding_family_name.clear();
+                            this.state.onboarding_role = None;
                             this.state.onboarding_phone_draft.clear();
                             this.state.onboarding_member_phones.clear();
-                            this.state.current_screen = Screen::Dashboard;
+                            this.state.current_screen = Screen::Onboarding;
                             this.persist_navigation();
                             this.state.set_toast(
                                 umuryango_i18n::t_args(
@@ -707,7 +718,7 @@ impl RootView {
         }
         #[cfg(target_arch = "wasm32")]
         {
-            let _ = phones;
+            let _ = (phones, selected_role);
             self.state
                 .set_toast(umuryango_i18n::t(locale, "errors.network_offline"), true);
             cx.notify();
@@ -838,6 +849,18 @@ impl RootView {
         .detach();
     }
 
+    pub fn handle_continue_to_family(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.onboarding_inputs.clear_all(window, cx);
+        self.state.onboarding_step = OnboardingStep::Choose;
+        self.state.onboarding_role = None;
+        self.state.onboarding_family_name.clear();
+        self.state.onboarding_join_code.clear();
+        self.state.current_screen = Screen::Dashboard;
+        self.persist_navigation();
+        cx.notify();
+        self.refresh_active_scope(cx);
+    }
+
     pub fn handle_skip_onboarding(&mut self, cx: &mut Context<Self>) {
         let db_lock = self.db.as_ref().and_then(|d| d.lock().ok());
         self.state.switch_scope(
@@ -851,6 +874,9 @@ impl RootView {
         );
         drop(db_lock);
         self.state.onboarding_step = OnboardingStep::Choose;
+        self.state.onboarding_role = None;
+        self.state.onboarding_family_name.clear();
+        self.state.onboarding_join_code.clear();
         self.state.current_screen = Screen::Dashboard;
         self.persist_navigation();
         cx.notify();

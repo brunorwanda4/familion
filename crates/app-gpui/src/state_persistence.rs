@@ -232,6 +232,7 @@ impl AppState {
         self.auth_step_direction = 1;
         self.onboarding_step = OnboardingStep::Choose;
         self.onboarding_family_name.clear();
+        self.onboarding_role = None;
         self.onboarding_phone_draft.clear();
         self.onboarding_member_phones.clear();
         self.onboarding_join_code.clear();

@@ -26,6 +26,16 @@ impl AppAssets {
         "crates/app-gpui/assets/icons/auth-corner-top-right.svg";
     pub const AUTH_CORNER_BOTTOM_LEFT_PATH: &'static str =
         "crates/app-gpui/assets/icons/auth-corner-bottom-left.svg";
+    pub const ONBOARDING_CORNER_TOP_LEFT_PATH: &'static str =
+        "crates/app-gpui/assets/icons/onboarding-corner-top-left.svg";
+    pub const ONBOARDING_CORNER_TOP_RIGHT_PATH: &'static str =
+        "crates/app-gpui/assets/icons/onboarding-corner-top-right.svg";
+    pub const ONBOARDING_CORNER_BOTTOM_LEFT_PATH: &'static str =
+        "crates/app-gpui/assets/icons/onboarding-corner-bottom-left.svg";
+    pub const ONBOARDING_CORNER_BOTTOM_RIGHT_PATH: &'static str =
+        "crates/app-gpui/assets/icons/onboarding-corner-bottom-right.svg";
+    pub const ONBOARDING_GUIDE_DASHED_PATH: &'static str =
+        "crates/app-gpui/assets/icons/onboarding-guide-dashed.svg";
     pub const FLAG_RW_PATH: &'static str = "assets/flags/kinyarwanda.png";
     pub const FLAG_EN_PATH: &'static str = "assets/flags/english.png";
 }
@@ -83,6 +93,26 @@ const EMBEDDED_ASSETS: &[(&str, &[u8])] = &[
     (
         AppAssets::AUTH_CORNER_BOTTOM_LEFT_PATH,
         include_bytes!("../assets/icons/auth-corner-bottom-left.svg"),
+    ),
+    (
+        AppAssets::ONBOARDING_CORNER_TOP_LEFT_PATH,
+        include_bytes!("../assets/icons/onboarding-corner-top-left.svg"),
+    ),
+    (
+        AppAssets::ONBOARDING_CORNER_TOP_RIGHT_PATH,
+        include_bytes!("../assets/icons/onboarding-corner-top-right.svg"),
+    ),
+    (
+        AppAssets::ONBOARDING_CORNER_BOTTOM_LEFT_PATH,
+        include_bytes!("../assets/icons/onboarding-corner-bottom-left.svg"),
+    ),
+    (
+        AppAssets::ONBOARDING_CORNER_BOTTOM_RIGHT_PATH,
+        include_bytes!("../assets/icons/onboarding-corner-bottom-right.svg"),
+    ),
+    (
+        AppAssets::ONBOARDING_GUIDE_DASHED_PATH,
+        include_bytes!("../assets/icons/onboarding-guide-dashed.svg"),
     ),
     (
         AppAssets::FLAG_RW_PATH,
@@ -271,6 +301,11 @@ mod tests {
             AppAssets::AUTH_CROSSHAIR_PATH,
             AppAssets::AUTH_CORNER_TOP_RIGHT_PATH,
             AppAssets::AUTH_CORNER_BOTTOM_LEFT_PATH,
+            AppAssets::ONBOARDING_CORNER_TOP_LEFT_PATH,
+            AppAssets::ONBOARDING_CORNER_TOP_RIGHT_PATH,
+            AppAssets::ONBOARDING_CORNER_BOTTOM_LEFT_PATH,
+            AppAssets::ONBOARDING_CORNER_BOTTOM_RIGHT_PATH,
+            AppAssets::ONBOARDING_GUIDE_DASHED_PATH,
         ] {
             let loaded = AppAssets
                 .load(auth_svg)

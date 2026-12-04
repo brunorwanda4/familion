@@ -36,6 +36,8 @@ pub struct CreateFamilyRequest {
     #[serde(default)]
     #[schema(example = "[\"+250788111222\", \"+250788333444\"]")]
     pub member_phones: Vec<String>,
+    #[serde(default)]
+    pub role: Option<FamilyRole>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -463,16 +465,23 @@ pub async fn create_family(
     .await
     .map_err(|e| ApiError::database(e, user.locale))?;
 
-    // 2. Insert creator as HEAD
+    // 2. Insert creator with selected role (defaults to Head)
+    let creator_role = payload.role.unwrap_or(FamilyRole::Head);
+    let creator_role_str = match creator_role {
+        FamilyRole::Head => "head",
+        FamilyRole::Custodian => "treasurer",
+        FamilyRole::Member => "contributor",
+    };
     sqlx::query(
         r#"
         INSERT INTO family_members (id, family_id, user_id, role, is_active, joined_at, updated_at)
-        VALUES ($1, $2, $3, 'head', TRUE, $4, $4)
+        VALUES ($1, $2, $3, $4::family_role, TRUE, $5, $5)
         "#,
     )
     .bind(Uuid::new_v4())
     .bind(family_id)
     .bind(user.user_id)
+    .bind(creator_role_str)
     .bind(now)
     .execute(&mut *tx)
     .await
