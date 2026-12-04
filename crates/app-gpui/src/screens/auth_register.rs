@@ -108,13 +108,13 @@ pub(crate) fn render_register_view(
                         .flex_col()
                         .items_center()
                         .gap(px(3.0))
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(theme.text_secondary)
-                                .child(step_caption),
-                        )
+                        // .child(
+                        //     div()
+                        //         .text_xs()
+                        //         .font_weight(FontWeight::MEDIUM)
+                        //         .text_color(theme.text_secondary)
+                        //         .child(step_caption),
+                        // )
                         .child(
                             div()
                                 .w_full()

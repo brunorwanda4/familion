@@ -445,7 +445,7 @@ impl RenderOnce for Toast {
             .id(self.id)
             .occlude()
             .w_full()
-            .rounded(PresetRadius::NONE)
+            .rounded(PresetRadius::MD)
             .border_1()
             .border_color(tokens.border)
             .bg(tokens.popover)
