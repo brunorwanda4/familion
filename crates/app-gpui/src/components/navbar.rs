@@ -4,8 +4,8 @@
 //! - Desktop/Tablet (`!is_mobile`): sidebar toggle, workspace title, search pill (`Ctrl+K` / `⌘K`),
 //!   `Families` workspace switcher (`DropdownMenu`), and notifications bell button.
 //! - Mobile (`is_mobile`): compact 54px bar with Brand Logo + uppercase scope switcher dropdown
-//!   (`MUGISHA FAMILY ▾` / `PERSONAL ▾`) on the left, and notifications bell with crimson count
-//!   badge on the right.
+//!   (`MUGISHA FAMILY ▾` / `PERSONAL ▾`) on the left and notifications bell with crimson badge on
+//!   the right, or `← Money` + `This month ⌄` when on `Screen::Transactions`.
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
@@ -23,6 +23,7 @@ use crate::common::{
     DropdownMenuTrigger, Kbd, PopoverAlign, PopoverSide, PresetRadius, Separator, SidebarTrigger,
 };
 use crate::components::icon::{AppIcon, BrandMark, IconSize, IconTone, app_icon, brand_mark};
+use crate::components::money::PeriodDropdown;
 use crate::components::wallet_card::WalletCard;
 use crate::state::{ActiveModal, AppState, Screen};
 use crate::theme::{SemanticTheme, ThemeMode};
@@ -179,6 +180,62 @@ impl Navbar {
         theme: &SemanticTheme,
         cx: &Context<RootView>,
     ) -> impl IntoElement {
+        if state.current_screen == Screen::Transactions {
+            let loc = state.locale;
+            return div()
+                .id(id)
+                .w_full()
+                .h(px(54.0))
+                .flex_shrink_0()
+                .px(px(14.0))
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap(px(12.0))
+                .bg(theme.bg_canvas)
+                .border_b_1()
+                .border_color(theme.border_subtle.opacity(0.65))
+                .font_family(theme.font_family)
+                .child(
+                    div()
+                        .id("navbar-money-back-btn")
+                        .h(px(36.0))
+                        .pr(px(10.0))
+                        .rounded(PresetRadius::SM)
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(10.0))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme.bg_surface))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.select_screen(Screen::Dashboard, cx);
+                        }))
+                        .child(app_icon(
+                            AppIcon::ArrowLeft,
+                            IconSize::Md,
+                            IconTone::Default,
+                            theme,
+                        ))
+                        .child(
+                            div()
+                                .text_base()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme.text_primary)
+                                .child(t(loc, "nav.money")),
+                        ),
+                )
+                .child(PeriodDropdown::render(
+                    "navbar-mobile-period-dropdown",
+                    state,
+                    false,
+                    theme,
+                    cx,
+                ))
+                .into_any_element();
+        }
+
         let unread_count = state.unread_notifications_count;
 
         div()
@@ -200,6 +257,7 @@ impl Navbar {
             .child(render_mobile_scope_dropdown(state, theme, cx))
             // Right: Notifications Bell with crimson badge
             .child(render_notifications_bell(unread_count, true, theme, cx))
+            .into_any_element()
     }
 
     pub fn render_command_dialog(

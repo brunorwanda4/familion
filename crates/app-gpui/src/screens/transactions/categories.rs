@@ -7,18 +7,17 @@ use gpui_kit::{
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use umuryango_core_domain::models::{CategoryKind, TransactionType};
-use umuryango_i18n::t;
+use umuryango_i18n::{Locale, t};
 use uuid::Uuid;
 
 use crate::RootView;
 use crate::common::{
-    Button, ButtonSize, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+    Button, ButtonSize, PresetRadius, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 };
+use crate::components::dashboard::{CategorySpendingCard, CategorySpendingItem};
 use crate::components::money::{MoneyCategoryForm, MoneyCategoryInputs};
 use crate::components::quick_entry::QuickEntryDialog;
-use crate::screens::transactions::analytics::{
-    format_rwf, render_category_share_card, slice_color,
-};
+use crate::screens::dashboard::formatters::{format_compact_rwf_precise, format_rwf};
 use crate::state::AppState;
 use crate::theme::SemanticTheme;
 
@@ -33,6 +32,28 @@ struct CategoryBreakdownRow {
     is_active: bool,
     owned_category_id: Option<Uuid>,
     has_any_tx_relationship: bool,
+}
+
+fn category_slice_color(kind: CategoryKind, idx: usize, theme: &SemanticTheme) -> Hsla {
+    let palette = match kind {
+        CategoryKind::Income => [
+            theme.income_color,
+            theme.warning_color,
+            theme.primary_hover,
+            theme.text_secondary,
+            theme.primary,
+            theme.text_muted,
+        ],
+        CategoryKind::Expense => [
+            theme.expense_color,
+            theme.primary_hover,
+            theme.warning_color,
+            theme.primary,
+            theme.text_secondary,
+            theme.text_muted,
+        ],
+    };
+    palette[idx % palette.len()]
 }
 
 fn build_kind_breakdown_rows(
@@ -69,7 +90,7 @@ fn build_kind_breakdown_rows(
         if matches_kind && tx.amount > Decimal::ZERO {
             let key = tx.category.trim().to_lowercase();
             let display = if tx.category.trim().is_empty() {
-                "Other".to_string()
+                t(state.locale, "transactions.general")
             } else {
                 tx.category.trim().to_string()
             };
@@ -116,7 +137,7 @@ fn build_kind_breakdown_rows(
                 amount,
                 count,
                 share_pct,
-                color: slice_color(kind, idx, theme),
+                color: category_slice_color(kind, idx, theme),
                 is_active,
                 owned_category_id,
                 has_any_tx_relationship,
@@ -128,18 +149,54 @@ fn build_kind_breakdown_rows(
 pub fn render_categories_tab(
     state: &AppState,
     category_inputs: &MoneyCategoryInputs,
-    is_family: bool,
+    _is_family: bool,
     is_mobile: bool,
     theme: &SemanticTheme,
     cx: &Context<RootView>,
 ) -> impl IntoElement {
     let locale = state.locale;
-    let mut rows = build_kind_breakdown_rows(state, CategoryKind::Expense, theme);
-    rows.extend(build_kind_breakdown_rows(
-        state,
-        CategoryKind::Income,
-        theme,
-    ));
+    let expense_rows = build_kind_breakdown_rows(state, CategoryKind::Expense, theme);
+    let income_rows = build_kind_breakdown_rows(state, CategoryKind::Income, theme);
+
+    let active_share_rows = match state.money_share_kind {
+        CategoryKind::Income => &income_rows,
+        CategoryKind::Expense => &expense_rows,
+    };
+    let share_total: Decimal = active_share_rows.iter().map(|r| r.amount).sum();
+    let share_items: Vec<CategorySpendingItem> = active_share_rows
+        .iter()
+        .filter(|r| r.amount > Decimal::ZERO)
+        .take(5)
+        .map(|r| CategorySpendingItem {
+            name: r.name.clone(),
+            compact_amount: format_compact_rwf_precise(r.amount),
+            share_pct: r.share_pct,
+            value_f32: r.amount.to_f32().unwrap_or(0.0).max(0.0),
+            color: r.color,
+        })
+        .collect();
+
+    let kind_toggle = render_share_kind_toggle(state.money_share_kind, locale, theme, cx);
+    let pie_panel = div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(px(8.0))
+        .child(kind_toggle)
+        .child(CategorySpendingCard::render_custom(
+            "money-cat-tab-pie",
+            &t(locale, "money_page.share_title"),
+            &t(locale, "money_page.total_caps"),
+            &format_compact_rwf_precise(share_total),
+            &t(locale, "dashboard.rwf_pct_header"),
+            &t(locale, "money_page.share_empty"),
+            &share_items,
+            is_mobile,
+            theme,
+        ));
+
+    let mut rows = expense_rows;
+    rows.extend(income_rows);
     rows.sort_by(|a, b| {
         b.amount
             .cmp(&a.amount)
@@ -148,132 +205,324 @@ pub fn render_categories_tab(
     });
     let total_len = rows.len();
 
-    let pie_panel = render_category_share_card("money-cat-tab-pie", state, is_family, theme, cx);
+    let header_block = div()
+        .w_full()
+        .p(px(if is_mobile { 14.0 } else { 20.0 }))
+        .border_b_1()
+        .border_color(theme.border_subtle)
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .justify_between()
+        .items_center()
+        .gap(px(12.0))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(
+                    div()
+                        .text_sm()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(theme.text_primary)
+                        .child(t(locale, "money_page.categories_list_title")),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.text_muted)
+                        .child(t(locale, "money_page.categories_list_sub")),
+                ),
+        )
+        .child(MoneyCategoryForm::render(
+            "categories-tab-add-form",
+            state.money_share_kind,
+            state,
+            category_inputs,
+            theme,
+            cx,
+        ));
+
+    let list_body = if is_mobile {
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .children(rows.into_iter().enumerate().map(|(idx, row)| {
+                render_mobile_category_row(idx, idx + 1 == total_len, row, locale, theme, cx)
+            }))
+            .into_any_element()
+    } else {
+        Table::new("money-categories-breakdown-table")
+            .theme(theme)
+            .child(
+                TableHeader::new().theme(theme).child(
+                    TableRow::new()
+                        .hoverable(false)
+                        .border_bottom(false)
+                        .theme(theme)
+                        .child(
+                            TableHead::new()
+                                .label(t(locale, "money_page.col_category"))
+                                .flex_1()
+                                .min_w(px(160.0))
+                                .theme(theme),
+                        )
+                        .child(
+                            TableHead::new()
+                                .label(t(locale, "money_page.col_type"))
+                                .flex_none()
+                                .w(px(110.0))
+                                .theme(theme),
+                        )
+                        .child(
+                            TableHead::new()
+                                .label(t(locale, "money_page.col_tx_count"))
+                                .flex_none()
+                                .w(px(80.0))
+                                .theme(theme),
+                        )
+                        .child(
+                            TableHead::new()
+                                .label(t(locale, "money_page.col_share"))
+                                .flex_none()
+                                .w(px(72.0))
+                                .theme(theme),
+                        )
+                        .child(
+                            TableHead::new()
+                                .label(t(locale, "money_page.col_amount"))
+                                .flex_none()
+                                .w(px(136.0))
+                                .align_right()
+                                .theme(theme),
+                        )
+                        .child(
+                            TableHead::new()
+                                .label(t(locale, "money_page.col_actions"))
+                                .flex_none()
+                                .w(px(230.0))
+                                .align_right()
+                                .theme(theme),
+                        ),
+                ),
+            )
+            .child(
+                TableBody::new().children(rows.into_iter().enumerate().map(|(idx, row)| {
+                    render_category_breakdown_row(idx, idx + 1 == total_len, row, state, theme, cx)
+                })),
+            )
+            .into_any_element()
+    };
 
     let breakdown_card = div()
         .w_full()
+        .rounded(PresetRadius::XL)
+        .overflow_hidden()
         .bg(theme.bg_surface)
         .border_1()
         .border_color(theme.border_subtle)
         .flex()
         .flex_col()
-        .child(
-            div()
-                .w_full()
-                .p(px(20.0))
-                .border_b_1()
-                .border_color(theme.border_subtle)
-                .flex()
-                .flex_row()
-                .flex_wrap()
-                .justify_between()
-                .items_center()
-                .gap(px(12.0))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.0))
-                        .child(
-                            div()
-                                .text_sm()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(theme.text_primary)
-                                .child(t(locale, "money_page.categories_list_title")),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.text_muted)
-                                .child(t(locale, "money_page.categories_list_sub")),
-                        ),
-                )
-                .child(MoneyCategoryForm::render(
-                    "categories-tab-add-form",
-                    state.money_share_kind,
-                    state,
-                    category_inputs,
-                    theme,
-                    cx,
-                )),
-        )
-        .child(
-            Table::new("money-categories-breakdown-table")
-                .theme(theme)
-                .child(
-                    TableHeader::new().theme(theme).child(
-                        TableRow::new()
-                            .hoverable(false)
-                            .border_bottom(false)
-                            .theme(theme)
-                            .child(
-                                TableHead::new()
-                                    .label(t(locale, "money_page.col_category"))
-                                    .flex_1()
-                                    .min_w(px(180.0))
-                                    .theme(theme),
-                            )
-                            .child(
-                                TableHead::new()
-                                    .label(t(locale, "money_page.col_type"))
-                                    .flex_none()
-                                    .w(px(124.0))
-                                    .theme(theme),
-                            )
-                            .child(
-                                TableHead::new()
-                                    .label(t(locale, "money_page.col_tx_count"))
-                                    .flex_none()
-                                    .w(px(96.0))
-                                    .theme(theme),
-                            )
-                            .child(
-                                TableHead::new()
-                                    .label(t(locale, "money_page.col_share"))
-                                    .flex_none()
-                                    .w(px(80.0))
-                                    .theme(theme),
-                            )
-                            .child(
-                                TableHead::new()
-                                    .label(t(locale, "money_page.col_amount"))
-                                    .flex_none()
-                                    .w(px(144.0))
-                                    .align_right()
-                                    .theme(theme),
-                            )
-                            .child(
-                                TableHead::new()
-                                    .label(t(locale, "money_page.col_actions"))
-                                    .flex_none()
-                                    .w(px(252.0))
-                                    .align_right()
-                                    .theme(theme),
-                            ),
-                    ),
-                )
-                .child(TableBody::new().children(rows.into_iter().enumerate().map(
-                    |(idx, row)| {
-                        render_category_breakdown_row(
-                            idx,
-                            idx + 1 == total_len,
-                            row,
-                            state,
-                            theme,
-                            cx,
-                        )
-                    },
-                ))),
-        );
+        .child(header_block)
+        .child(list_body);
 
-    let _ = is_mobile;
     div()
         .w_full()
         .flex()
         .flex_col()
-        .gap(px(16.0))
+        .gap(px(14.0))
         .child(pie_panel)
         .child(breakdown_card)
+}
+
+fn render_share_kind_toggle(
+    active: CategoryKind,
+    locale: Locale,
+    theme: &SemanticTheme,
+    cx: &Context<RootView>,
+) -> impl IntoElement {
+    let options = [
+        (
+            "cat-kind-expense",
+            CategoryKind::Expense,
+            t(locale, "money_page.legend_expenses"),
+        ),
+        (
+            "cat-kind-income",
+            CategoryKind::Income,
+            t(locale, "money_page.legend_income"),
+        ),
+    ];
+
+    div()
+        .w_full()
+        .p(px(3.0))
+        .rounded(PresetRadius::LG)
+        .bg(theme.bg_surface)
+        .border_1()
+        .border_color(theme.border_subtle)
+        .grid()
+        .grid_cols(2)
+        .gap(px(2.0))
+        .children(options.into_iter().map(|(id, kind, label)| {
+            let is_sel = active == kind;
+            div()
+                .id(id)
+                .py(px(6.0))
+                .px(px(8.0))
+                .rounded(PresetRadius::MD)
+                .bg(if is_sel {
+                    theme.primary
+                } else {
+                    gpui_kit::transparent_black()
+                })
+                .cursor_pointer()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_xs()
+                .font_weight(if is_sel {
+                    FontWeight::BOLD
+                } else {
+                    FontWeight::MEDIUM
+                })
+                .text_color(if is_sel {
+                    gpui_kit::white()
+                } else {
+                    theme.text_muted
+                })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_money_share_kind(kind, cx);
+                }))
+                .child(label)
+        }))
+}
+
+fn render_mobile_category_row(
+    idx: usize,
+    is_last: bool,
+    row: CategoryBreakdownRow,
+    locale: Locale,
+    theme: &SemanticTheme,
+    cx: &Context<RootView>,
+) -> impl IntoElement {
+    let is_inc = row.kind == CategoryKind::Income;
+    let is_active = row.is_active;
+    let type_label = if is_inc {
+        t(locale, "money_page.legend_income")
+    } else {
+        t(locale, "money_page.legend_expenses")
+    };
+    let cat_name = row.name.clone();
+    let row_kind = row.kind;
+
+    let mut container = div()
+        .id(format!("mobile-cat-row-{idx}"))
+        .w_full()
+        .px(px(14.0))
+        .py(px(10.0))
+        .flex()
+        .flex_col()
+        .gap(px(6.0));
+
+    if !is_last {
+        container = container
+            .border_b_1()
+            .border_color(theme.border_subtle.opacity(0.65));
+    }
+
+    let mut top = div()
+        .id(format!("mobile-cat-top-{idx}"))
+        .w_full()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap(px(8.0))
+        .child(
+            div()
+                .min_w_0()
+                .flex_1()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .size(px(8.0))
+                        .rounded(PresetRadius::FULL)
+                        .flex_shrink_0()
+                        .bg(if is_active {
+                            row.color
+                        } else {
+                            theme.text_muted.opacity(0.45)
+                        }),
+                )
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(if is_active {
+                            theme.text_primary
+                        } else {
+                            theme.text_muted
+                        })
+                        .child(row.name),
+                ),
+        )
+        .child(
+            div()
+                .flex_shrink_0()
+                .text_xs()
+                .font_weight(FontWeight::BOLD)
+                .text_color(if row.amount == Decimal::ZERO {
+                    theme.text_muted
+                } else if is_inc {
+                    theme.income_color
+                } else {
+                    theme.expense_color
+                })
+                .child(format_rwf(row.amount)),
+        );
+
+    if is_active {
+        top = top
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.open_quick_entry_for_category(row_kind, cat_name.clone(), window, cx);
+            }));
+    }
+
+    container = container.child(top).child(
+        div()
+            .w_full()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(theme.text_muted)
+                    .child(format!("{type_label} · {} · {}%", row.count, row.share_pct)),
+            )
+            .child(render_category_actions(
+                idx,
+                row.owned_category_id,
+                is_active,
+                row.has_any_tx_relationship,
+                locale,
+                theme,
+                cx,
+            )),
+    );
+
+    container
 }
 
 fn render_category_breakdown_row(
@@ -319,6 +568,7 @@ fn render_category_breakdown_row(
             div()
                 .w(px(8.0))
                 .h(px(8.0))
+                .rounded(PresetRadius::FULL)
                 .flex_shrink_0()
                 .bg(if is_active {
                     row.color
@@ -341,6 +591,7 @@ fn render_category_breakdown_row(
             div()
                 .px(px(6.0))
                 .py(px(2.0))
+                .rounded(PresetRadius::SM)
                 .bg(theme.bg_canvas)
                 .border_1()
                 .border_color(theme.border_subtle)
@@ -363,16 +614,107 @@ fn render_category_breakdown_row(
                 }));
     }
 
-    let actions_cell = if let Some(cat_id) = row.owned_category_id {
+    TableRow::new()
+        .id(format!("cat-breakdown-row-{idx}"))
+        .last(is_last)
+        .theme(theme)
+        .child(
+            TableCell::new()
+                .flex_1()
+                .min_w(px(160.0))
+                .theme(theme)
+                .child(name_cell_inner),
+        )
+        .child(
+            TableCell::new()
+                .flex_none()
+                .w(px(110.0))
+                .theme(theme)
+                .child(
+                    div()
+                        .px(px(8.0))
+                        .py(px(3.0))
+                        .rounded(PresetRadius::SM)
+                        .bg(badge_bg)
+                        .border_1()
+                        .border_color(badge_border)
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(badge_fg)
+                        .child(type_label),
+                ),
+        )
+        .child(
+            TableCell::new()
+                .flex_none()
+                .w(px(80.0))
+                .text_color(theme.text_muted)
+                .text(row.count.to_string())
+                .theme(theme),
+        )
+        .child(
+            TableCell::new()
+                .flex_none()
+                .w(px(72.0))
+                .text_color(theme.text_muted)
+                .text(format!("{}%", row.share_pct))
+                .theme(theme),
+        )
+        .child(
+            TableCell::new()
+                .flex_none()
+                .w(px(136.0))
+                .align_right()
+                .theme(theme)
+                .child(
+                    div()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(if row.amount == Decimal::ZERO {
+                            theme.text_muted
+                        } else if is_inc {
+                            theme.income_color
+                        } else {
+                            theme.expense_color
+                        })
+                        .child(format_rwf(row.amount)),
+                ),
+        )
+        .child(
+            TableCell::new()
+                .flex_none()
+                .w(px(230.0))
+                .align_right()
+                .theme(theme)
+                .child(render_category_actions(
+                    idx,
+                    row.owned_category_id,
+                    is_active,
+                    row.has_any_tx_relationship,
+                    locale,
+                    theme,
+                    cx,
+                )),
+        )
+}
+
+fn render_category_actions(
+    idx: usize,
+    owned_category_id: Option<Uuid>,
+    is_active: bool,
+    has_any_tx_relationship: bool,
+    locale: Locale,
+    theme: &SemanticTheme,
+    cx: &Context<RootView>,
+) -> impl IntoElement {
+    if let Some(cat_id) = owned_category_id {
         let toggle_label = if is_active {
             t(locale, "categories.disable_action")
         } else {
             t(locale, "categories.enable_action")
         };
-        let can_delete = !row.has_any_tx_relationship;
+        let can_delete = !has_any_tx_relationship;
 
         div()
-            .w_full()
             .flex()
             .flex_row()
             .justify_end()
@@ -416,85 +758,11 @@ fn render_category_breakdown_row(
             .into_any_element()
     } else {
         div()
-            .w_full()
             .flex()
             .justify_end()
             .text_xs()
             .text_color(theme.text_muted)
             .child("—")
             .into_any_element()
-    };
-
-    TableRow::new()
-        .id(format!("cat-breakdown-row-{idx}"))
-        .last(is_last)
-        .theme(theme)
-        .child(
-            TableCell::new()
-                .flex_1()
-                .min_w(px(180.0))
-                .theme(theme)
-                .child(name_cell_inner),
-        )
-        .child(
-            TableCell::new()
-                .flex_none()
-                .w(px(124.0))
-                .theme(theme)
-                .child(
-                    div()
-                        .px(px(8.0))
-                        .py(px(3.0))
-                        .bg(badge_bg)
-                        .border_1()
-                        .border_color(badge_border)
-                        .text_xs()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(badge_fg)
-                        .child(type_label),
-                ),
-        )
-        .child(
-            TableCell::new()
-                .flex_none()
-                .w(px(96.0))
-                .text_color(theme.text_muted)
-                .text(row.count.to_string())
-                .theme(theme),
-        )
-        .child(
-            TableCell::new()
-                .flex_none()
-                .w(px(80.0))
-                .text_color(theme.text_muted)
-                .text(format!("{}%", row.share_pct))
-                .theme(theme),
-        )
-        .child(
-            TableCell::new()
-                .flex_none()
-                .w(px(144.0))
-                .align_right()
-                .theme(theme)
-                .child(
-                    div()
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(if row.amount == Decimal::ZERO {
-                            theme.text_muted
-                        } else if is_inc {
-                            theme.income_color
-                        } else {
-                            theme.expense_color
-                        })
-                        .child(format!("{} RWF", format_rwf(row.amount))),
-                ),
-        )
-        .child(
-            TableCell::new()
-                .flex_none()
-                .w(px(252.0))
-                .align_right()
-                .theme(theme)
-                .child(actions_cell),
-        )
+    }
 }

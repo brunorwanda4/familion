@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use umuryango_core_domain::SyncStatus;
 use umuryango_core_domain::models::{
     CategoryKind, FamilyMemberView, FamilyRelationship, FamilyRole, FamilyWithRole, FuturePlan,
-    Loan, LoanDirection, MoneyCategory, PendingFamilyInvite, Project, Transaction, TransactionType,
-    Wallet, WalletChannel,
+    Loan, LoanDirection, MoneyCategory, PendingFamilyInvite, Project, RecurringFrequency,
+    RecurringRule, Transaction, TransactionType, Wallet, WalletChannel,
 };
 use umuryango_core_domain::realtime::RealtimeEvent;
 use umuryango_core_domain::scope::LedgerScope;
@@ -63,29 +63,84 @@ pub enum OnboardingStep {
 pub enum MoneyTab {
     #[default]
     Overview,
-    Income,
-    Expenses,
-    Categories,
+    CashFlow,
+    Commit,
+    Savings,
 }
 
 impl MoneyTab {
     pub const fn to_index(self) -> usize {
         match self {
             Self::Overview => 0,
-            Self::Income => 1,
-            Self::Expenses => 2,
-            Self::Categories => 3,
+            Self::CashFlow => 1,
+            Self::Commit => 2,
+            Self::Savings => 3,
         }
     }
 
     pub const fn from_index(index: usize) -> Self {
         match index {
-            1 => Self::Income,
-            2 => Self::Expenses,
-            3 => Self::Categories,
+            1 => Self::CashFlow,
+            2 => Self::Commit,
+            3 => Self::Savings,
             _ => Self::Overview,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum CommitSubTab {
+    #[default]
+    Loans,
+    Handovers,
+    Recurring,
+}
+
+impl CommitSubTab {
+    pub const fn to_index(self) -> usize {
+        match self {
+            Self::Loans => 0,
+            Self::Handovers => 1,
+            Self::Recurring => 2,
+        }
+    }
+
+    pub const fn from_index(index: usize) -> Self {
+        match index {
+            1 => Self::Handovers,
+            2 => Self::Recurring,
+            _ => Self::Loans,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum MoneyCashflowFilter {
+    #[default]
+    All,
+    Income,
+    Expense,
+    Handover,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum MoneyLoanFilter {
+    #[default]
+    All,
+    Lent,
+    Borrowed,
+    Active,
+    Repaid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum MoneyRecurringFilter {
+    #[default]
+    All,
+    Income,
+    Expense,
+    Active,
+    Paused,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -145,6 +200,7 @@ pub enum ActiveModal {
         title: String,
     },
     InviteMember,
+    AddRecurring,
 }
 
 #[derive(Debug, Clone)]
@@ -155,6 +211,9 @@ pub struct EntityFormState {
     pub wallet_channel: WalletChannel,
     pub loan_direction: LoanDirection,
     pub invite_role: FamilyRole,
+    pub recurring_tx_type: TransactionType,
+    pub recurring_frequency: RecurringFrequency,
+    pub recurring_wallet_id: Option<Uuid>,
 }
 
 impl Default for EntityFormState {
@@ -166,6 +225,9 @@ impl Default for EntityFormState {
             wallet_channel: WalletChannel::MobileMoney,
             loan_direction: LoanDirection::Lent,
             invite_role: FamilyRole::Member,
+            recurring_tx_type: TransactionType::Income,
+            recurring_frequency: RecurringFrequency::Monthly,
+            recurring_wallet_id: None,
         }
     }
 }
@@ -204,6 +266,17 @@ pub struct AppState {
     pub dashboard_period: Option<DashboardPeriod>,
     pub dashboard_tx_filter: DashboardTxFilter,
     pub money_tab: MoneyTab,
+    pub commit_sub_tab: CommitSubTab,
+    pub money_cashflow_filter: MoneyCashflowFilter,
+    pub money_loan_filter: MoneyLoanFilter,
+    pub money_recurring_filter: MoneyRecurringFilter,
+    pub money_cashflow_search: String,
+    pub money_loans_search: String,
+    pub money_handovers_search: String,
+    pub money_recurring_search: String,
+    pub period_menu_open: bool,
+    pub money_filter_menu_open: bool,
+    pub show_categories_sheet: bool,
     pub money_share_kind: CategoryKind,
 
     pub locale: Locale,
@@ -215,6 +288,7 @@ pub struct AppState {
     pub wallet_custodian_names: HashMap<Uuid, String>,
     pub categories: Vec<MoneyCategory>,
     pub transactions: Vec<Transaction>,
+    pub recurring_rules: Vec<RecurringRule>,
     pub projects: Vec<Project>,
     pub loans: Vec<Loan>,
     pub future_plans: Vec<FuturePlan>,
@@ -315,6 +389,17 @@ impl Default for AppState {
             dashboard_period: None,
             dashboard_tx_filter: DashboardTxFilter::All,
             money_tab: MoneyTab::Overview,
+            commit_sub_tab: CommitSubTab::Loans,
+            money_cashflow_filter: MoneyCashflowFilter::All,
+            money_loan_filter: MoneyLoanFilter::All,
+            money_recurring_filter: MoneyRecurringFilter::All,
+            money_cashflow_search: String::new(),
+            money_loans_search: String::new(),
+            money_handovers_search: String::new(),
+            money_recurring_search: String::new(),
+            period_menu_open: false,
+            money_filter_menu_open: false,
+            show_categories_sheet: false,
             money_share_kind: CategoryKind::Expense,
 
             locale: Locale::Rw,
@@ -326,6 +411,7 @@ impl Default for AppState {
             wallet_custodian_names: HashMap::new(),
             categories: Vec::new(),
             transactions: Vec::new(),
+            recurring_rules: Vec::new(),
             projects: Vec::new(),
             loans: Vec::new(),
             future_plans: Vec::new(),
@@ -488,11 +574,23 @@ impl AppState {
         self.dashboard_period = None;
         self.dashboard_tx_filter = DashboardTxFilter::All;
         self.money_tab = MoneyTab::Overview;
+        self.commit_sub_tab = CommitSubTab::Loans;
+        self.money_cashflow_filter = MoneyCashflowFilter::All;
+        self.money_loan_filter = MoneyLoanFilter::All;
+        self.money_recurring_filter = MoneyRecurringFilter::All;
+        self.money_cashflow_search.clear();
+        self.money_loans_search.clear();
+        self.money_handovers_search.clear();
+        self.money_recurring_search.clear();
+        self.period_menu_open = false;
+        self.money_filter_menu_open = false;
+        self.show_categories_sheet = false;
         self.money_share_kind = CategoryKind::Expense;
         self.wallets.clear();
         self.wallet_custodian_names.clear();
         self.categories.clear();
         self.transactions.clear();
+        self.recurring_rules.clear();
         self.projects.clear();
         self.loans.clear();
         self.future_plans.clear();
@@ -513,6 +611,9 @@ impl AppState {
         }
         self.user_menu_open = false;
         self.families_menu_open = false;
+        self.period_menu_open = false;
+        self.money_filter_menu_open = false;
+        self.show_categories_sheet = false;
         self.auth_prefs_open = false;
         self.show_command_palette = false;
         self.current_screen = screen;

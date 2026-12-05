@@ -182,6 +182,25 @@ impl LocalDatabase {
             );
             CREATE INDEX IF NOT EXISTS idx_plans_scope ON future_plans(scope_type, family_id, user_id);
 
+            -- Local & Scheduled Recurring Income/Expense Rules
+            CREATE TABLE IF NOT EXISTS recurring_rules (
+                id TEXT PRIMARY KEY,
+                scope_type TEXT NOT NULL,
+                family_id TEXT,
+                user_id TEXT,
+                tx_type TEXT NOT NULL, -- 'income' or 'expense'
+                title TEXT NOT NULL,
+                amount TEXT NOT NULL,
+                frequency TEXT NOT NULL, -- 'weekly', 'monthly', 'quarterly', 'yearly'
+                next_due_date TEXT NOT NULL,
+                wallet_id TEXT,
+                category TEXT NOT NULL,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_recurring_rules_scope ON recurring_rules(scope_type, family_id, user_id);
+
             -- User Theme Preferences (10-Color Red Primary Palette)
             CREATE TABLE IF NOT EXISTS user_theme_prefs (
                 user_id TEXT PRIMARY KEY,

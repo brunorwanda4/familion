@@ -10,8 +10,11 @@ use uuid::Uuid;
 
 use crate::db_facade::LocalDatabase;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::db_facade::{CacheRepository, SyncMutation, SyncQueueRepository};
-use crate::state::{AppState, AuthViewMode, MoneyTab, OnboardingStep, Screen};
+use crate::db_facade::{CacheRepository, RecurringRepository, SyncMutation, SyncQueueRepository};
+use crate::state::{
+    AppState, AuthViewMode, CommitSubTab, MoneyCashflowFilter, MoneyLoanFilter,
+    MoneyRecurringFilter, MoneyTab, OnboardingStep, Screen,
+};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::state::{
     SESSION_KEY_FAMILY_ID, SESSION_KEY_LOCALE, SESSION_KEY_TOKEN, SESSION_KEY_USER_AVATAR,
@@ -28,6 +31,7 @@ impl AppState {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn load_from_db(&mut self, db: &LocalDatabase) {
         let repo = CacheRepository::new(db);
+        let recurring_repo = RecurringRepository::new(db);
         let queue = SyncQueueRepository::new(db);
 
         if !self.user_id.is_nil()
@@ -59,6 +63,9 @@ impl AppState {
             .unwrap_or_default();
         self.transactions = repo
             .list_transactions(&self.active_scope, 100)
+            .unwrap_or_default();
+        self.recurring_rules = recurring_repo
+            .list_recurring_rules(&self.active_scope)
             .unwrap_or_default();
         self.loans = repo.list_loans(&self.active_scope).unwrap_or_default();
         self.future_plans = repo
@@ -203,6 +210,7 @@ impl AppState {
         self.wallet_custodian_names.clear();
         self.categories.clear();
         self.transactions.clear();
+        self.recurring_rules.clear();
         self.projects.clear();
         self.loans.clear();
         self.future_plans.clear();
@@ -221,6 +229,17 @@ impl AppState {
         self.command_query.clear();
         self.dashboard_period = None;
         self.money_tab = MoneyTab::Overview;
+        self.commit_sub_tab = CommitSubTab::Loans;
+        self.money_cashflow_filter = MoneyCashflowFilter::All;
+        self.money_loan_filter = MoneyLoanFilter::All;
+        self.money_recurring_filter = MoneyRecurringFilter::All;
+        self.money_cashflow_search.clear();
+        self.money_loans_search.clear();
+        self.money_handovers_search.clear();
+        self.money_recurring_search.clear();
+        self.period_menu_open = false;
+        self.money_filter_menu_open = false;
+        self.show_categories_sheet = false;
         self.money_share_kind = CategoryKind::Expense;
         self.is_busy = false;
         self.auth_password.clear();

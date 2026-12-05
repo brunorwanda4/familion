@@ -12,9 +12,13 @@ pub mod weekly_cashflow_card;
 
 pub use balance_hero_card::{BalanceHeroCard, BalanceHeroData};
 pub use category_spending_card::{CategorySpendingCard, CategorySpendingItem};
-pub use goals_progress_card::{GoalProgressItem, GoalTarget, GoalsProgressCard};
+pub use goals_progress_card::{
+    GoalProgressItem, GoalTarget, GoalsFooterAction, GoalsHeaderAction, GoalsProgressCard,
+};
 pub use loans_plans_overview_card::{LoansOverviewBox, LoansPlansOverviewCard};
-pub use recent_transactions_card::{RecentTransactionsCard, RecentTxItem, RecentTxMode};
+pub use recent_transactions_card::{
+    RecentTransactionsCard, RecentTxFooterAction, RecentTxItem, RecentTxMode, render_tx_item,
+};
 pub use scope_network_card::{
     FamilyNetworkItem, MemberNetworkItem, PendingInviteItem, ScopeNetworkCard, ScopeNetworkData,
 };

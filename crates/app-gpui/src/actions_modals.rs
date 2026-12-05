@@ -1,12 +1,11 @@
 //! Entity modal lifecycle, family member role updates, and zero-login report magic link actions for `RootView`.
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::str::FromStr;
 
+use chrono::Utc;
 use gpui_kit::{Context, Window};
-#[cfg(not(target_arch = "wasm32"))]
 use rust_decimal::Decimal;
-use umuryango_core_domain::models::FamilyRole;
+use umuryango_core_domain::models::{FamilyRole, RecurringRule, TransactionType};
 use uuid::Uuid;
 
 use crate::RootView;
@@ -29,7 +28,15 @@ impl RootView {
             cx.notify();
             return;
         }
-        self.state.entity_form = EntityFormState::default();
+        self.state.entity_form = EntityFormState {
+            recurring_wallet_id: self
+                .state
+                .active_wallets()
+                .first()
+                .or_else(|| self.state.wallets.first())
+                .map(|w| w.id),
+            ..Default::default()
+        };
         self.entity_modal_inputs.reset(window, cx);
         self.state.active_modal = Some(modal);
         cx.notify();
@@ -52,6 +59,63 @@ impl RootView {
         let scope = self.state.active_scope;
         let primary = form.primary_text.trim().to_string();
         let secondary = opt_non_empty(&form.secondary_text);
+
+        if matches!(modal, ActiveModal::AddRecurring) {
+            if primary.is_empty() {
+                self.state.set_toast(
+                    umuryango_i18n::t(locale, "money_page.recurring_title_required"),
+                    true,
+                );
+                cx.notify();
+                return;
+            }
+            let Ok(amount) = parse_positive_amount(&form.amount_text) else {
+                self.state
+                    .set_toast(umuryango_i18n::t(locale, "errors.invalid_amount"), true);
+                cx.notify();
+                return;
+            };
+            let wallet_id = form
+                .recurring_wallet_id
+                .filter(|id| self.state.wallets.iter().any(|w| w.id == *id))
+                .or_else(|| self.state.active_wallets().first().map(|w| w.id))
+                .or_else(|| self.state.wallets.first().map(|w| w.id));
+            let category = secondary.unwrap_or_else(|| {
+                if form.recurring_tx_type == TransactionType::Income {
+                    "Salary".to_string()
+                } else {
+                    "General".to_string()
+                }
+            });
+            let now = Utc::now();
+            let rule = RecurringRule {
+                id: Uuid::new_v4(),
+                scope,
+                tx_type: form.recurring_tx_type,
+                title: primary,
+                amount,
+                category,
+                wallet_id,
+                frequency: form.recurring_frequency,
+                next_due_date: now.date_naive(),
+                is_active: true,
+                created_at: now,
+                updated_at: now,
+            };
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(db_lock) = self.db.as_ref().and_then(|d| d.lock().ok()) {
+                let repo = crate::db_facade::RecurringRepository::new(&db_lock);
+                let _ = repo.save_recurring_rule(&rule);
+            }
+            self.state.recurring_rules.insert(0, rule);
+            self.state.active_modal = None;
+            self.state.set_toast(
+                umuryango_i18n::t(locale, "money_page.recurring_created_toast"),
+                false,
+            );
+            cx.notify();
+            return;
+        }
 
         #[cfg(not(target_arch = "wasm32"))]
         match modal {
@@ -246,6 +310,7 @@ impl RootView {
                     cx,
                 );
             }
+            ActiveModal::AddRecurring => unreachable!("handled above"),
         }
 
         #[cfg(target_arch = "wasm32")]
@@ -399,7 +464,6 @@ fn opt_non_empty(s: &str) -> Option<String> {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn parse_positive_amount(raw: &str) -> Result<Decimal, ()> {
     let cleaned = raw.trim().replace([',', ' '], "");
     let dec = Decimal::from_str(&cleaned).map_err(|_| ())?;

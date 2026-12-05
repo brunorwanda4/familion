@@ -8,7 +8,7 @@ use umuryango_i18n::{Locale, t};
 use crate::RootView;
 use crate::common::{Avatar, AvatarSize, Button, ButtonSize, ButtonVariant, PresetRadius};
 use crate::components::icon::AppIcon;
-use crate::state::{DashboardTxFilter, Screen};
+use crate::state::{DashboardTxFilter, MoneyTab, Screen};
 use crate::theme::SemanticTheme;
 
 /// Display mode for [`RecentTransactionsCard`].
@@ -18,6 +18,13 @@ pub enum RecentTxMode {
     DetailedWithAvatar,
     /// Personal scope: shows `[All | Income | Expense]` filter pills in header and compact 2-line rows.
     CompactWithFilter(DashboardTxFilter),
+}
+
+/// Destination for the bottom `View All` link in [`RecentTransactionsCard`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecentTxFooterAction {
+    TransactionsScreen,
+    SwitchToCashFlow,
 }
 
 /// Pre-formatted item rendered by [`RecentTransactionsCard`].
@@ -40,6 +47,29 @@ impl RecentTransactionsCard {
         id: &'static str,
         items: &[RecentTxItem],
         mode: RecentTxMode,
+        locale: Locale,
+        is_mobile: bool,
+        theme: &SemanticTheme,
+        cx: &Context<RootView>,
+    ) -> impl IntoElement {
+        Self::render_with_footer(
+            id,
+            items,
+            mode,
+            RecentTxFooterAction::TransactionsScreen,
+            locale,
+            is_mobile,
+            theme,
+            cx,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_with_footer(
+        id: &'static str,
+        items: &[RecentTxItem],
+        mode: RecentTxMode,
+        footer_action: RecentTxFooterAction,
         locale: Locale,
         is_mobile: bool,
         theme: &SemanticTheme,
@@ -148,8 +178,13 @@ impl RecentTransactionsCard {
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.text_primary)
                 .hover(|s| s.text_color(theme.primary_hover))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.select_screen(Screen::Transactions, cx);
+                .on_click(cx.listener(move |this, _, _, cx| match footer_action {
+                    RecentTxFooterAction::TransactionsScreen => {
+                        this.select_screen(Screen::Transactions, cx);
+                    }
+                    RecentTxFooterAction::SwitchToCashFlow => {
+                        this.set_money_tab(MoneyTab::CashFlow, cx);
+                    }
                 }))
                 .child(t(locale, "dashboard.view_all")),
         )
@@ -229,7 +264,7 @@ fn render_filter_pills(
         }))
 }
 
-fn render_tx_item(
+pub fn render_tx_item(
     item: &RecentTxItem,
     show_avatar: bool,
     theme: &SemanticTheme,

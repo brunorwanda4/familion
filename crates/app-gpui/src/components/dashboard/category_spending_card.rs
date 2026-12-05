@@ -4,7 +4,7 @@ use umuryango_i18n::{Locale, t};
 use crate::common::{PieChart, PresetRadius};
 use crate::theme::SemanticTheme;
 
-/// Single top-expense category row rendered in [`CategorySpendingCard`].
+/// Single category/flow breakdown row rendered in [`CategorySpendingCard`].
 #[derive(Debug, Clone)]
 pub struct CategorySpendingItem {
     pub name: String,
@@ -20,7 +20,7 @@ struct DonutDatum {
     color: Hsla,
 }
 
-/// Donut chart + top 4 spending category breakdown card.
+/// Donut chart + breakdown bars card shared by Dashboard and Money Overview.
 pub struct CategorySpendingCard;
 
 impl CategorySpendingCard {
@@ -29,6 +29,31 @@ impl CategorySpendingCard {
         total_spent_compact: &str,
         items: &[CategorySpendingItem],
         locale: Locale,
+        is_mobile: bool,
+        theme: &SemanticTheme,
+    ) -> impl IntoElement + use<> {
+        Self::render_custom(
+            chart_id,
+            &t(locale, "dashboard.spending_by_category_title"),
+            &t(locale, "dashboard.spent_caps"),
+            total_spent_compact,
+            &t(locale, "dashboard.rwf_pct_header"),
+            &t(locale, "dashboard.no_expenses_yet"),
+            items,
+            is_mobile,
+            theme,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_custom(
+        chart_id: &'static str,
+        title: &str,
+        center_caption: &str,
+        total_compact: &str,
+        header_right: &str,
+        empty_msg: &str,
+        items: &[CategorySpendingItem],
         is_mobile: bool,
         theme: &SemanticTheme,
     ) -> impl IntoElement + use<> {
@@ -86,17 +111,17 @@ impl CategorySpendingCard {
                             .text_sm()
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme.text_primary)
-                            .child(t(locale, "dashboard.spending_by_category_title")),
+                            .child(title.to_string()),
                     )
                     .child(
                         div()
                             .flex_shrink_0()
                             .text_xs()
                             .text_color(theme.text_muted)
-                            .child(t(locale, "dashboard.rwf_pct_header")),
+                            .child(header_right.to_string()),
                     ),
             )
-            // Donut + Top 4 Categories
+            // Donut + Breakdown Bars
             .child(
                 div()
                     .w_full()
@@ -105,7 +130,7 @@ impl CategorySpendingCard {
                     .flex_row()
                     .items_center()
                     .gap(px(16.0))
-                    // Donut with centered SPENT overlay
+                    // Donut with centered TOTAL/SPENT overlay
                     .child(
                         div()
                             .relative()
@@ -129,25 +154,25 @@ impl CategorySpendingCard {
                                             .text_size(px(9.0))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(theme.text_muted)
-                                            .child(t(locale, "dashboard.spent_caps")),
+                                            .child(center_caption.to_string()),
                                     )
                                     .child(
                                         div()
                                             .text_sm()
                                             .font_weight(FontWeight::BOLD)
                                             .text_color(theme.text_primary)
-                                            .child(total_spent_compact.to_string()),
+                                            .child(total_compact.to_string()),
                                     ),
                             ),
                     )
-                    // Top 4 Category bars
+                    // Horizontal category/flow bars
                     .child(if items.is_empty() {
                         div()
                             .flex_1()
                             .min_w_0()
                             .text_xs()
                             .text_color(theme.text_muted)
-                            .child(t(locale, "dashboard.no_expenses_yet"))
+                            .child(empty_msg.to_string())
                             .into_any_element()
                     } else {
                         div()

@@ -1,10 +1,12 @@
 pub mod cache_repo;
 pub mod db;
+pub mod recurring_repo;
 pub mod sync_queue;
 pub mod sync_worker;
 
 pub use cache_repo::{CacheRepository, UserThemePrefs};
 pub use db::LocalDatabase;
+pub use recurring_repo::RecurringRepository;
 pub use sync_queue::{QueuedMutation, SyncMutation, SyncQueueRepository, SyncStatus};
 pub use sync_worker::{SyncWorker, SyncWorkerHandle};
 

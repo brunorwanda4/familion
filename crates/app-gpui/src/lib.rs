@@ -2,6 +2,7 @@ mod actions_auth;
 mod actions_auth_oauth;
 mod actions_ledger;
 mod actions_modals;
+mod actions_money;
 mod actions_updater;
 pub mod api_bridge;
 pub mod assets;
@@ -45,6 +46,7 @@ use gpui_kit::{
 pub use safe_area::SafeAreaInsets;
 use screens::auth_inputs::AuthInputs;
 use screens::onboarding_inputs::OnboardingInputs;
+use screens::transactions::inputs::MoneyScreenInputs;
 use state::{AppState, AuthViewMode, OnboardingStep, Screen};
 use theme::{SemanticTheme, ThemeMode};
 #[cfg(not(target_arch = "wasm32"))]
@@ -74,6 +76,7 @@ pub struct RootView {
     pub quick_entry_inputs: QuickEntryInputs,
     pub entity_modal_inputs: EntityModalInputs,
     pub money_category_inputs: MoneyCategoryInputs,
+    pub money_inputs: MoneyScreenInputs,
     root_focus: FocusHandle,
     is_mobile_viewport: bool,
     last_viewport_width: f32,
@@ -158,6 +161,7 @@ impl RootView {
         let quick_entry_inputs = QuickEntryInputs::new(window, cx);
         let entity_modal_inputs = EntityModalInputs::new(locale, window, cx);
         let money_category_inputs = MoneyCategoryInputs::new(locale, window, cx);
+        let money_inputs = MoneyScreenInputs::new(locale, window, cx);
         let root_focus = cx.focus_handle();
         root_focus.focus(window, cx);
 
@@ -244,6 +248,7 @@ impl RootView {
             quick_entry_inputs,
             entity_modal_inputs,
             money_category_inputs,
+            money_inputs,
             root_focus,
             is_mobile_viewport: initial_mobile,
             last_viewport_width: initial_width,
@@ -616,6 +621,7 @@ impl RootView {
             Screen::Transactions => screens::TransactionsScreen::render(
                 "screen-txs",
                 &self.state,
+                &self.money_inputs,
                 &self.money_category_inputs,
                 theme,
                 window,
@@ -736,6 +742,8 @@ impl RootView {
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_toast_timer(cx);
+        self.money_inputs
+            .sync_locale_if_needed(self.state.locale, window, cx);
         if self.state.pending_auth_clear_passwords {
             self.state.pending_auth_clear_passwords = false;
             self.auth_inputs.clear_passwords(window, cx);

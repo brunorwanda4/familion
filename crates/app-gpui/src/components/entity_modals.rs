@@ -1,10 +1,13 @@
 //! Shared modal overlay for creating/updating wallets, projects, loans,
-//! future plans, and family invitations backed by PostgreSQL API endpoints.
+//! future plans, recurring schedules, and family invitations.
 
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, ElementId, IntoElement, ParentElement, Styled, div, px};
-use umuryango_core_domain::models::{FamilyRole, LoanDirection, WalletChannel};
+use umuryango_core_domain::models::{
+    FamilyRole, LoanDirection, RecurringFrequency, TransactionType, WalletChannel,
+};
 use umuryango_i18n::{Locale, Translator, terms};
+use uuid::Uuid;
 
 use crate::RootView;
 use crate::common::{
@@ -64,6 +67,10 @@ impl EntityModalDialog {
             ActiveModal::InviteMember => (
                 umuryango_i18n::t(locale, "members.invite_member"),
                 AppIcon::Members,
+            ),
+            ActiveModal::AddRecurring => (
+                umuryango_i18n::t(locale, "money_page.new_recurring_title"),
+                AppIcon::SyncPending,
             ),
         };
 
@@ -310,6 +317,50 @@ impl EntityModalDialog {
                         cx,
                     ));
             }
+            ActiveModal::AddRecurring => {
+                container = container
+                    .child(Self::render_recurring_type_picker(
+                        state.entity_form.recurring_tx_type,
+                        locale,
+                        theme,
+                        cx,
+                    ))
+                    .child(text_field(
+                        "modal-recurring-title",
+                        umuryango_i18n::t(locale, "money_page.recurring_title_label"),
+                        &inputs.primary,
+                        theme,
+                    ))
+                    .child(text_field(
+                        "modal-recurring-amount",
+                        format!("{} (RWF)", umuryango_i18n::t(locale, "common.amount")),
+                        &inputs.amount,
+                        theme,
+                    ))
+                    .child(Self::render_recurring_frequency_picker(
+                        state.entity_form.recurring_frequency,
+                        locale,
+                        theme,
+                        cx,
+                    ))
+                    .child(Self::render_recurring_wallet_picker(
+                        state,
+                        state.entity_form.recurring_wallet_id,
+                        locale,
+                        theme,
+                        cx,
+                    ))
+                    .child(text_field(
+                        "modal-recurring-category",
+                        format!(
+                            "{} ({})",
+                            umuryango_i18n::t(locale, "transactions.category"),
+                            umuryango_i18n::t(locale, "common.optional")
+                        ),
+                        &inputs.secondary,
+                        theme,
+                    ));
+            }
         }
 
         container
@@ -348,7 +399,7 @@ impl EntityModalDialog {
                     .w_full()
                     .children(channels.into_iter().map(|(slug, ch, label)| {
                         let is_sel = selected == ch;
-                        Button::new(format!("modal-wallet-ch-{}", slug))
+                        Button::new(format!("modal-wallet-ch-{slug}"))
                             .variant(if is_sel {
                                 ButtonVariant::Default
                             } else {
@@ -394,7 +445,7 @@ impl EntityModalDialog {
                     .w_full()
                     .children(options.into_iter().map(|(slug, dir, label)| {
                         let is_sel = selected == dir;
-                        Button::new(format!("modal-loan-dir-{}", slug))
+                        Button::new(format!("modal-loan-dir-{slug}"))
                             .variant(if is_sel {
                                 ButtonVariant::Default
                             } else {
@@ -444,7 +495,7 @@ impl EntityModalDialog {
                     .w_full()
                     .children(roles.into_iter().map(|(slug, role, label)| {
                         let is_sel = selected == role;
-                        Button::new(format!("modal-invite-role-{}", slug))
+                        Button::new(format!("modal-invite-role-{slug}"))
                             .variant(if is_sel {
                                 ButtonVariant::Default
                             } else {
@@ -456,6 +507,151 @@ impl EntityModalDialog {
                             .theme(theme)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.state.entity_form.invite_role = role;
+                                cx.notify();
+                            }))
+                    })),
+            )
+    }
+
+    fn render_recurring_type_picker(
+        selected: TransactionType,
+        locale: Locale,
+        theme: &SemanticTheme,
+        cx: &Context<RootView>,
+    ) -> impl IntoElement {
+        let options = [
+            (
+                "income",
+                TransactionType::Income,
+                umuryango_i18n::t(locale, "money_page.legend_income"),
+            ),
+            (
+                "expense",
+                TransactionType::Expense,
+                umuryango_i18n::t(locale, "money_page.legend_expenses"),
+            ),
+        ];
+
+        Field::new()
+            .gap(px(6.0))
+            .theme(theme)
+            .child(Label::new(umuryango_i18n::t(locale, "money_page.col_type")).theme(theme))
+            .child(
+                ButtonGroup::horizontal()
+                    .w_full()
+                    .children(options.into_iter().map(|(slug, kind, label)| {
+                        let is_sel = selected == kind;
+                        Button::new(format!("modal-rec-type-{slug}"))
+                            .variant(if is_sel {
+                                ButtonVariant::Default
+                            } else {
+                                ButtonVariant::Outline
+                            })
+                            .size(ButtonSize::Sm)
+                            .label(label)
+                            .flex_1()
+                            .theme(theme)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.state.entity_form.recurring_tx_type = kind;
+                                cx.notify();
+                            }))
+                    })),
+            )
+    }
+
+    fn render_recurring_frequency_picker(
+        selected: RecurringFrequency,
+        locale: Locale,
+        theme: &SemanticTheme,
+        cx: &Context<RootView>,
+    ) -> impl IntoElement {
+        let freqs = [
+            (
+                "weekly",
+                RecurringFrequency::Weekly,
+                umuryango_i18n::t(locale, "money_page.freq_weekly"),
+            ),
+            (
+                "monthly",
+                RecurringFrequency::Monthly,
+                umuryango_i18n::t(locale, "money_page.freq_monthly"),
+            ),
+            (
+                "quarterly",
+                RecurringFrequency::Quarterly,
+                umuryango_i18n::t(locale, "money_page.freq_quarterly"),
+            ),
+            (
+                "yearly",
+                RecurringFrequency::Yearly,
+                umuryango_i18n::t(locale, "money_page.freq_yearly"),
+            ),
+        ];
+
+        Field::new()
+            .gap(px(6.0))
+            .theme(theme)
+            .child(Label::new(umuryango_i18n::t(locale, "money_page.frequency_label")).theme(theme))
+            .child(
+                ButtonGroup::horizontal()
+                    .w_full()
+                    .children(freqs.into_iter().map(|(slug, freq, label)| {
+                        let is_sel = selected == freq;
+                        Button::new(format!("modal-rec-freq-{slug}"))
+                            .variant(if is_sel {
+                                ButtonVariant::Default
+                            } else {
+                                ButtonVariant::Outline
+                            })
+                            .size(ButtonSize::Xs)
+                            .label(label)
+                            .flex_1()
+                            .theme(theme)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.state.entity_form.recurring_frequency = freq;
+                                cx.notify();
+                            }))
+                    })),
+            )
+    }
+
+    fn render_recurring_wallet_picker(
+        state: &AppState,
+        selected: Option<Uuid>,
+        locale: Locale,
+        theme: &SemanticTheme,
+        cx: &Context<RootView>,
+    ) -> impl IntoElement {
+        let wallets = state.active_wallets();
+        let active_id = selected.or_else(|| wallets.first().map(|w| w.id));
+
+        Field::new()
+            .gap(px(6.0))
+            .theme(theme)
+            .child(
+                Label::new(umuryango_i18n::t(locale, "money_page.modal_wallet_label")).theme(theme),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_row()
+                    .flex_wrap()
+                    .gap(px(6.0))
+                    .children(wallets.iter().map(|w| {
+                        let wid = w.id;
+                        let is_sel = active_id == Some(wid);
+                        Button::new(format!("modal-rec-wallet-{wid}"))
+                            .variant(if is_sel {
+                                ButtonVariant::Default
+                            } else {
+                                ButtonVariant::Outline
+                            })
+                            .size(ButtonSize::Xs)
+                            .label(w.name.clone())
+                            .theme(theme)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.state.entity_form.recurring_wallet_id = Some(wid);
                                 cx.notify();
                             }))
                     })),

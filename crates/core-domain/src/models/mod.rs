@@ -3,6 +3,7 @@ pub mod family;
 pub mod loan;
 pub mod plan;
 pub mod project;
+pub mod recurring;
 pub mod transaction;
 pub mod user;
 pub mod wallet;
@@ -15,6 +16,7 @@ pub use family::{
 pub use loan::{Loan, LoanDirection, LoanStatus};
 pub use plan::FuturePlan;
 pub use project::{Project, ProjectStatus};
+pub use recurring::{RecurringFrequency, RecurringRule};
 pub use transaction::{Transaction, TransactionType};
 pub use user::User;
 pub use wallet::{Wallet, WalletChannel};

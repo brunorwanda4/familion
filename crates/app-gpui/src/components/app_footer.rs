@@ -3,7 +3,7 @@
 //! Provides one-handed thumb navigation on mobile viewports (`< 768px`):
 //! 1. **Home** (`Screen::Dashboard`)
 //! 2. **Money** (`Screen::Transactions` | `Loans` | `Plans`, with a contextual
-//!    sub-switcher + `+` Quick Entry action bar when inside the Money group)
+//!    sub-switcher + `+` Quick Entry action bar on standalone `Loans`/`Plans` screens)
 //! 3. **Projects** (`Screen::Projects` in Family scope; `Screen::Plans` in Personal scope)
 //! 4. **Reports** (`Screen::Reports`)
 //! 5. **More** (toggles the slide-over `Sidebar` drawer and surfaces unread alerts)
@@ -130,11 +130,7 @@ impl AppFooterModel {
 
         Self {
             tabs,
-            show_money_subbar: !sidebar_open
-                && matches!(
-                    current,
-                    Screen::Transactions | Screen::Loans | Screen::Plans
-                ),
+            show_money_subbar: !sidebar_open && matches!(current, Screen::Loans | Screen::Plans),
             is_family,
         }
     }
@@ -166,7 +162,7 @@ impl AppFooter {
                 cx.stop_propagation();
             });
 
-        // Contextual one-thumb Money switcher + Quick Log bar when viewing Money screens
+        // Contextual one-thumb Money switcher + Quick Log bar when viewing standalone Loans/Plans
         if model.show_money_subbar {
             root = root.child(Self::render_money_subbar(state, theme, cx));
         }
@@ -507,12 +503,17 @@ mod tests {
             active_scope: LedgerScope::Family {
                 family_id: Uuid::new_v4(),
             },
-            current_screen: Screen::Loans,
+            current_screen: Screen::Transactions,
             sidebar_open: false,
             unread_notifications_count: 4,
             ..Default::default()
         };
 
+        let tx_screen = AppFooterModel::compute(&state);
+        assert!(tx_screen.tabs[1].is_active);
+        assert!(!tx_screen.show_money_subbar);
+
+        state.current_screen = Screen::Loans;
         let money = AppFooterModel::compute(&state);
         assert!(money.tabs[1].is_active);
         assert!(money.show_money_subbar);
