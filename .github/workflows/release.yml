@@ -61,7 +61,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libx11-dev libxkbcommon-dev libwayland-dev libxcursor-dev libxrandr-dev libxi-dev libasound2-dev libssl-dev
+          sudo apt-get install -y libfontconfig1-dev libx11-dev libxkbcommon-dev libwayland-dev libxcursor-dev libxrandr-dev libxi-dev libasound2-dev libssl-dev
 
       - name: Build release binary
         run: cargo build --release --bin familion
@@ -113,7 +113,9 @@ jobs:
       - name: Build Android APK
         run: |
           mkdir -p dist
+          cd crates/app-gpui
           cargo apk build --release
+          cd ../..
           find target/release/apk -name "*.apk" -exec cp {} dist/familion-android.apk \;
           cd dist
           sha256sum familion-android.apk > familion-android.apk.sha256
@@ -140,13 +142,20 @@ jobs:
 
       - name: Generate Checksums and Release Notes
         id: release_meta
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
         run: |
-          VERSION="${{ github.ref_name }}"
-          if [ -z "$VERSION" ] || [[ "$VERSION" == *"pull"* ]]; then
-            VERSION="${{ github.event.inputs.version }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${INPUT_VERSION}"
+          else
+            VERSION="${GITHUB_REF_NAME}"
           fi
-          # Strip leading v
+          if [ -z "$VERSION" ]; then
+            echo "Release version is empty." >&2
+            exit 1
+          fi
           CLEAN_VERSION="${VERSION#v}"
+          echo "tag_name=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "version=${CLEAN_VERSION}" >> $GITHUB_OUTPUT
 
       - name: Create GitHub Release
@@ -154,8 +163,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: release_artifacts/*
-          tag_name: ${{ github.ref_name || github.event.inputs.version }}
-          name: Release ${{ github.ref_name || github.event.inputs.version }}
+          tag_name: ${{ steps.release_meta.outputs.tag_name }}
+          name: Release ${{ steps.release_meta.outputs.tag_name }}
           draft: false
           prerelease: false
           generate_release_notes: true
@@ -165,6 +174,7 @@ jobs:
           API_URL: ${{ secrets.FAMILION_API_URL || secrets.UMURYANGO_API_URL || 'https://api.familion.rw' }}
           ADMIN_KEY: ${{ secrets.ADMIN_SECRET }}
           VERSION: ${{ steps.release_meta.outputs.version }}
+          RELEASE_TAG: ${{ steps.release_meta.outputs.tag_name }}
           IS_MANDATORY: ${{ github.event.inputs.is_mandatory || false }}
         run: |
           if [ -z "$ADMIN_KEY" ]; then
@@ -183,7 +193,7 @@ jobs:
             FILE="${PLATFORMS[$PLATFORM]}"
             if [ -f "release_artifacts/$FILE" ]; then
               CHECKSUM=$(cut -d ' ' -f 1 "release_artifacts/${FILE}.sha256")
-              DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name || github.event.inputs.version }}/${FILE}"
+              DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}/${FILE}"
 
               echo "Registering $PLATFORM release $VERSION with backend..."
               curl -s -X POST "${API_URL}/api/v1/releases/publish" \
