@@ -42,6 +42,8 @@ pub enum SyncMutation {
         paid_to: Option<String>,
         receipt_url: Option<String>,
         tx_date: Option<DateTime<Utc>>,
+        #[serde(default)]
+        authorized_by: Option<Uuid>,
     },
     UpdateTransaction {
         transaction_id: Uuid,

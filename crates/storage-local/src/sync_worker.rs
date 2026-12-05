@@ -189,6 +189,7 @@ impl SyncWorker {
                 paid_to,
                 receipt_url,
                 tx_date,
+                authorized_by,
             } => {
                 let req = CreateTransactionRequest {
                     scope: scope.clone(),
@@ -203,6 +204,7 @@ impl SyncWorker {
                     receipt_url: receipt_url.clone(),
                     tx_date: *tx_date,
                     idempotency_key: Some(*idempotency_key),
+                    authorized_by: *authorized_by,
                 };
 
                 match client.create_transaction(&req).await {
@@ -293,6 +295,7 @@ impl SyncWorker {
                     receipt_url: None,
                     tx_date: None,
                     idempotency_key: Some(*idempotency_key),
+                    authorized_by: None,
                 };
 
                 match client.create_transaction(&req).await {

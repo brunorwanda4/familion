@@ -404,7 +404,12 @@
     "unassigned_custodian": "Nta mubikizi",
     "channel_bank_upper": "BANKI",
     "channel_momo_upper": "MOBILE MONEY",
-    "channel_cash_upper": "MU NTOKI"
+    "channel_cash_upper": "MU NTOKI",
+    "channel_cash_short": "Kashi",
+    "channel_phone_momo": "Telefoni (MoMo)",
+    "custodian_member_label": "Umunyamuryango Uyibitse",
+    "admin_only_create_wallet": "Umuyobozi w'umuryango wenyine ni we ushobora gukora konti z'umuryango.",
+    "add_new_wallet_action": "Ongeraho Konti Nshya"
   },
   "transactions": {
     "title": "Ibikorwa",
@@ -833,6 +838,7 @@
     "family_subtitle": "Kurikirana amafaranga y'umuryango yinjira, ayasohoka yemejwe, n'ibyiciro by'ikoreshwa",
     "personal_subtitle": "Kurikirana amafaranga yawe yinjira, ayasohoka, n'ibyiciro by'ikoreshwa",
     "add_category_btn": "Ongeraho Icyiciro",
+    "add_new_category_action": "Ongeraho Icyiciro Gishya",
     "add_income_btn": "Ongeraho Ayinjiye",
     "log_expense_btn": "Andika Ayasohotse",
     "kpi_family_income": "AMAFARANGA YINJIYE MU MURYANGO",
@@ -892,6 +898,7 @@
     "modal_log_personal_expense": "ANDIKA AYASOHOTSE",
     "modal_add_family_income": "ONGERAHO AYINJIYE MU MURYANGO",
     "modal_add_personal_income": "ONGERAHO AYINJIYE",
+    "modal_title_label": "UMUTWE / IZINA",
     "modal_item_label": "IGIKORWA / IBISOBANURO",
     "modal_expense_desc_placeholder": "urugero: Guhaha mu Isoko rya Kimironko",
     "modal_income_desc_placeholder": "urugero: Inkunga y'Ukwezi yo mu Rugo",

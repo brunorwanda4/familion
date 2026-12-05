@@ -64,6 +64,7 @@ async fn test_offline_queue_chronological_sync_and_reconciliation() {
             paid_to: None,
             receipt_url: None,
             tx_date: Some(Utc::now()),
+            authorized_by: None,
         })
         .expect("Failed to enqueue expense 1");
 
@@ -81,6 +82,7 @@ async fn test_offline_queue_chronological_sync_and_reconciliation() {
             paid_to: None,
             receipt_url: None,
             tx_date: Some(Utc::now()),
+            authorized_by: None,
         })
         .expect("Failed to enqueue expense 2");
 
@@ -177,6 +179,7 @@ async fn test_mid_sync_dropout_idempotency_prevents_double_charge() {
             paid_to: None,
             receipt_url: None,
             tx_date: Some(Utc::now()),
+            authorized_by: None,
         })
         .unwrap()
     };
@@ -262,6 +265,7 @@ async fn test_concurrent_custody_conflict_rolls_back_with_bilingual_error() {
             paid_to: None,
             receipt_url: None,
             tx_date: Some(Utc::now()),
+            authorized_by: None,
         })
         .unwrap()
     };
@@ -301,6 +305,7 @@ async fn test_concurrent_custody_conflict_rolls_back_with_bilingual_error() {
             paid_to: None,
             receipt_url: None,
             tx_date: Some(Utc::now()),
+            authorized_by: None,
         })
         .unwrap()
     };
@@ -410,6 +415,7 @@ async fn test_intermittent_flaky_network_batch_recovery() {
             paid_to: None,
             receipt_url: None,
             tx_date: Some(Utc::now()),
+            authorized_by: None,
         })
         .unwrap();
 
@@ -427,6 +433,7 @@ async fn test_intermittent_flaky_network_batch_recovery() {
             paid_to: None,
             receipt_url: None,
             tx_date: Some(Utc::now()),
+            authorized_by: None,
         })
         .unwrap();
 
@@ -455,6 +462,7 @@ async fn test_intermittent_flaky_network_batch_recovery() {
             paid_to: None,
             receipt_url: None,
             tx_date: Some(Utc::now()),
+            authorized_by: None,
         })
         .unwrap();
 
@@ -557,6 +565,7 @@ async fn test_realtime_websocket_notification_fires_when_offline_income_syncs() 
             paid_to: None,
             receipt_url: None,
             tx_date: Some(Utc::now()),
+            authorized_by: None,
         })
         .unwrap();
     }

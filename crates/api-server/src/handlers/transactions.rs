@@ -40,6 +40,9 @@ pub struct CreateTransactionPayload {
     pub tx_date: Option<DateTime<Utc>>,
     #[schema(value_type = Option<String>, format = "uuid", example = "550e8400-e29b-41d4-a716-446655440003")]
     pub idempotency_key: Option<Uuid>,
+    #[schema(value_type = Option<String>, format = "uuid")]
+    #[serde(default)]
+    pub authorized_by: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize, IntoParams, ToSchema)]
@@ -286,6 +289,23 @@ pub async fn create_transaction(
         FamilyRole::Head // Personal owner acts with full privileges
     };
 
+    // Only a family admin (Head) may attribute a family transaction to another family member
+    let effective_user_id = if let LedgerScope::Family { family_id } = scope {
+        if let Some(target_uid) = payload.authorized_by
+            && target_uid != user.user_id
+        {
+            if actor_role != FamilyRole::Head {
+                return Err(ApiError::domain(DomainError::UnauthorizedRole, loc));
+            }
+            require_family_membership(&data.db, target_uid, family_id, loc).await?;
+            target_uid
+        } else {
+            user.user_id
+        }
+    } else {
+        user.user_id
+    };
+
     let mut tx = data
         .db
         .begin()
@@ -342,7 +362,7 @@ pub async fn create_transaction(
         currency: "RWF".to_string(),
         category: payload.category.clone(),
         description: payload.description.clone(),
-        authorized_by: user.user_id,
+        authorized_by: effective_user_id,
         paid_to: payload.paid_to.clone(),
         tx_date,
         created_at: now,
@@ -390,7 +410,7 @@ pub async fn create_transaction(
     )
     .bind(tx_id)
     .bind(scope_db)
-    .bind(user.user_id)
+    .bind(effective_user_id)
     .bind(fid_opt)
     .bind(payload.source_wallet_id)
     .bind(payload.destination_wallet_id)
@@ -440,7 +460,7 @@ pub async fn create_transaction(
             .bind(Uuid::new_v4())
             .bind(fid)
             .bind(payload.source_wallet_id)
-            .bind(user.user_id)
+            .bind(effective_user_id)
             .bind(dest_custodian)
             .bind(payload.amount)
             .bind(&payload.description)
@@ -470,7 +490,7 @@ pub async fn create_transaction(
     if let LedgerScope::Family { family_id } = scope {
         let user_name =
             sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
-                .bind(user.user_id)
+                .bind(effective_user_id)
                 .fetch_one(&data.db)
                 .await
                 .unwrap_or_else(|_| "Family Member".to_string());

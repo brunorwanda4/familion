@@ -404,7 +404,12 @@
     "unassigned_custodian": "Unassigned",
     "channel_bank_upper": "BANK",
     "channel_momo_upper": "MOBILE MONEY",
-    "channel_cash_upper": "CASH"
+    "channel_cash_upper": "CASH",
+    "channel_cash_short": "Cash",
+    "channel_phone_momo": "Phone (MoMo)",
+    "custodian_member_label": "Family Member",
+    "admin_only_create_wallet": "Only the family admin can create family wallets.",
+    "add_new_wallet_action": "Add New Wallet"
   },
   "transactions": {
     "title": "Transactions",
@@ -833,6 +838,7 @@
     "family_subtitle": "Track family income, authorized expenses, and spending categories",
     "personal_subtitle": "Track personal income, expenses, and spending categories",
     "add_category_btn": "Add Category",
+    "add_new_category_action": "Add New Category",
     "add_income_btn": "Add Income",
     "log_expense_btn": "Log Expense",
     "kpi_family_income": "TOTAL FAMILY INCOME",
@@ -892,6 +898,7 @@
     "modal_log_personal_expense": "LOG EXPENSE",
     "modal_add_family_income": "ADD FAMILY INCOME",
     "modal_add_personal_income": "ADD INCOME",
+    "modal_title_label": "TITLE",
     "modal_item_label": "ITEM / DESCRIPTION",
     "modal_expense_desc_placeholder": "e.g., Kimironko Market Groceries",
     "modal_income_desc_placeholder": "e.g., Monthly Household Support",

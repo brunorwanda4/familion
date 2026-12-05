@@ -22,6 +22,7 @@ pub mod safe_area;
 pub mod screens;
 pub mod state;
 pub mod state_persistence;
+mod state_types;
 pub mod theme;
 pub mod updater;
 pub mod web;
@@ -706,7 +707,7 @@ impl RootView {
         };
 
         Some(
-            ToastPortal::new().priority(20).child(
+            ToastPortal::new().priority(25).child(
                 ToastViewport::new().safe_area(self.state.safe_area).child(
                     Toast::new("app-toast-container")
                         .border_color(border)

@@ -3,19 +3,19 @@
 
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, ElementId, IntoElement, ParentElement, Styled, div, px};
-use umuryango_core_domain::models::{
-    LoanDirection, RecurringFrequency, TransactionType, WalletChannel,
-};
+use umuryango_core_domain::models::{LoanDirection, RecurringFrequency, TransactionType};
 use umuryango_i18n::{Locale, Translator, terms};
 use uuid::Uuid;
 
 use crate::RootView;
 use crate::common::{
     Alert, AlertDescription, Button, ButtonGroup, ButtonSize, ButtonVariant, DialogContent,
-    DialogFooter, DialogHeader, DialogOverlay, DialogTitle, Field, Label, PhoneInput, text_field,
+    DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTitle, Field, Label, PhoneInput,
+    text_field,
 };
 use crate::components::entity_modal_inputs::EntityModalInputs;
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
+use crate::components::wallet_form::WalletForm;
 use crate::state::{ActiveModal, AppState};
 use crate::theme::SemanticTheme;
 
@@ -76,75 +76,82 @@ impl EntityModalDialog {
 
         let view_for_close = cx.entity().clone();
 
-        DialogOverlay::new("entity-modal-overlay")
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.close_modal(cx);
-            }))
-            .child(
-                DialogContent::new(id)
-                    .show_close_button(true)
-                    .on_close(move |_window, cx| {
-                        view_for_close.update(cx, |this, cx| {
-                            this.close_modal(cx);
-                        });
-                    })
-                    .w(px(460.0))
-                    .max_h(px(620.0))
-                    .gap(px(16.0))
-                    .theme(theme)
-                    // Header
-                    .child(
-                        DialogHeader::new().pr(px(40.0)).child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(8.0))
-                                .child(app_icon(icon, IconSize::Md, IconTone::AccentPrimary, theme))
-                                .child(DialogTitle::new(title).text_base().theme(theme)),
-                        ),
-                    )
-                    // Scrollable Body
-                    .child(
-                        div()
-                            .id("entity-modal-body-scroll")
-                            .w_full()
-                            .flex_1()
-                            .min_h(px(0.0))
-                            .overflow_y_scroll()
-                            .child(Self::render_body(modal, state, inputs, locale, theme, cx)),
-                    )
-                    // Footer buttons
-                    .child(
-                        DialogFooter::new()
-                            .mt(px(4.0))
-                            .theme(theme)
-                            .child(
-                                Button::new("entity-modal-cancel-btn")
-                                    .outline()
-                                    .label(umuryango_i18n::t(locale, "common.cancel"))
-                                    .flex_1()
-                                    .theme(theme)
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.close_modal(cx);
-                                    })),
-                            )
-                            .child(
-                                Button::new("entity-modal-submit-btn")
-                                    .icon_start(AppIcon::Check)
-                                    .loading(state.is_busy)
-                                    .label(if state.is_busy {
-                                        umuryango_i18n::t(locale, "common.loading")
-                                    } else {
-                                        umuryango_i18n::t(locale, "common.save")
-                                    })
-                                    .flex_1()
-                                    .theme(theme)
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.submit_entity_modal(cx);
-                                    })),
+        DialogPortal::new().priority(16).child(
+            DialogOverlay::new("entity-modal-overlay")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.close_modal(cx);
+                }))
+                .child(
+                    DialogContent::new(id)
+                        .show_close_button(true)
+                        .on_close(move |_window, cx| {
+                            view_for_close.update(cx, |this, cx| {
+                                this.close_modal(cx);
+                            });
+                        })
+                        .w(px(460.0))
+                        .max_h(px(620.0))
+                        .gap(px(16.0))
+                        .theme(theme)
+                        // Header
+                        .child(
+                            DialogHeader::new().pr(px(40.0)).child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.0))
+                                    .child(app_icon(
+                                        icon,
+                                        IconSize::Md,
+                                        IconTone::AccentPrimary,
+                                        theme,
+                                    ))
+                                    .child(DialogTitle::new(title).text_base().theme(theme)),
                             ),
-                    ),
-            )
+                        )
+                        // Scrollable Body
+                        .child(
+                            div()
+                                .id("entity-modal-body-scroll")
+                                .w_full()
+                                .flex_1()
+                                .min_h(px(0.0))
+                                .overflow_y_scroll()
+                                .child(Self::render_body(modal, state, inputs, locale, theme, cx)),
+                        )
+                        // Footer buttons
+                        .child(
+                            DialogFooter::new()
+                                .mt(px(4.0))
+                                .theme(theme)
+                                .child(
+                                    Button::new("entity-modal-cancel-btn")
+                                        .outline()
+                                        .label(umuryango_i18n::t(locale, "common.cancel"))
+                                        .flex_1()
+                                        .theme(theme)
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.close_modal(cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("entity-modal-submit-btn")
+                                        .icon_start(AppIcon::Check)
+                                        .loading(state.is_busy)
+                                        .label(if state.is_busy {
+                                            umuryango_i18n::t(locale, "common.loading")
+                                        } else {
+                                            umuryango_i18n::t(locale, "common.save")
+                                        })
+                                        .flex_1()
+                                        .theme(theme)
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.submit_entity_modal(cx);
+                                        })),
+                                ),
+                        ),
+                ),
+        )
     }
 
     fn render_body(
@@ -159,29 +166,8 @@ impl EntityModalDialog {
 
         match modal {
             ActiveModal::AddWallet => {
-                container = container
-                    .child(text_field(
-                        "modal-wallet-name",
-                        umuryango_i18n::t(locale, "wallets.wallet_name"),
-                        &inputs.primary,
-                        theme,
-                    ))
-                    .child(Self::render_wallet_channel_picker(
-                        state.entity_form.wallet_channel,
-                        locale,
-                        theme,
-                        cx,
-                    ))
-                    .child(text_field(
-                        "modal-wallet-account",
-                        format!(
-                            "{} ({})",
-                            umuryango_i18n::t(locale, "wallets.account_number"),
-                            umuryango_i18n::t(locale, "common.optional")
-                        ),
-                        &inputs.secondary,
-                        theme,
-                    ));
+                container =
+                    container.child(WalletForm::render_fields(state, inputs, locale, theme, cx));
             }
             ActiveModal::AddProject => {
                 container = container
@@ -364,57 +350,6 @@ impl EntityModalDialog {
         }
 
         container
-    }
-
-    fn render_wallet_channel_picker(
-        selected: WalletChannel,
-        locale: Locale,
-        theme: &SemanticTheme,
-        cx: &Context<RootView>,
-    ) -> impl IntoElement {
-        let channels = [
-            (
-                "momo",
-                WalletChannel::MobileMoney,
-                umuryango_i18n::t(locale, "wallets.channel_momo"),
-            ),
-            (
-                "bank",
-                WalletChannel::Bank,
-                umuryango_i18n::t(locale, "wallets.channel_bank"),
-            ),
-            (
-                "cash",
-                WalletChannel::CashInHand,
-                umuryango_i18n::t(locale, "wallets.channel_cash"),
-            ),
-        ];
-
-        Field::new()
-            .gap(px(6.0))
-            .theme(theme)
-            .child(Label::new(umuryango_i18n::t(locale, "wallets.channel")).theme(theme))
-            .child(
-                ButtonGroup::horizontal()
-                    .w_full()
-                    .children(channels.into_iter().map(|(slug, ch, label)| {
-                        let is_sel = selected == ch;
-                        Button::new(format!("modal-wallet-ch-{slug}"))
-                            .variant(if is_sel {
-                                ButtonVariant::Default
-                            } else {
-                                ButtonVariant::Outline
-                            })
-                            .size(ButtonSize::Sm)
-                            .label(label)
-                            .flex_1()
-                            .theme(theme)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.state.entity_form.wallet_channel = ch;
-                                cx.notify();
-                            }))
-                    })),
-            )
     }
 
     fn render_loan_direction_picker(

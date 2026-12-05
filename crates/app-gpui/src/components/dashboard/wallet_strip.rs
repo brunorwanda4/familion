@@ -38,11 +38,13 @@ pub struct WalletStripItem {
 pub struct WalletStrip;
 
 impl WalletStrip {
+    #[allow(clippy::too_many_arguments)]
     pub fn render(
         id: &'static str,
         wallets: &[WalletStripItem],
         variant: WalletStripVariant,
         tier: DashboardLayoutTier,
+        can_create_wallet: bool,
         locale: Locale,
         theme: &SemanticTheme,
         cx: &Context<RootView>,
@@ -100,7 +102,7 @@ impl WalletStrip {
                         .text_color(theme.text_muted)
                         .child(t(locale, "wallets.no_wallets")),
                 )
-                .child(
+                .children(can_create_wallet.then(|| {
                     Button::new(format!("{id}-add-wallet"))
                         .variant(ButtonVariant::Outline)
                         .size(ButtonSize::Xs)
@@ -109,8 +111,8 @@ impl WalletStrip {
                         .theme(theme)
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.open_modal(ActiveModal::AddWallet, window, cx);
-                        })),
-                )
+                        }))
+                }))
                 .into_any_element()
         } else if is_mobile {
             div()

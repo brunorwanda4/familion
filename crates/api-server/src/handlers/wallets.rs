@@ -262,16 +262,15 @@ pub async fn create_wallet(
             return Err(ApiError::conflict(msg, user.locale));
         };
 
-        // Caller must be HEAD or CUSTODIAN to provision wallets
+        // Only family admin (HEAD) may provision family wallets
         let member =
             require_family_membership(&data.db, user.user_id, family_id, user.locale).await?;
-        require_role(
-            &member,
-            &[FamilyRole::Head, FamilyRole::Custodian],
-            user.locale,
-        )?;
+        require_role(&member, &[FamilyRole::Head], user.locale)?;
 
         let custodian = payload.custodian_id.unwrap_or(user.user_id);
+        if custodian != user.user_id {
+            require_family_membership(&data.db, custodian, family_id, user.locale).await?;
+        }
 
         sqlx::query(
             r#"

@@ -200,6 +200,7 @@ impl RootView {
                 receipt_url: None,
                 tx_date: Some(tx.tx_date),
                 idempotency_key: Some(tx.id),
+                authorized_by: None,
             };
             let fut = self
                 .api

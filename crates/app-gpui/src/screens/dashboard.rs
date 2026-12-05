@@ -23,6 +23,7 @@ use crate::components::dashboard::{
     RecentTransactionsCard, RecentTxMode, ScopeNetworkCard, WalletStrip, WalletStripVariant,
     WeeklyCashflowCard,
 };
+use crate::components::quick_entry::QuickEntryMode;
 use crate::hooks::use_mobile::viewport_width;
 use crate::state::AppState;
 use crate::theme::SemanticTheme;
@@ -64,7 +65,26 @@ impl DashboardScreen {
         let cashflow_sub = t(locale, "dashboard.weekly_cash_flow_sub")
             .replace("{month}", &snap.cashflow_month_name);
 
-        let balance_card = BalanceHeroCard::render(&snap.balance_hero, is_mobile, theme);
+        let view_income = cx.entity().clone();
+        let view_expense = cx.entity().clone();
+        let balance_card = BalanceHeroCard::render_interactive(
+            "dash-hero",
+            &snap.balance_hero,
+            None,
+            false,
+            is_mobile,
+            theme,
+            Some(Box::new(move |_, window, cx| {
+                view_income.update(cx, |this, cx| {
+                    this.open_quick_entry_with_mode(QuickEntryMode::Income, window, cx);
+                });
+            })),
+            Some(Box::new(move |_, window, cx| {
+                view_expense.update(cx, |this, cx| {
+                    this.open_quick_entry_with_mode(QuickEntryMode::Expense, window, cx);
+                });
+            })),
+        );
         let cashflow_card = WeeklyCashflowCard::render(
             &t(locale, "dashboard.income_vs_expense_title"),
             &cashflow_sub,
@@ -101,6 +121,7 @@ impl DashboardScreen {
             &snap.wallets,
             wallet_variant,
             tier,
+            state.can_create_wallet(),
             locale,
             theme,
             cx,

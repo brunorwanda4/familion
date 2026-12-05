@@ -419,18 +419,20 @@ impl Navbar {
                     .into_any_element(),
             );
         }
-        let add_wallet_label = t(loc, "wallets.add_wallet");
-        if matches_query(&add_wallet_label) {
-            action_items.push(
-                CommandItem::new("cmd-act-add-wallet", add_wallet_label)
-                    .icon(AppIcon::PersonalWallet)
-                    .theme(theme)
-                    .on_select(cx.listener(|this, _, window, cx| {
-                        this.state.show_command_palette = false;
-                        this.open_modal(ActiveModal::AddWallet, window, cx);
-                    }))
-                    .into_any_element(),
-            );
+        if state.can_create_wallet() {
+            let add_wallet_label = t(loc, "wallets.add_wallet");
+            if matches_query(&add_wallet_label) {
+                action_items.push(
+                    CommandItem::new("cmd-act-add-wallet", add_wallet_label)
+                        .icon(AppIcon::PersonalWallet)
+                        .theme(theme)
+                        .on_select(cx.listener(|this, _, window, cx| {
+                            this.state.show_command_palette = false;
+                            this.open_modal(ActiveModal::AddWallet, window, cx);
+                        }))
+                        .into_any_element(),
+                );
+            }
         }
         let notifications_label = t(loc, "nav.notifications");
         if matches_query(&notifications_label) {

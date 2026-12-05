@@ -1,21 +1,20 @@
 use std::collections::{HashMap, HashSet};
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{NaiveDate, Utc};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
-use serde::{Deserialize, Serialize};
 use umuryango_core_domain::SyncStatus;
 use umuryango_core_domain::models::{
     CategoryKind, FamilyJoinRequestView, FamilyMemberView, FamilyRelationship, FamilyRole,
-    FamilyWithRole, FuturePlan, Loan, LoanDirection, MoneyCategory, PendingFamilyInvite, Project,
-    RecurringFrequency, RecurringRule, Transaction, TransactionType, Wallet, WalletChannel,
+    FamilyWithRole, FuturePlan, Loan, MoneyCategory, PendingFamilyInvite, Project, RecurringRule,
+    Transaction, TransactionType, Wallet,
 };
 pub use umuryango_core_domain::models::{
     CornerRadiusPreset, NotificationPreferences, ThemePreferenceMode, UserDeviceView,
 };
 use umuryango_core_domain::realtime::RealtimeEvent;
 use umuryango_core_domain::scope::LedgerScope;
-use umuryango_i18n::{Locale, Translator, terms};
+use umuryango_i18n::Locale;
 use uuid::Uuid;
 
 use crate::api_bridge::{ScopeSnapshot, resolve_api_urls};
@@ -24,6 +23,7 @@ use crate::db_facade::CacheRepository;
 use crate::db_facade::LocalDatabase;
 use crate::safe_area::SafeAreaInsets;
 use crate::screens::dashboard::metrics::DashboardPeriod;
+pub use crate::state_types::*;
 use crate::theme::{SemanticTheme, ThemeConfig, ThemeMode};
 use crate::updater::{AppUpdater, RuntimeAppRules};
 
@@ -49,225 +49,6 @@ pub(crate) const SETTINGS_KEY_RADIUS_PRESET: &str = "settings.radius_preset";
 pub(crate) const SETTINGS_KEY_NOTIFICATION_PREFS: &str = "settings.notification_prefs";
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) const SETTINGS_KEY_DEVICE_FINGERPRINT: &str = "settings.device_fingerprint";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum AuthViewMode {
-    #[default]
-    Welcome,
-    Login,
-    Register,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum AuthFocusField {
-    Phone,
-    Password,
-    FullName,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum OnboardingStep {
-    #[default]
-    Choose,
-    CreateFamily,
-    FamilyCreated,
-    JoinFamily,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum MoneyTab {
-    #[default]
-    Overview,
-    CashFlow,
-    Commit,
-    Savings,
-}
-
-impl MoneyTab {
-    pub const fn to_index(self) -> usize {
-        match self {
-            Self::Overview => 0,
-            Self::CashFlow => 1,
-            Self::Commit => 2,
-            Self::Savings => 3,
-        }
-    }
-
-    pub const fn from_index(index: usize) -> Self {
-        match index {
-            1 => Self::CashFlow,
-            2 => Self::Commit,
-            3 => Self::Savings,
-            _ => Self::Overview,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum CommitSubTab {
-    #[default]
-    Loans,
-    Handovers,
-    Recurring,
-}
-
-impl CommitSubTab {
-    pub const fn to_index(self) -> usize {
-        match self {
-            Self::Loans => 0,
-            Self::Handovers => 1,
-            Self::Recurring => 2,
-        }
-    }
-
-    pub const fn from_index(index: usize) -> Self {
-        match index {
-            1 => Self::Handovers,
-            2 => Self::Recurring,
-            _ => Self::Loans,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum MoneyCashflowFilter {
-    #[default]
-    All,
-    Income,
-    Expense,
-    Handover,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum MoneyLoanFilter {
-    #[default]
-    All,
-    Lent,
-    Borrowed,
-    Active,
-    Repaid,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum MoneyRecurringFilter {
-    #[default]
-    All,
-    Income,
-    Expense,
-    Active,
-    Paused,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum SettingsSubpage {
-    #[default]
-    Main,
-    Profile,
-    Family,
-    Language,
-    Appearance,
-    Notifications,
-    Devices,
-    About,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum DashboardTxFilter {
-    #[default]
-    All,
-    Income,
-    Expense,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Screen {
-    Auth,
-    Onboarding,
-    Dashboard,
-    Transactions,
-    Reports,
-    Projects,
-    Loans,
-    Plans,
-    Members,
-    Settings,
-    Terms,
-}
-
-impl Screen {
-    pub fn label(&self, locale: Locale) -> String {
-        match self {
-            Screen::Auth => Translator::t(locale, terms::LOGIN_TITLE, None),
-            Screen::Onboarding => Translator::t(locale, terms::ONBOARDING_TITLE, None),
-            Screen::Dashboard => Translator::t(locale, terms::NAV_DASHBOARD, None),
-            Screen::Transactions => Translator::t(locale, terms::NAV_TRANSACTIONS, None),
-            Screen::Reports => Translator::t(locale, terms::NAV_REPORTS, None),
-            Screen::Projects => Translator::t(locale, terms::NAV_PROJECTS, None),
-            Screen::Loans => Translator::t(locale, terms::NAV_LOANS, None),
-            Screen::Plans => Translator::t(locale, terms::NAV_PLANS, None),
-            Screen::Members => Translator::t(locale, terms::NAV_MEMBERS, None),
-            Screen::Settings => umuryango_i18n::t(locale, "settings.title"),
-            Screen::Terms => umuryango_i18n::t(locale, "legal.title"),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ActiveModal {
-    AddWallet,
-    AddProject,
-    AddLoan,
-    RepayLoan {
-        loan_id: Uuid,
-        counterparty: String,
-        remaining: Decimal,
-    },
-    AddPlan,
-    AllocatePlan {
-        plan_id: Uuid,
-        title: String,
-    },
-    InviteMember,
-    AddRecurring,
-}
-
-#[derive(Debug, Clone)]
-pub struct EntityFormState {
-    pub primary_text: String,
-    pub secondary_text: String,
-    pub amount_text: String,
-    pub wallet_channel: WalletChannel,
-    pub loan_direction: LoanDirection,
-    pub invite_role: FamilyRole,
-    pub recurring_tx_type: TransactionType,
-    pub recurring_frequency: RecurringFrequency,
-    pub recurring_wallet_id: Option<Uuid>,
-}
-
-impl Default for EntityFormState {
-    fn default() -> Self {
-        Self {
-            primary_text: String::new(),
-            secondary_text: String::new(),
-            amount_text: String::new(),
-            wallet_channel: WalletChannel::MobileMoney,
-            loan_direction: LoanDirection::Lent,
-            invite_role: FamilyRole::Member,
-            recurring_tx_type: TransactionType::Income,
-            recurring_frequency: RecurringFrequency::Monthly,
-            recurring_wallet_id: None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NotificationItem {
-    pub id: Uuid,
-    pub event: RealtimeEvent,
-    pub message: String,
-    pub timestamp: DateTime<Utc>,
-    pub is_read: bool,
-}
 
 pub struct AppState {
     pub user_id: Uuid,
@@ -749,6 +530,14 @@ impl AppState {
         &self.wallets
     }
 
+    pub fn is_family_admin(&self) -> bool {
+        self.active_scope.is_family() && self.active_role == FamilyRole::Head
+    }
+
+    pub fn can_create_wallet(&self) -> bool {
+        !self.active_scope.is_family() || self.active_role == FamilyRole::Head
+    }
+
     pub fn switch_locale(&mut self, locale: Locale) {
         self.locale = locale;
     }
@@ -861,7 +650,7 @@ impl AppState {
             .iter()
             .find(|w| w.id == wallet_id)
             .map(|w| w.name.clone())
-            .unwrap_or_else(|| "—".to_string())
+            .unwrap_or_else(|| "â€”".to_string())
     }
 
     /// Resolves a user ID to a real member name (or current user's name).

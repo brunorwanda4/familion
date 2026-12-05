@@ -483,6 +483,7 @@ impl AppState {
                     paid_to: tx.paid_to.clone(),
                     receipt_url: None,
                     tx_date: Some(tx.tx_date),
+                    authorized_by: Some(tx.authorized_by),
                 },
             };
 

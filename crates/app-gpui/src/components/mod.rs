@@ -14,6 +14,7 @@ pub mod sidebar;
 pub mod titlebar;
 pub mod tx_row;
 pub mod wallet_card;
+pub mod wallet_form;
 
 pub use app_footer::AppFooter;
 #[allow(unused_imports)]
@@ -38,3 +39,5 @@ pub use titlebar::TitleBar;
 pub use tx_row::TxRow;
 #[allow(unused_imports)]
 pub use wallet_card::WalletCard;
+#[allow(unused_imports)]
+pub use wallet_form::WalletForm;

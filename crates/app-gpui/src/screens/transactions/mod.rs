@@ -91,12 +91,25 @@ impl TransactionsScreen {
             },
         );
 
-        let hero_card = BalanceHeroCard::render_with_style(
+        let view_income = cx.entity().clone();
+        let view_expense = cx.entity().clone();
+        let hero_card = BalanceHeroCard::render_interactive(
+            "money-hero",
             &snap.balance_hero,
             Some(&snap.period_badge_text),
             true,
             is_mobile,
             theme,
+            Some(Box::new(move |_, window, cx| {
+                view_income.update(cx, |this, cx| {
+                    this.open_quick_entry_with_mode(QuickEntryMode::Income, window, cx);
+                });
+            })),
+            Some(Box::new(move |_, window, cx| {
+                view_expense.update(cx, |this, cx| {
+                    this.open_quick_entry_with_mode(QuickEntryMode::Expense, window, cx);
+                });
+            })),
         );
 
         let active_tab_content = match state.money_tab {

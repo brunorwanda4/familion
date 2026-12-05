@@ -41,6 +41,7 @@ pub mod marker;
 pub mod menubar;
 pub mod message;
 pub mod message_scroller;
+pub mod money_input;
 pub mod native_select;
 pub mod navigation_menu;
 pub mod pagination;
@@ -214,6 +215,11 @@ pub use message_scroller::{
     MessageScrollerContent, MessageScrollerDirection, MessageScrollerItem, MessageScrollerProvider,
     MessageScrollerViewport, message_scroller_button_visible, message_scroller_is_scrollable,
     scroll_message_scroller_to,
+};
+pub use money_input::{
+    DEFAULT_MONEY_CURRENCY, MAX_MONEY_INPUT_LEN, MONEY_CONTROL_HEIGHT_PX, MONEY_CONTROL_RADIUS_PX,
+    MoneyInput, format_money_with_commas, handle_money_input_change, is_valid_money_input,
+    money_input_state, parse_money_decimal, sanitize_money_raw, set_money_input_value,
 };
 pub use native_select::{NativeSelect, NativeSelectOptGroup, NativeSelectOption, NativeSelectSize};
 pub use navigation_menu::{

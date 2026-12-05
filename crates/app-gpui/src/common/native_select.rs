@@ -85,6 +85,8 @@ enum NativeSelectEntry {
     Group(NativeSelectOptGroup),
 }
 
+type FooterActionCallback = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
+
 /// Select control matching `NativeSelect` in `web/src/components/ui/native-select.tsx`.
 #[derive(IntoElement)]
 pub struct NativeSelect {
@@ -99,6 +101,7 @@ pub struct NativeSelect {
     focus_handle: Option<FocusHandle>,
     theme: Option<SemanticTheme>,
     on_change: Option<Rc<dyn Fn(&SharedString, &mut Window, &mut App) + 'static>>,
+    footer_action: Option<(SharedString, Option<AppIcon>, FooterActionCallback)>,
     style: StyleRefinement,
 }
 
@@ -116,6 +119,7 @@ impl NativeSelect {
             focus_handle: None,
             theme: None,
             on_change: None,
+            footer_action: None,
             style: StyleRefinement::default(),
         }
     }
@@ -191,6 +195,17 @@ impl NativeSelect {
         handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_change = Some(Rc::new(handler));
+        self
+    }
+
+    /// Optional action row anchored below a divider at the bottom of the dropdown menu.
+    pub fn footer_action(
+        mut self,
+        label: impl Into<SharedString>,
+        icon: Option<AppIcon>,
+        handler: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.footer_action = Some((label.into(), icon, Rc::new(handler)));
         self
     }
 
@@ -424,6 +439,41 @@ impl RenderOnce for NativeSelect {
                         }
                     }
                 }
+            }
+
+            if let Some((action_label, action_icon, action_cb)) = self.footer_action {
+                let hover_bg = tokens.accent;
+                let close_state = open_state.clone();
+                let footer_id = ElementId::Name(format!("{}-native-select-footer", self.id).into());
+                menu = menu
+                    .child(div().w_full().h(px(1.0)).my(px(4.0)).bg(tokens.border))
+                    .child(
+                        div()
+                            .id(footer_id)
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(8.0))
+                            .px(px(10.0))
+                            .py(px(7.0))
+                            .font_family(FONT_FAMILY)
+                            .text_sm()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme.primary_hover)
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(hover_bg))
+                            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                                close_state.update(cx, |open, cx| {
+                                    *open = false;
+                                    cx.notify();
+                                });
+                                action_cb(window, cx);
+                            })
+                            .children(action_icon.map(|ic| {
+                                app_icon(ic, IconSize::Sm, IconTone::AccentPrimary, &theme)
+                            }))
+                            .child(div().flex_1().truncate().child(action_label)),
+                    );
             }
 
             wrapper = wrapper.child(deferred(menu).with_priority(30));

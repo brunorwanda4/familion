@@ -28,7 +28,21 @@ impl RootView {
             cx.notify();
             return;
         }
+        if matches!(modal, ActiveModal::AddWallet) && !self.state.can_create_wallet() {
+            self.state.set_toast(
+                umuryango_i18n::t(self.state.locale, "wallets.admin_only_create_wallet"),
+                true,
+            );
+            cx.notify();
+            return;
+        }
+        let default_custodian = if !self.state.user_id.is_nil() {
+            Some(self.state.user_id)
+        } else {
+            self.state.family_members.first().map(|m| m.user_id)
+        };
         self.state.entity_form = EntityFormState {
+            wallet_custodian_id: default_custodian,
             recurring_wallet_id: self
                 .state
                 .active_wallets()
@@ -120,6 +134,14 @@ impl RootView {
         #[cfg(not(target_arch = "wasm32"))]
         match modal {
             ActiveModal::AddWallet => {
+                if !self.state.can_create_wallet() {
+                    self.state.set_toast(
+                        umuryango_i18n::t(locale, "wallets.admin_only_create_wallet"),
+                        true,
+                    );
+                    cx.notify();
+                    return;
+                }
                 if primary.is_empty() {
                     self.state.set_toast(
                         umuryango_i18n::t(locale, "wallets.wallet_name_required"),
@@ -128,22 +150,69 @@ impl RootView {
                     cx.notify();
                     return;
                 }
+                let custodian_id = if scope.is_family() {
+                    Some(form.wallet_custodian_id.unwrap_or(self.state.user_id))
+                } else {
+                    Some(self.state.user_id)
+                };
                 let req = CreateWalletRequest {
                     name: primary,
                     channel: form.wallet_channel,
                     currency: "RWF".to_string(),
                     account_number: secondary,
-                    custodian_id: Some(self.state.user_id),
+                    custodian_id,
                     scope: scope.as_str().to_string(),
                     family_id: scope.family_id(),
                 };
                 let client = self.api.client.clone();
-                self.run_modal_mutation(
-                    "wallets.wallet_created",
-                    self.api
-                        .run(async move { client.create_wallet(&req).await.map(|_| ()) }),
-                    cx,
-                );
+                self.state.is_busy = true;
+                cx.notify();
+                let fut = self
+                    .api
+                    .run(async move { client.create_wallet(&req).await });
+                cx.spawn(async move |this, cx| {
+                    let res = fut.await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.state.is_busy = false;
+                        match res {
+                            Ok(created_wallet) => {
+                                let created_id = created_wallet.id;
+                                if let Some(slot) =
+                                    this.state.wallets.iter_mut().find(|w| w.id == created_id)
+                                {
+                                    *slot = created_wallet.clone();
+                                } else {
+                                    this.state.wallets.push(created_wallet.clone());
+                                }
+                                this.state.wallets.sort_by_key(|w| w.name.to_lowercase());
+                                if let Some(db_lock) = this.db.as_ref().and_then(|d| d.lock().ok())
+                                {
+                                    let repo = crate::db_facade::CacheRepository::new(&db_lock);
+                                    let _ = repo.upsert_wallet(&created_wallet);
+                                }
+                                if this.state.show_quick_entry {
+                                    this.quick_entry_form.source_wallet_id = Some(created_id);
+                                }
+                                this.state.active_modal = None;
+                                this.state.set_toast(
+                                    umuryango_i18n::t(locale, "wallets.wallet_created"),
+                                    false,
+                                );
+                                cx.notify();
+                                this.refresh_active_scope(cx);
+                            }
+                            Err(err) => {
+                                if err.is_unauthorized() {
+                                    this.handle_session_expired(cx);
+                                    return;
+                                }
+                                this.state.set_toast(err.user_message(locale), true);
+                                cx.notify();
+                            }
+                        }
+                    });
+                })
+                .detach();
             }
             ActiveModal::AddProject => {
                 let Some(family_id) = scope.family_id() else {

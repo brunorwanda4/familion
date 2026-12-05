@@ -9,6 +9,7 @@ use umuryango_core_domain::models::{CategoryKind, Transaction, TransactionType};
 use uuid::Uuid;
 
 use crate::RootView;
+use crate::common::format_money_with_commas;
 use crate::components::quick_entry::{QuickEntryDialog, QuickEntryMode};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::db_facade::{CacheRepository, SyncMutation, SyncQueueRepository};
@@ -52,6 +53,18 @@ impl RootView {
         self.set_quick_entry_mode_with_window(mode, window, cx);
     }
 
+    /// Opens Quick Entry pre-selected to `mode` while keeping mode switching unlocked.
+    pub fn open_quick_entry_with_mode(
+        &mut self,
+        mode: QuickEntryMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_quick_entry(window, cx);
+        self.quick_entry_form.locked_mode = false;
+        self.set_quick_entry_mode_with_window(mode, window, cx);
+    }
+
     pub fn open_quick_entry(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.quick_entry_form.editing_tx_id = None;
         self.quick_entry_form.locked_mode = false;
@@ -71,13 +84,11 @@ impl RootView {
             self.quick_entry_form.destination_wallet_id =
                 self.state.active_wallets().get(1).map(|w| w.id);
         }
-        if self.quick_entry_form.authorized_by.is_none() {
-            self.quick_entry_form.authorized_by = if !self.state.user_id.is_nil() {
-                Some(self.state.user_id)
-            } else {
-                self.state.family_members.first().map(|m| m.user_id)
-            };
-        }
+        self.quick_entry_form.authorized_by = if !self.state.user_id.is_nil() {
+            Some(self.state.user_id)
+        } else {
+            self.state.family_members.first().map(|m| m.user_id)
+        };
 
         self.sync_quick_entry_category_for_mode(self.quick_entry_form.mode);
         self.quick_entry_form.amount_input.clear();
@@ -117,7 +128,7 @@ impl RootView {
             TransactionType::Expense => QuickEntryMode::Expense,
             TransactionType::Handover => return,
         };
-        let amt_str = tx.amount.normalize().to_string();
+        let amt_str = format_money_with_commas(&tx.amount.normalize().to_string());
         let desc_str = tx.description.clone().unwrap_or_default();
         let paid_str = tx.paid_to.clone().unwrap_or_default();
 
@@ -204,8 +215,9 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.quick_entry_form.amount_input = amount.clone();
-        self.quick_entry_inputs.set_amount(&amount, window, cx);
+        let formatted = format_money_with_commas(&amount);
+        self.quick_entry_form.amount_input = formatted.clone();
+        self.quick_entry_inputs.set_amount(&formatted, window, cx);
         cx.notify();
     }
 
@@ -215,10 +227,12 @@ impl RootView {
         }
         let locale = self.state.locale;
         let actor_id = self.state.user_id;
+        let is_family_admin = self.state.is_family_admin();
         let tx = match QuickEntryDialog::build_transaction(
             &self.quick_entry_form,
             &self.state.active_scope,
             actor_id,
+            is_family_admin,
             locale,
         ) {
             Ok(tx) => tx,
@@ -258,6 +272,11 @@ impl RootView {
                 paid_to: tx.paid_to.clone(),
                 receipt_url: None,
                 tx_date: Some(tx.tx_date),
+                authorized_by: if scope.is_family() && is_family_admin {
+                    Some(tx.authorized_by)
+                } else {
+                    None
+                },
                 idempotency_key: Some(tx.id),
             };
 

@@ -81,6 +81,7 @@ pub fn render_overview_tab(
         &snap.wallets,
         wallet_variant,
         tier,
+        state.can_create_wallet(),
         locale,
         theme,
         cx,

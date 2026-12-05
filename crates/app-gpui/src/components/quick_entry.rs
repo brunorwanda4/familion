@@ -1,5 +1,3 @@
-use std::str::FromStr;
-
 use gpui_kit::{Context, ElementId, FontWeight, IntoElement, ParentElement, Styled, div, px};
 use rust_decimal::Decimal;
 use umuryango_core_domain::models::{CategoryKind, Transaction, TransactionType, Wallet};
@@ -10,10 +8,11 @@ use uuid::Uuid;
 use crate::RootView;
 use crate::common::{
     Button, ButtonGroup, ButtonSize, ButtonVariant, DialogContent, DialogOverlay, DialogPortal,
-    NativeSelect, NativeSelectOption, input_primitive, to_preset_uppercase,
+    MoneyInput, NativeSelect, NativeSelectOption, input_primitive, parse_money_decimal,
+    to_preset_uppercase,
 };
 use crate::components::icon::AppIcon;
-use crate::components::money::MoneyCategoryInputs;
+use crate::components::money::{MoneyCategoryForm, MoneyCategoryInputs};
 use crate::components::quick_entry_inputs::QuickEntryInputs;
 use crate::state::{ActiveModal, AppState};
 use crate::theme::SemanticTheme;
@@ -109,7 +108,7 @@ impl QuickEntryDialog {
         state: &AppState,
         form: &QuickEntryForm,
         inputs: &QuickEntryInputs,
-        _category_inputs: &MoneyCategoryInputs,
+        category_inputs: &MoneyCategoryInputs,
         wallets: &[Wallet],
         is_family: bool,
         is_busy: bool,
@@ -164,15 +163,21 @@ impl QuickEntryDialog {
         };
 
         let body = if form.mode == QuickEntryMode::Handover {
-            Self::render_handover_body(form, inputs, wallets, locale, theme, cx).into_any_element()
+            Self::render_handover_body(state, form, inputs, wallets, locale, theme, cx)
+                .into_any_element()
         } else {
-            Self::render_money_entry_body(
-                state, form, inputs, wallets, is_family, locale, theme, cx,
-            )
-            .into_any_element()
+            Self::render_money_entry_body(state, form, inputs, wallets, locale, theme, cx)
+                .into_any_element()
         };
 
-        DialogPortal::new().child(
+        let show_inline_cat_dialog =
+            state.active_category_dialog.as_deref() == Some("quick-entry-add-cat-modal");
+        let active_cat_kind = match form.mode {
+            QuickEntryMode::Income => CategoryKind::Income,
+            QuickEntryMode::Expense | QuickEntryMode::Handover => CategoryKind::Expense,
+        };
+
+        let portal = DialogPortal::new().child(
             DialogOverlay::new("quick-entry-overlay")
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.close_quick_entry(cx);
@@ -226,7 +231,7 @@ impl QuickEntryDialog {
                                         })),
                                 ),
                         )
-                        // Optional mode switcher (only when opened in generic unlocked mode)
+                        // Optional mode switcher (only when opened in unlocked mode)
                         .children((!form.locked_mode).then(|| {
                             div().w_full().px(px(24.0)).pt(px(16.0)).child(
                                 ButtonGroup::horizontal()
@@ -297,7 +302,20 @@ impl QuickEntryDialog {
                                 ),
                         ),
                 ),
-        )
+        );
+
+        div()
+            .child(portal)
+            .children(show_inline_cat_dialog.then(|| {
+                MoneyCategoryForm::render_dialog_only(
+                    "quick-entry-add-cat-modal",
+                    active_cat_kind,
+                    state,
+                    category_inputs,
+                    theme,
+                    cx,
+                )
+            }))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -306,7 +324,6 @@ impl QuickEntryDialog {
         form: &QuickEntryForm,
         inputs: &QuickEntryInputs,
         wallets: &[Wallet],
-        is_family: bool,
         locale: Locale,
         theme: &SemanticTheme,
         cx: &Context<RootView>,
@@ -331,6 +348,7 @@ impl QuickEntryDialog {
             .unwrap_or_default();
 
         let view_for_cat = cx.entity().clone();
+        let view_for_add_cat = cx.entity().clone();
         let cat_select = NativeSelect::new("quick-entry-category-select")
             .boxed(true)
             .value(selected_category)
@@ -338,6 +356,20 @@ impl QuickEntryDialog {
                 category_options
                     .into_iter()
                     .map(|cat| NativeSelectOption::new(cat.clone(), cat)),
+            )
+            .footer_action(
+                umuryango_i18n::t(locale, "money_page.add_new_category_action"),
+                Some(AppIcon::Add),
+                move |window, cx| {
+                    view_for_add_cat.update(cx, |this, cx| {
+                        this.open_money_category_dialog(
+                            "quick-entry-add-cat-modal".to_string(),
+                            active_kind,
+                            window,
+                            cx,
+                        );
+                    });
+                },
             )
             .theme(theme)
             .on_change(move |val, _window, cx| {
@@ -348,13 +380,12 @@ impl QuickEntryDialog {
                 });
             });
 
-        let amount_label = format!(
-            "{} (RWF)",
-            to_preset_uppercase(&umuryango_i18n::t(locale, "transactions.amount"))
-        );
+        let title_label = umuryango_i18n::t(locale, "money_page.modal_title_label");
+        let amount_label = to_preset_uppercase(&umuryango_i18n::t(locale, "transactions.amount"));
         let category_label = umuryango_i18n::t(locale, "money_page.col_category");
-        let item_label = umuryango_i18n::t(locale, "money_page.modal_item_label");
         let wallet_label = umuryango_i18n::t(locale, "money_page.modal_wallet_label");
+        let show_actor_picker = state.is_family_admin();
+        let can_create_wallet = state.can_create_wallet();
 
         div()
             .w_full()
@@ -363,7 +394,21 @@ impl QuickEntryDialog {
             .flex()
             .flex_col()
             .gap(px(18.0))
-            // Row 1: AMOUNT (RWF) + CATEGORY
+            // 1. TITLE
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.0))
+                    .child(Self::render_field_label(title_label, theme))
+                    .child(Self::render_boxed_input(
+                        "quick-entry-description-input",
+                        &inputs.description,
+                        theme,
+                    )),
+            )
+            // 2. AMOUNT (RWF MoneyInput) + 3. CATEGORY (+ Add New Category footer action)
             .child(
                 div()
                     .w_full()
@@ -379,11 +424,10 @@ impl QuickEntryDialog {
                             .flex_col()
                             .gap(px(8.0))
                             .child(Self::render_field_label(amount_label, theme))
-                            .child(Self::render_boxed_input(
-                                "quick-entry-amount-input",
-                                &inputs.amount,
-                                theme,
-                            )),
+                            .child(
+                                MoneyInput::new("quick-entry-amount-input", &inputs.amount)
+                                    .theme(theme),
+                            ),
                     )
                     .child(
                         div()
@@ -396,21 +440,7 @@ impl QuickEntryDialog {
                             .child(cat_select),
                     ),
             )
-            // Row 2: ITEM / DESCRIPTION
-            .child(
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.0))
-                    .child(Self::render_field_label(item_label, theme))
-                    .child(Self::render_boxed_input(
-                        "quick-entry-description-input",
-                        &inputs.description,
-                        theme,
-                    )),
-            )
-            // Row 3: [AUTHORIZED BY / ADDED BY in Family scope] + WALLET
+            // 4. WALLET (+ Add New Wallet when permitted) + 5. FAMILY MEMBER (admin-only)
             .child(
                 div()
                     .w_full()
@@ -418,28 +448,30 @@ impl QuickEntryDialog {
                     .flex_row()
                     .flex_wrap()
                     .gap(px(16.0))
-                    .children(is_family.then(|| {
-                        let actor_label = if form.mode == QuickEntryMode::Expense {
-                            umuryango_i18n::t(locale, "money_page.modal_authorized_by_label")
-                        } else {
-                            umuryango_i18n::t(locale, "money_page.modal_added_by_label")
-                        };
-                        Self::render_actor_select_col(state, form, actor_label, locale, theme, cx)
-                    }))
                     .child(Self::render_wallet_select_col(
                         "quick-entry-wallet-select",
                         wallet_label,
                         form.source_wallet_id,
                         wallets,
                         false,
+                        can_create_wallet,
                         locale,
                         theme,
                         cx,
-                    )),
+                    ))
+                    .children(show_actor_picker.then(|| {
+                        let actor_label = if form.mode == QuickEntryMode::Expense {
+                            umuryango_i18n::t(locale, "money_page.modal_authorized_by_label")
+                        } else {
+                            umuryango_i18n::t(locale, "money_page.modal_added_by_label")
+                        };
+                        Self::render_actor_select_col(state, form, actor_label, locale, theme, cx)
+                    })),
             )
     }
 
     fn render_handover_body(
+        state: &AppState,
         form: &QuickEntryForm,
         inputs: &QuickEntryInputs,
         wallets: &[Wallet],
@@ -453,11 +485,9 @@ impl QuickEntryDialog {
             locale,
             "transactions.destination_wallet",
         ));
-        let amount_label = format!(
-            "{} (RWF)",
-            to_preset_uppercase(&umuryango_i18n::t(locale, "transactions.amount"))
-        );
-        let desc_label = umuryango_i18n::t(locale, "money_page.modal_item_label");
+        let amount_label = to_preset_uppercase(&umuryango_i18n::t(locale, "transactions.amount"));
+        let desc_label = umuryango_i18n::t(locale, "money_page.modal_title_label");
+        let can_create_wallet = state.can_create_wallet();
 
         div()
             .w_full()
@@ -479,6 +509,7 @@ impl QuickEntryDialog {
                         form.source_wallet_id,
                         wallets,
                         false,
+                        can_create_wallet,
                         locale,
                         theme,
                         cx,
@@ -489,6 +520,7 @@ impl QuickEntryDialog {
                         form.destination_wallet_id,
                         wallets,
                         true,
+                        can_create_wallet,
                         locale,
                         theme,
                         cx,
@@ -501,11 +533,9 @@ impl QuickEntryDialog {
                     .flex_col()
                     .gap(px(8.0))
                     .child(Self::render_field_label(amount_label, theme))
-                    .child(Self::render_boxed_input(
-                        "quick-entry-handover-amount",
-                        &inputs.amount,
-                        theme,
-                    )),
+                    .child(
+                        MoneyInput::new("quick-entry-handover-amount", &inputs.amount).theme(theme),
+                    ),
             )
             .child(
                 div()
@@ -593,6 +623,7 @@ impl QuickEntryDialog {
         selected_id: Option<Uuid>,
         wallets: &[Wallet],
         is_destination: bool,
+        can_create_wallet: bool,
         locale: Locale,
         theme: &SemanticTheme,
         cx: &Context<RootView>,
@@ -617,7 +648,7 @@ impl QuickEntryDialog {
                         .truncate()
                         .child(umuryango_i18n::t(locale, "wallets.no_wallets")),
                 )
-                .child(
+                .children(can_create_wallet.then(|| {
                     Button::new(format!("{select_id}-create-wallet"))
                         .outline()
                         .size(ButtonSize::Xs)
@@ -625,10 +656,9 @@ impl QuickEntryDialog {
                         .label(umuryango_i18n::t(locale, "wallets.create_wallet"))
                         .theme(theme)
                         .on_click(cx.listener(|this, _, window, cx| {
-                            this.close_quick_entry(cx);
                             this.open_modal(ActiveModal::AddWallet, window, cx);
-                        })),
-                )
+                        }))
+                }))
                 .into_any_element()
         } else {
             let active_id = selected_id.or_else(|| wallets.first().map(|w| w.id));
@@ -657,6 +687,18 @@ impl QuickEntryDialog {
                         });
                     }
                 });
+            if can_create_wallet {
+                let view_for_add_wallet = cx.entity().clone();
+                select = select.footer_action(
+                    umuryango_i18n::t(locale, "wallets.add_new_wallet_action"),
+                    Some(AppIcon::Add),
+                    move |window, cx| {
+                        view_for_add_wallet.update(cx, |this, cx| {
+                            this.open_modal(ActiveModal::AddWallet, window, cx);
+                        });
+                    },
+                );
+            }
             if let Some(wid) = active_id {
                 select = select.value(wid.to_string());
             }
@@ -728,11 +770,11 @@ impl QuickEntryDialog {
         form: &QuickEntryForm,
         scope: &LedgerScope,
         actor_id: Uuid,
+        is_family_admin: bool,
         locale: Locale,
     ) -> Result<Transaction, String> {
-        let cleaned = form.amount_input.trim().replace([',', ' '], "");
-        let amount = Decimal::from_str(&cleaned)
-            .map_err(|_| umuryango_i18n::t(locale, "errors.invalid_amount"))?;
+        let amount = parse_money_decimal(&form.amount_input)
+            .ok_or_else(|| umuryango_i18n::t(locale, "errors.invalid_amount"))?;
         if amount <= Decimal::ZERO {
             return Err(umuryango_i18n::t(locale, "errors.invalid_amount"));
         }
@@ -774,7 +816,7 @@ impl QuickEntryDialog {
             form.category.clone()
         };
 
-        let effective_actor = if scope.is_family() {
+        let effective_actor = if scope.is_family() && is_family_admin {
             form.authorized_by.unwrap_or(actor_id)
         } else {
             actor_id
@@ -800,5 +842,44 @@ impl QuickEntryDialog {
             tx_date: now,
             created_at: now,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_transaction_parses_comma_amounts_and_enforces_admin_actor_override() {
+        let family_id = Uuid::new_v4();
+        let admin_id = Uuid::new_v4();
+        let member_id = Uuid::new_v4();
+        let wallet_id = Uuid::new_v4();
+        let family_scope = LedgerScope::Family { family_id };
+
+        let form = QuickEntryForm {
+            mode: QuickEntryMode::Expense,
+            source_wallet_id: Some(wallet_id),
+            amount_input: "1,000,000".to_string(),
+            category: "School Fees".to_string(),
+            description: "Term 1 tuition".to_string(),
+            authorized_by: Some(member_id),
+            ..Default::default()
+        };
+
+        // Family Admin can assign another family member as authorized_by
+        let admin_tx =
+            QuickEntryDialog::build_transaction(&form, &family_scope, admin_id, true, Locale::En)
+                .expect("admin quick entry builds");
+        assert_eq!(admin_tx.amount, Decimal::new(1_000_000, 0));
+        assert_eq!(admin_tx.authorized_by, member_id);
+        assert_eq!(admin_tx.description.as_deref(), Some("Term 1 tuition"));
+
+        // Non-admin member always resolves authorized_by to their own actor_id
+        let other_id = Uuid::new_v4();
+        let member_tx =
+            QuickEntryDialog::build_transaction(&form, &family_scope, other_id, false, Locale::En)
+                .expect("member quick entry builds");
+        assert_eq!(member_tx.authorized_by, other_id);
     }
 }

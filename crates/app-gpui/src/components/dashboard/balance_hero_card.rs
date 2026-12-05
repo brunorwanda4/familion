@@ -1,4 +1,7 @@
-use gpui_kit::{FontWeight, Hsla, IntoElement, ParentElement, Styled, div, px};
+use gpui_kit::{
+    App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, Window, div, px,
+};
 
 use crate::theme::SemanticTheme;
 
@@ -19,6 +22,8 @@ pub struct BalanceHeroData {
     pub savings_is_positive: bool,
 }
 
+type TileClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+
 /// Top balance summary card with 3 inline stat tiles (`Income`, `Expenses`, `Savings`).
 pub struct BalanceHeroCard;
 
@@ -37,6 +42,29 @@ impl BalanceHeroCard {
         centered_tiles: bool,
         is_mobile: bool,
         theme: &SemanticTheme,
+    ) -> impl IntoElement + use<> {
+        Self::render_interactive(
+            "hero",
+            data,
+            period_badge,
+            centered_tiles,
+            is_mobile,
+            theme,
+            None,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_interactive(
+        id_prefix: &'static str,
+        data: &BalanceHeroData,
+        period_badge: Option<&str>,
+        centered_tiles: bool,
+        is_mobile: bool,
+        theme: &SemanticTheme,
+        on_income_click: Option<TileClickHandler>,
+        on_expense_click: Option<TileClickHandler>,
     ) -> impl IntoElement + use<> {
         let pad = if is_mobile { 16.0 } else { 20.0 };
         let savings_sub_color = if data.savings_is_positive {
@@ -113,6 +141,7 @@ impl BalanceHeroCard {
                     .grid_cols(3)
                     .gap(px(if is_mobile { 8.0 } else { 12.0 }))
                     .child(render_stat_tile(
+                        Some(ElementId::Name(format!("{id_prefix}-income-tile").into())),
                         &data.income_label,
                         &data.income_value_text,
                         &data.income_sub_text,
@@ -121,8 +150,10 @@ impl BalanceHeroCard {
                         centered_tiles,
                         is_mobile,
                         theme,
+                        on_income_click,
                     ))
                     .child(render_stat_tile(
+                        Some(ElementId::Name(format!("{id_prefix}-expense-tile").into())),
                         &data.expenses_label,
                         &data.expenses_value_text,
                         &data.expenses_sub_text,
@@ -131,8 +162,10 @@ impl BalanceHeroCard {
                         centered_tiles,
                         is_mobile,
                         theme,
+                        on_expense_click,
                     ))
                     .child(render_stat_tile(
+                        None,
                         &data.savings_label,
                         &data.savings_value_text,
                         &data.savings_sub_text,
@@ -141,6 +174,7 @@ impl BalanceHeroCard {
                         centered_tiles,
                         is_mobile,
                         theme,
+                        None,
                     )),
             )
     }
@@ -148,6 +182,7 @@ impl BalanceHeroCard {
 
 #[allow(clippy::too_many_arguments)]
 fn render_stat_tile(
+    tile_id: Option<ElementId>,
     label: &str,
     value: &str,
     sub: &str,
@@ -156,6 +191,7 @@ fn render_stat_tile(
     centered: bool,
     is_mobile: bool,
     theme: &SemanticTheme,
+    on_click: Option<TileClickHandler>,
 ) -> impl IntoElement + use<> {
     let mut label_el = div()
         .w_full()
@@ -207,5 +243,14 @@ fn render_stat_tile(
         tile = tile.child(sub_el);
     }
 
-    tile
+    if let (Some(tid), Some(handler)) = (tile_id, on_click) {
+        let hover_border = value_color.opacity(0.75);
+        tile.id(tid)
+            .cursor_pointer()
+            .hover(move |s| s.border_color(hover_border))
+            .on_click(move |ev, win, cx| handler(ev, win, cx))
+            .into_any_element()
+    } else {
+        tile.into_any_element()
+    }
 }

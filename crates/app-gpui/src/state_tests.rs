@@ -1,5 +1,7 @@
 use super::*;
-use umuryango_core_domain::models::{CategoryKind, MoneyCategory, User, UserNotificationView};
+use umuryango_core_domain::models::{
+    CategoryKind, MoneyCategory, User, UserNotificationView, WalletChannel,
+};
 
 #[test]
 fn test_default_state_has_no_fake_seed_data() {

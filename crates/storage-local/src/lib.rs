@@ -225,6 +225,7 @@ mod tests {
             paid_to: Some("Vendor".to_string()),
             receipt_url: None,
             tx_date: Some(Utc::now()),
+            authorized_by: None,
         };
 
         let queue_id = queue.enqueue(&mutation).expect("enqueue failed");

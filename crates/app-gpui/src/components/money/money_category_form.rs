@@ -90,6 +90,31 @@ impl MoneyCategoryForm {
         theme: &SemanticTheme,
         cx: &Context<RootView>,
     ) -> impl IntoElement {
+        Self::render_inner(id, default_kind, state, inputs, true, theme, cx)
+    }
+
+    /// Renders only the floating `AlertDialog` without a visible trigger button
+    /// (e.g. triggered programmatically from the Quick Entry category dropdown).
+    pub fn render_dialog_only(
+        id: impl Into<ElementId>,
+        default_kind: CategoryKind,
+        state: &AppState,
+        inputs: &MoneyCategoryInputs,
+        theme: &SemanticTheme,
+        cx: &Context<RootView>,
+    ) -> impl IntoElement {
+        Self::render_inner(id, default_kind, state, inputs, false, theme, cx)
+    }
+
+    fn render_inner(
+        id: impl Into<ElementId>,
+        default_kind: CategoryKind,
+        state: &AppState,
+        inputs: &MoneyCategoryInputs,
+        with_trigger: bool,
+        theme: &SemanticTheme,
+        cx: &Context<RootView>,
+    ) -> impl IntoElement {
         let elem_id: ElementId = id.into();
         let dialog_key = format!("{elem_id}");
         let is_open = state.active_category_dialog.as_deref() == Some(dialog_key.as_str());
@@ -118,15 +143,6 @@ impl MoneyCategoryForm {
         } else {
             t(locale, "common.save")
         };
-
-        let trigger = AlertDialogTrigger::new(format!("{dialog_key}-trigger")).child(
-            Button::new(format!("{dialog_key}-btn"))
-                .outline()
-                .size(ButtonSize::Sm)
-                .icon_start(AppIcon::Add)
-                .label(t(locale, "money_page.add_category_btn"))
-                .theme(theme),
-        );
 
         let content = AlertDialogContent::new(format!("{dialog_key}-content"))
             .theme(theme)
@@ -235,23 +251,34 @@ impl MoneyCategoryForm {
                     ),
             );
 
-        div().id(elem_id.clone()).child(
-            AlertDialog::new(format!("{dialog_key}-dialog"))
-                .open(is_open)
-                .dismiss_on_backdrop(true)
-                .on_open_change(move |next_open, window, cx| {
-                    let key = dialog_key_for_open.clone();
-                    view_open.update(cx, |this, cx| {
-                        if *next_open {
-                            this.open_money_category_dialog(key, default_kind, window, cx);
-                        } else {
-                            this.close_money_category_dialog(Some(window), cx);
-                        }
-                    });
-                })
-                .trigger(trigger)
-                .content(content),
-        )
+        let mut dialog = AlertDialog::new(format!("{dialog_key}-dialog"))
+            .open(is_open)
+            .dismiss_on_backdrop(true)
+            .on_open_change(move |next_open, window, cx| {
+                let key = dialog_key_for_open.clone();
+                view_open.update(cx, |this, cx| {
+                    if *next_open {
+                        this.open_money_category_dialog(key, default_kind, window, cx);
+                    } else {
+                        this.close_money_category_dialog(Some(window), cx);
+                    }
+                });
+            })
+            .content(content);
+
+        if with_trigger {
+            let trigger = AlertDialogTrigger::new(format!("{dialog_key}-trigger")).child(
+                Button::new(format!("{dialog_key}-btn"))
+                    .outline()
+                    .size(ButtonSize::Sm)
+                    .icon_start(AppIcon::Add)
+                    .label(t(locale, "money_page.add_category_btn"))
+                    .theme(theme),
+            );
+            dialog = dialog.trigger(trigger);
+        }
+
+        div().id(elem_id).child(dialog)
     }
 
     /// Validates category inputs and builds a [`MoneyCategory`] ready for database persistence
