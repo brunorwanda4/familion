@@ -202,7 +202,7 @@ impl RenderOnce for PopoverContent {
             .flex_col()
             .w(px(288.0))
             .gap(px(16.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(PresetRadius::MD)
             .bg(tokens.popover)
             .p(px(16.0))
             .font_family(FONT_FAMILY)

@@ -4,8 +4,11 @@ impl ApiEndpoints {
     pub const LOGIN: &'static str = "/api/v1/auth/login";
     pub const REGISTER: &'static str = "/api/v1/auth/register";
     pub const ME: &'static str = "/api/v1/auth/me";
+    pub const PROFILE: &'static str = "/api/v1/auth/profile";
+    pub const DEVICES: &'static str = "/api/v1/auth/devices";
     pub const CHECK_PHONE: &'static str = "/api/v1/auth/check-phone";
     pub const GOOGLE_START: &'static str = "/api/v1/auth/google/start";
+    pub const GOOGLE_LINK_START: &'static str = "/api/v1/auth/google/link/start";
     pub const GOOGLE_POLL: &'static str = "/api/v1/auth/google/poll";
     pub const FAMILIES: &'static str = "/api/v1/families";
     pub const WALLETS: &'static str = "/api/v1/wallets";

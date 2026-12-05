@@ -307,6 +307,7 @@ fn personal_snapshot_applies_tx_filter_and_lists_real_families_and_invites() {
         role: FamilyRole::Head,
         relationship_role: Some("father".to_string()),
         invite_code: Some("HK0N".to_string()),
+        created_by: None,
         joined_at: now,
     });
 

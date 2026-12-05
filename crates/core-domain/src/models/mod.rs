@@ -4,6 +4,7 @@ pub mod loan;
 pub mod plan;
 pub mod project;
 pub mod recurring;
+pub mod settings;
 pub mod transaction;
 pub mod user;
 pub mod wallet;
@@ -17,6 +18,10 @@ pub use loan::{Loan, LoanDirection, LoanStatus};
 pub use plan::FuturePlan;
 pub use project::{Project, ProjectStatus};
 pub use recurring::{RecurringFrequency, RecurringRule};
+pub use settings::{
+    NotificationPreferences, RegisterDeviceRequest, ThemePreferenceMode, UpdateFamilyRequest,
+    UpdateProfileRequest, UserDeviceView,
+};
 pub use transaction::{Transaction, TransactionType};
 pub use user::User;
 pub use wallet::{Wallet, WalletChannel};

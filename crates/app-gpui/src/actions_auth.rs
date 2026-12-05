@@ -137,6 +137,7 @@ impl RootView {
         self.sync_default_wallets();
         cx.notify();
         self.refresh_active_scope(cx);
+        self.register_current_device(cx);
     }
 
     pub fn switch_to_personal_scope(&mut self, cx: &mut Context<Self>) {
@@ -190,6 +191,7 @@ impl RootView {
         self.onboarding_inputs.clear_all(window, cx);
         self.quick_entry_inputs.reset(window, cx);
         self.entity_modal_inputs.reset(window, cx);
+        self.settings_inputs.clear_all(window, cx);
         self.state
             .set_toast(umuryango_i18n::t(locale, "auth.logged_out"), false);
         cx.notify();
@@ -298,6 +300,7 @@ impl RootView {
                         {
                             this.state.save_session_to_db(&locked);
                         }
+                        this.register_current_device(cx);
                     }
                     Err(err) => {
                         if err.is_unauthorized() {
@@ -529,6 +532,14 @@ impl RootView {
             .and_then(|u| u.avatar_url.clone())
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
+        let user_email = auth
+            .user
+            .as_ref()
+            .and_then(|u| u.email.as_deref())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        let user_birth_date = auth.user.as_ref().and_then(|u| u.birth_date);
 
         if let Some(loc) = auth
             .user
@@ -544,6 +555,9 @@ impl RootView {
         self.state.user_phone = user_phone;
         self.state.user_gender = user_gender;
         self.state.user_avatar_url = user_avatar_url;
+        self.state.user_email = user_email;
+        self.state.user_birth_date = user_birth_date;
+        self.state.settings_inputs_dirty = true;
         self.state.auth_token = Some(auth.token);
         self.state.is_authenticated = true;
         self.state.auth_mode_register = false;

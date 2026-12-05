@@ -68,6 +68,8 @@ pub struct GooglePollResponse {
     #[serde(default)]
     pub google_profile: Option<GoogleProfilePrefill>,
     #[serde(default)]
+    pub linked_user: Option<User>,
+    #[serde(default)]
     pub error: Option<String>,
 }
 
@@ -103,6 +105,22 @@ impl ApiClient {
         preferred_locale: Option<Locale>,
     ) -> Result<GoogleStartResponse, ApiClientError> {
         let url = format!("{}{}", self.base_url, ApiEndpoints::GOOGLE_START);
+        let req = GoogleStartRequest { preferred_locale };
+        let resp = self
+            .http
+            .post(&url)
+            .headers(self.build_headers(None).await)
+            .json(&req)
+            .send()
+            .await?;
+        Self::handle_response(resp).await
+    }
+
+    pub async fn start_google_link(
+        &self,
+        preferred_locale: Option<Locale>,
+    ) -> Result<GoogleStartResponse, ApiClientError> {
+        let url = format!("{}{}", self.base_url, ApiEndpoints::GOOGLE_LINK_START);
         let req = GoogleStartRequest { preferred_locale };
         let resp = self
             .http
@@ -168,6 +186,7 @@ mod tests {
         assert!(!poll_resp.is_new_account);
         assert!(!poll_resp.needs_registration);
         assert!(poll_resp.google_profile.is_none());
+        assert!(poll_resp.linked_user.is_none());
 
         let reg_poll_resp: GooglePollResponse = serde_json::from_str(
             r#"{"status":"needs_registration","needs_registration":true,"google_profile":{"full_name":"Bruno","email":"bruno@gmail.com","avatar_url":"https://lh3.googleusercontent.com/a/bruno","google_signup_token":"tok"}}"#,

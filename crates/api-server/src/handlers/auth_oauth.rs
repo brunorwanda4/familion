@@ -3,6 +3,7 @@ use chrono::{Duration, NaiveDate, Utc};
 use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use umuryango_core_domain::models::User;
 use umuryango_i18n::Locale;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
@@ -11,6 +12,7 @@ use crate::error::{ApiError, LocalizedErrorResponse};
 use crate::handlers::auth::{
     AuthResponse, AuthUserRecord, load_auth_response_for_user, normalize_phone,
 };
+use crate::handlers::profile::{OAuthHtmlOutcome, link_google_email_to_user, oauth_html_page};
 use crate::middleware::RequestLocale;
 use crate::state::{
     AppState, GoogleOAuthConfig, GoogleOAuthSessionEntry, GoogleOAuthSessionStatus,
@@ -64,6 +66,8 @@ pub struct GooglePollResponse {
     pub needs_registration: bool,
     #[serde(default)]
     pub google_profile: Option<GoogleProfilePrefill>,
+    #[serde(default)]
+    pub linked_user: Option<User>,
     #[serde(default)]
     pub error: Option<String>,
 }
@@ -123,13 +127,13 @@ struct GoogleTokenResponse {
 }
 
 #[derive(Debug, Deserialize)]
-struct GoogleUserInfo {
-    sub: String,
-    email: Option<String>,
-    name: Option<String>,
-    given_name: Option<String>,
-    family_name: Option<String>,
-    picture: Option<String>,
+pub(crate) struct GoogleUserInfo {
+    pub(crate) sub: String,
+    pub(crate) email: Option<String>,
+    pub(crate) name: Option<String>,
+    pub(crate) given_name: Option<String>,
+    pub(crate) family_name: Option<String>,
+    pub(crate) picture: Option<String>,
 }
 
 fn clean_non_empty(value: Option<&str>) -> Option<String> {
@@ -158,12 +162,6 @@ enum GoogleCallbackOutcome {
     NeedsRegistration(GoogleProfilePrefill),
 }
 
-enum OAuthHtmlOutcome {
-    SignInSuccess,
-    NeedsRegistration,
-    Failed,
-}
-
 fn percent_encode(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for byte in input.as_bytes() {
@@ -189,125 +187,11 @@ pub fn build_google_authorize_url(config: &GoogleOAuthConfig, state: &str) -> St
     )
 }
 
-fn prune_stale_oauth_sessions(state: &AppState) {
+pub(crate) fn prune_stale_oauth_sessions(state: &AppState) {
     let cutoff = Utc::now() - Duration::minutes(15);
     state
         .google_oauth_sessions
         .retain(|_, entry| entry.created_at > cutoff);
-}
-
-fn oauth_html_page(locale: Locale, outcome: OAuthHtmlOutcome, detail: &str) -> HttpResponse {
-    let (title, heading, subtitle, accent, is_ok) = match outcome {
-        OAuthHtmlOutcome::SignInSuccess => {
-            if locale == Locale::Rw {
-                (
-                    "Kwinjira na Google byagenze neza",
-                    "MWINJIYE NEZA",
-                    "Mushobora gufunga iyi paji mukagaruka muri Familion.",
-                    "#2a9d8f",
-                    true,
-                )
-            } else {
-                (
-                    "Google Sign-In Successful",
-                    "SIGN-IN COMPLETE",
-                    "You can close this browser tab and return to Familion.",
-                    "#2a9d8f",
-                    true,
-                )
-            }
-        }
-        OAuthHtmlOutcome::NeedsRegistration => {
-            if locale == Locale::Rw {
-                (
-                    "Konti ya Google yemejwe",
-                    "RANGIZA KWIYANDIKISHA",
-                    "Nta konti isanzwe yabonetse. Subira muri Familion wuzuze intambwe zo gufungura konti.",
-                    "#2a9d8f",
-                    true,
-                )
-            } else {
-                (
-                    "Google Verified",
-                    "COMPLETE REGISTRATION",
-                    "No existing account was found. Return to Familion to complete your registration steps.",
-                    "#2a9d8f",
-                    true,
-                )
-            }
-        }
-        OAuthHtmlOutcome::Failed => {
-            if locale == Locale::Rw {
-                (
-                    "Kwinjira na Google byanze",
-                    "KWINJIRA BYANZE",
-                    detail,
-                    "#e5383b",
-                    false,
-                )
-            } else {
-                (
-                    "Google Sign-In Failed",
-                    "SIGN-IN FAILED",
-                    detail,
-                    "#e5383b",
-                    false,
-                )
-            }
-        }
-    };
-
-    let html = format!(
-        r#"<!DOCTYPE html>
-<html lang="{lang}">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{title}</title>
-  <style>
-    body {{
-      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-      background: #0b090a; color: #ffffff; font-family: system-ui, -apple-system, sans-serif;
-      padding: 24px; box-sizing: border-box;
-    }}
-    .card {{
-      max-width: 420px; width: 100%; background: #161a1d; border: 1px solid #2b292a;
-      border-radius: 14px; padding: 28px; text-align: center;
-    }}
-    .badge {{
-      display: inline-block; padding: 6px 12px; border-radius: 999px;
-      font-size: 12px; font-weight: 700; letter-spacing: 0.08em;
-      background: {accent}22; color: {accent}; border: 1px solid {accent}55;
-      margin-bottom: 14px;
-    }}
-    h1 {{ margin: 0 0 10px; font-size: 20px; letter-spacing: 0.05em; }}
-    p {{ margin: 0; color: #b1a7a6; font-size: 14px; line-height: 1.5; }}
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div class="badge">FAMILION</div>
-    <h1>{heading}</h1>
-    <p>{subtitle}</p>
-  </div>
-</body>
-</html>"#,
-        lang = locale.as_str(),
-        title = title,
-        heading = heading,
-        subtitle = subtitle,
-        accent = accent,
-    );
-
-    if is_ok {
-        HttpResponse::Ok()
-            .content_type("text/html; charset=utf-8")
-            .body(html)
-    } else {
-        HttpResponse::BadRequest()
-            .content_type("text/html; charset=utf-8")
-            .body(html)
-    }
 }
 
 /// Check if an account already exists for the supplied phone number
@@ -394,6 +278,7 @@ pub async fn google_start(
         GoogleOAuthSessionEntry {
             locale: loc,
             created_at: Utc::now(),
+            link_user_id: None,
             status: GoogleOAuthSessionStatus::Pending,
         },
     );
@@ -519,7 +404,7 @@ async fn resolve_google_user(
     ))
 }
 
-/// Google OAuth 2.0 callback handler completing code exchange and signing in the user
+/// Google OAuth 2.0 callback handler completing code exchange and signing in or linking email
 #[utoipa::path(
     get,
     path = "/api/v1/auth/google/callback",
@@ -540,8 +425,8 @@ pub async fn google_callback(
         return oauth_html_page(locale.0, OAuthHtmlOutcome::Failed, &msg);
     };
 
-    let loc = match data.google_oauth_sessions.get(state) {
-        Some(entry) => entry.locale,
+    let (loc, link_user_id) = match data.google_oauth_sessions.get(state) {
+        Some(entry) => (entry.locale, entry.link_user_id),
         None => {
             let msg = umuryango_i18n::t(locale.0, "auth.google_auth_failed");
             return oauth_html_page(locale.0, OAuthHtmlOutcome::Failed, &msg);
@@ -632,6 +517,28 @@ pub async fn google_callback(
         }
     };
 
+    if let Some(target_user_id) = link_user_id {
+        match link_google_email_to_user(&data.db, target_user_id, user_info, loc).await {
+            Ok(updated_user) => {
+                if let Some(mut entry) = data.google_oauth_sessions.get_mut(state) {
+                    entry.status = GoogleOAuthSessionStatus::Linked(updated_user);
+                }
+                return oauth_html_page(loc, OAuthHtmlOutcome::EmailLinkedSuccess, "");
+            }
+            Err(err) => {
+                let msg = match &err.kind {
+                    crate::error::ApiErrorKind::Conflict(m)
+                    | crate::error::ApiErrorKind::Forbidden(m) => m.clone(),
+                    _ => umuryango_i18n::t(loc, "auth.google_auth_failed"),
+                };
+                if let Some(mut entry) = data.google_oauth_sessions.get_mut(state) {
+                    entry.status = GoogleOAuthSessionStatus::Failed(msg.clone());
+                }
+                return oauth_html_page(loc, OAuthHtmlOutcome::Failed, &msg);
+            }
+        }
+    }
+
     match resolve_google_user(&data.db, &data.jwt_secret, user_info, loc).await {
         Ok(GoogleCallbackOutcome::Authenticated(auth)) => {
             if let Some(mut entry) = data.google_oauth_sessions.get_mut(state) {
@@ -661,7 +568,7 @@ pub async fn google_callback(
     }
 }
 
-/// Poll Google OAuth 2.0 sign-in progress using the `state` token returned by `/auth/google/start`
+/// Poll Google OAuth 2.0 progress using the `state` token returned by `/auth/google/start` or `/auth/google/link/start`
 #[utoipa::path(
     get,
     path = "/api/v1/auth/google/poll",
@@ -691,6 +598,7 @@ pub async fn google_poll(
             is_new_account: false,
             needs_registration: false,
             google_profile: None,
+            linked_user: None,
             error: None,
         })),
         GoogleOAuthSessionStatus::Completed {
@@ -704,6 +612,7 @@ pub async fn google_poll(
                 is_new_account,
                 needs_registration: false,
                 google_profile: None,
+                linked_user: None,
                 error: None,
             }))
         }
@@ -715,6 +624,19 @@ pub async fn google_poll(
                 is_new_account: false,
                 needs_registration: true,
                 google_profile: Some(prefill),
+                linked_user: None,
+                error: None,
+            }))
+        }
+        GoogleOAuthSessionStatus::Linked(user) => {
+            data.google_oauth_sessions.remove(key);
+            Ok(HttpResponse::Ok().json(GooglePollResponse {
+                status: "linked".to_string(),
+                auth: None,
+                is_new_account: false,
+                needs_registration: false,
+                google_profile: None,
+                linked_user: Some(user),
                 error: None,
             }))
         }
@@ -726,6 +648,7 @@ pub async fn google_poll(
                 is_new_account: false,
                 needs_registration: false,
                 google_profile: None,
+                linked_user: None,
                 error: Some(err),
             }))
         }
@@ -922,6 +845,7 @@ mod tests {
             GoogleOAuthSessionEntry {
                 locale: Locale::En,
                 created_at: Utc::now(),
+                link_user_id: None,
                 status: GoogleOAuthSessionStatus::NeedsRegistration(GoogleProfilePrefill {
                     full_name: "Bruno Hapiman".to_string(),
                     email: Some("bruno@gmail.com".to_string()),

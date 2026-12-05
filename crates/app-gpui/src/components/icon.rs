@@ -89,6 +89,15 @@ pub enum AppIcon {
     Members,
     Settings,
 
+    // Settings, Account & Devices
+    User,
+    Logout,
+    Crown,
+    Device,
+    Shield,
+    UserRemove,
+    UserPlus,
+
     // Actions & Controls
     Add,
     Income,
@@ -156,6 +165,13 @@ impl AppIcon {
             AppIcon::FuturePlans => "bullseye.svg",
             AppIcon::Members => "users.svg",
             AppIcon::Settings => "gear.svg",
+            AppIcon::User => "user.svg",
+            AppIcon::Logout => "right-from-bracket.svg",
+            AppIcon::Crown => "crown.svg",
+            AppIcon::Device => "laptop.svg",
+            AppIcon::Shield => "shield-halved.svg",
+            AppIcon::UserRemove => "user-xmark.svg",
+            AppIcon::UserPlus => "user-plus.svg",
             AppIcon::Add => "plus.svg",
             AppIcon::Income => "arrow-trend-up.svg",
             AppIcon::Expense => "arrow-trend-down.svg",
@@ -220,6 +236,13 @@ impl AppIcon {
             AppIcon::FuturePlans => "crates/app-gpui/assets/icons/fontawesome/bullseye.svg",
             AppIcon::Members => "crates/app-gpui/assets/icons/fontawesome/users.svg",
             AppIcon::Settings => "crates/app-gpui/assets/icons/fontawesome/gear.svg",
+            AppIcon::User => "crates/app-gpui/assets/icons/fontawesome/user.svg",
+            AppIcon::Logout => "crates/app-gpui/assets/icons/fontawesome/right-from-bracket.svg",
+            AppIcon::Crown => "crates/app-gpui/assets/icons/fontawesome/crown.svg",
+            AppIcon::Device => "crates/app-gpui/assets/icons/fontawesome/laptop.svg",
+            AppIcon::Shield => "crates/app-gpui/assets/icons/fontawesome/shield-halved.svg",
+            AppIcon::UserRemove => "crates/app-gpui/assets/icons/fontawesome/user-xmark.svg",
+            AppIcon::UserPlus => "crates/app-gpui/assets/icons/fontawesome/user-plus.svg",
             AppIcon::Add => "crates/app-gpui/assets/icons/fontawesome/plus.svg",
             AppIcon::Income => "crates/app-gpui/assets/icons/fontawesome/arrow-trend-up.svg",
             AppIcon::Expense => "crates/app-gpui/assets/icons/fontawesome/arrow-trend-down.svg",
@@ -437,6 +460,13 @@ mod tests {
         assert_eq!(AppIcon::WindowMinimize.file_name(), "window-minimize.svg");
         assert_eq!(AppIcon::WindowMaximize.file_name(), "window-maximize.svg");
         assert_eq!(AppIcon::WindowRestore.file_name(), "window-restore.svg");
+        assert_eq!(AppIcon::User.file_name(), "user.svg");
+        assert_eq!(AppIcon::Logout.file_name(), "right-from-bracket.svg");
+        assert_eq!(AppIcon::Crown.file_name(), "crown.svg");
+        assert_eq!(AppIcon::Device.file_name(), "laptop.svg");
+        assert_eq!(AppIcon::Shield.file_name(), "shield-halved.svg");
+        assert_eq!(AppIcon::UserRemove.file_name(), "user-xmark.svg");
+        assert_eq!(AppIcon::UserPlus.file_name(), "user-plus.svg");
     }
 
     #[test]

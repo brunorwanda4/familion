@@ -14,11 +14,13 @@ use crate::handlers::{
         self, CreateCategoryPayload, DeleteCategoryResponse, ListCategoriesQuery,
         UpdateCategoryPayload,
     },
+    devices,
     families::{
         self, CreateFamilyRequest, CreateFamilyResponse, FamilyMemberView, FamilyWithRole,
         InviteMemberRequest, JoinFamilyRequest, JoinFamilyResponse, UpdateMemberRoleRequest,
         UpdateMemberRoleResponse,
     },
+    family_admin, profile,
     projects::{
         self, AllocatePlanRequest, AllocatePlanResponse, CreateLoanRequest, CreatePlanRequest,
         CreateProjectRequest, ListLoansQuery, ListPlansQuery, ListProjectsQuery, RepayLoanRequest,
@@ -41,8 +43,9 @@ use crate::handlers::{
 use crate::state::GoogleProfilePrefill;
 use umuryango_core_domain::models::{
     CategoryKind, Family, FamilyMember, FamilyRole, FuturePlan, Loan, LoanDirection, LoanStatus,
-    MoneyCategory, PendingFamilyInvite, Project, ProjectStatus, Transaction, TransactionType, User,
-    Wallet, WalletChannel,
+    MoneyCategory, PendingFamilyInvite, Project, ProjectStatus, RegisterDeviceRequest, Transaction,
+    TransactionType, UpdateFamilyRequest, UpdateProfileRequest, User, UserDeviceView, Wallet,
+    WalletChannel,
 };
 use umuryango_core_domain::reporting::{CustodianWalletSummary, MothersReport};
 use umuryango_core_domain::scope::LedgerScope;
@@ -82,6 +85,11 @@ impl Modify for SecurityAddon {
         auth::login,
         auth::get_me,
         auth::update_locale,
+        profile::update_profile,
+        profile::google_link_start,
+        devices::list_devices,
+        devices::register_device,
+        devices::revoke_device,
         auth_oauth::check_phone,
         auth_oauth::google_start,
         auth_oauth::google_callback,
@@ -93,6 +101,8 @@ impl Modify for SecurityAddon {
         families::create_family,
         families::join_family,
         families::update_member_role,
+        family_admin::update_family,
+        family_admin::remove_family_member,
         wallets::list_wallets,
         wallets::create_wallet,
         categories::list_categories,
@@ -135,6 +145,10 @@ impl Modify for SecurityAddon {
             LoanDirection,
             LoanStatus,
             User,
+            UpdateProfileRequest,
+            UpdateFamilyRequest,
+            RegisterDeviceRequest,
+            UserDeviceView,
             Family,
             FamilyMember,
             FamilyMemberView,

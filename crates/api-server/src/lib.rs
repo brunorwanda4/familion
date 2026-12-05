@@ -47,7 +47,20 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
                     .route("/register", web::post().to(handlers::auth::register))
                     .route("/login", web::post().to(handlers::auth::login))
                     .route("/me", web::get().to(handlers::auth::get_me))
+                    .route(
+                        "/profile",
+                        web::patch().to(handlers::profile::update_profile),
+                    )
                     .route("/locale", web::patch().to(handlers::auth::update_locale))
+                    .route("/devices", web::get().to(handlers::devices::list_devices))
+                    .route(
+                        "/devices",
+                        web::post().to(handlers::devices::register_device),
+                    )
+                    .route(
+                        "/devices/{device_id}",
+                        web::delete().to(handlers::devices::revoke_device),
+                    )
                     .route(
                         "/check-phone",
                         web::post().to(handlers::auth_oauth::check_phone),
@@ -55,6 +68,10 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
                     .route(
                         "/google/start",
                         web::post().to(handlers::auth_oauth::google_start),
+                    )
+                    .route(
+                        "/google/link/start",
+                        web::post().to(handlers::profile::google_link_start),
                     )
                     .route(
                         "/google/callback",
@@ -75,6 +92,10 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
                     )
                     .route("/join", web::post().to(handlers::families::join_family))
                     .route(
+                        "/{family_id}",
+                        web::patch().to(handlers::family_admin::update_family),
+                    )
+                    .route(
                         "/{family_id}/members",
                         web::get().to(handlers::families::list_family_members),
                     )
@@ -85,6 +106,10 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
                     .route(
                         "/{family_id}/members/{member_id}/role",
                         web::patch().to(handlers::families::update_member_role),
+                    )
+                    .route(
+                        "/{family_id}/members/{member_id}",
+                        web::delete().to(handlers::family_admin::remove_family_member),
                     ),
             )
             .service(

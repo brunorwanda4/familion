@@ -1,7 +1,10 @@
 pub mod auth;
 pub mod auth_oauth;
 pub mod categories;
+pub mod devices;
 pub mod families;
+pub mod family_admin;
+pub mod profile;
 pub mod projects;
 pub mod releases;
 pub mod reports;

@@ -380,3 +380,32 @@ fn test_app_update_realtime_handling() {
         }
     }
 }
+
+#[test]
+fn settings_preferences_and_device_fingerprint_persist_to_sqlite() {
+    let db = crate::db_facade::LocalDatabase::open_in_memory().unwrap();
+    let mut state = AppState::default();
+    state.theme_preference = crate::state::ThemePreferenceMode::Dark;
+    state.notification_prefs = crate::state::NotificationPreferences {
+        transaction_alerts: false,
+        loan_and_handover_reminders: true,
+        update_alerts: false,
+        sound_enabled: true,
+    };
+    let fp = state.ensure_device_fingerprint(Some(&db));
+    assert!(!fp.is_empty());
+    state.save_settings_to_db(&db);
+
+    let mut restored = AppState::default();
+    restored.restore_settings_from_db(&db);
+    assert_eq!(
+        restored.theme_preference,
+        crate::state::ThemePreferenceMode::Dark
+    );
+    assert_eq!(restored.theme_mode, ThemeMode::Dark);
+    assert_eq!(restored.device_fingerprint, fp);
+    assert!(!restored.notification_prefs.transaction_alerts);
+    assert!(restored.notification_prefs.loan_and_handover_reminders);
+    assert!(!restored.notification_prefs.update_alerts);
+    assert!(restored.notification_prefs.sound_enabled);
+}

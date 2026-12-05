@@ -6,7 +6,7 @@
 //!    sub-switcher + `+` Quick Entry action bar on standalone `Loans`/`Plans` screens)
 //! 3. **Projects** (`Screen::Projects` in Family scope; `Screen::Plans` in Personal scope)
 //! 4. **Reports** (`Screen::Reports`)
-//! 5. **More** (toggles the slide-over `Sidebar` drawer and surfaces unread alerts)
+//! 5. **Settings** (`Screen::Settings` — profile, family leadership, preferences & devices)
 
 use gpui_kit::{
     Context, ElementId, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
@@ -25,7 +25,6 @@ use crate::theme::SemanticTheme;
 pub enum FooterTabAction {
     Navigate(Screen),
     OpenMoneyGroup,
-    ToggleSidebar,
 }
 
 /// Resolved descriptor for one of the 5 primary mobile footer tabs.
@@ -79,8 +78,6 @@ impl AppFooterModel {
             )
         };
 
-        let in_more_screens = matches!(current, Screen::Members | Screen::Settings);
-
         let tabs = [
             FooterTabSpec {
                 id: "footer-tab-home",
@@ -115,16 +112,12 @@ impl AppFooterModel {
                 action: FooterTabAction::Navigate(Screen::Reports),
             },
             FooterTabSpec {
-                id: "footer-tab-more",
-                label: t(loc, "nav.more"),
-                icon: if sidebar_open {
-                    AppIcon::Close
-                } else {
-                    AppIcon::Ellipsis
-                },
-                is_active: sidebar_open || in_more_screens,
-                badge_count: state.unread_notifications_count,
-                action: FooterTabAction::ToggleSidebar,
+                id: "footer-tab-settings",
+                label: t(loc, "nav.settings"),
+                icon: AppIcon::Settings,
+                is_active: !sidebar_open && current == Screen::Settings,
+                badge_count: 0,
+                action: FooterTabAction::Navigate(Screen::Settings),
             },
         ];
 
@@ -405,9 +398,6 @@ impl AppFooter {
                     this.state.money_expanded = true;
                     this.select_screen(target, cx);
                 }
-                FooterTabAction::ToggleSidebar => {
-                    this.toggle_sidebar(cx);
-                }
             }))
             // Icon capsule (solid crimson pill when active) + optional unread badge
             .child(
@@ -467,7 +457,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn family_footer_renders_home_money_projects_reports_more_in_both_locales() {
+    fn family_footer_renders_home_money_projects_reports_settings_in_both_locales() {
         let mut state = AppState {
             locale: Locale::En,
             active_scope: LedgerScope::Family {
@@ -483,7 +473,8 @@ mod tests {
         assert_eq!(en.tabs[1].label, "Money");
         assert_eq!(en.tabs[2].label, "Projects");
         assert_eq!(en.tabs[3].label, "Reports");
-        assert_eq!(en.tabs[4].label, "More");
+        assert_eq!(en.tabs[4].label, "Settings");
+        assert_eq!(en.tabs[4].icon, AppIcon::Settings);
         assert!(en.tabs[0].is_active);
         assert!(!en.show_money_subbar);
 
@@ -493,11 +484,11 @@ mod tests {
         assert_eq!(rw.tabs[1].label, "Amafaranga");
         assert_eq!(rw.tabs[2].label, "Imishinga");
         assert_eq!(rw.tabs[3].label, "Raporo");
-        assert_eq!(rw.tabs[4].label, "Ibindi");
+        assert_eq!(rw.tabs[4].label, "Igenamiterere");
     }
 
     #[test]
-    fn money_group_and_sidebar_more_states_track_active_tab_and_badges() {
+    fn money_group_and_settings_tab_track_active_states() {
         let mut state = AppState {
             locale: Locale::En,
             active_scope: LedgerScope::Family {
@@ -517,13 +508,18 @@ mod tests {
         let money = AppFooterModel::compute(&state);
         assert!(money.tabs[1].is_active);
         assert!(money.show_money_subbar);
-        assert_eq!(money.tabs[4].badge_count, 4);
+        assert_eq!(money.tabs[4].badge_count, 0);
+
+        state.current_screen = Screen::Settings;
+        let settings = AppFooterModel::compute(&state);
+        assert!(settings.tabs[4].is_active);
+        assert_eq!(settings.tabs[4].icon, AppIcon::Settings);
+        assert!(!settings.show_money_subbar);
 
         state.sidebar_open = true;
         let drawer_open = AppFooterModel::compute(&state);
         assert!(!drawer_open.tabs[1].is_active);
-        assert!(drawer_open.tabs[4].is_active);
-        assert_eq!(drawer_open.tabs[4].icon, AppIcon::Close);
+        assert!(!drawer_open.tabs[4].is_active);
         assert!(!drawer_open.show_money_subbar);
     }
 }

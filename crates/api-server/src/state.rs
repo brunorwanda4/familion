@@ -3,8 +3,10 @@ use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::sync::Arc;
+use umuryango_core_domain::models::User;
 use umuryango_i18n::Locale;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use crate::handlers::auth::AuthResponse;
 use crate::realtime::FamilyHub;
@@ -60,6 +62,7 @@ pub enum GoogleOAuthSessionStatus {
         is_new_account: bool,
     },
     NeedsRegistration(GoogleProfilePrefill),
+    Linked(User),
     Failed(String),
 }
 
@@ -67,6 +70,7 @@ pub enum GoogleOAuthSessionStatus {
 pub struct GoogleOAuthSessionEntry {
     pub locale: Locale,
     pub created_at: DateTime<Utc>,
+    pub link_user_id: Option<Uuid>,
     pub status: GoogleOAuthSessionStatus,
 }
 

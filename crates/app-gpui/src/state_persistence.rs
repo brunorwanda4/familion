@@ -13,15 +13,20 @@ use crate::db_facade::LocalDatabase;
 use crate::db_facade::{CacheRepository, RecurringRepository, SyncMutation, SyncQueueRepository};
 use crate::state::{
     AppState, AuthViewMode, CommitSubTab, MoneyCashflowFilter, MoneyLoanFilter,
-    MoneyRecurringFilter, MoneyTab, OnboardingStep, Screen,
+    MoneyRecurringFilter, MoneyTab, OnboardingStep, Screen, SettingsSubpage,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::state::{
-    SESSION_KEY_FAMILY_ID, SESSION_KEY_LOCALE, SESSION_KEY_TOKEN, SESSION_KEY_USER_AVATAR,
+    NotificationPreferences, SESSION_KEY_FAMILY_ID, SESSION_KEY_LOCALE, SESSION_KEY_TOKEN,
+    SESSION_KEY_USER_AVATAR, SESSION_KEY_USER_BIRTH_DATE, SESSION_KEY_USER_EMAIL,
     SESSION_KEY_USER_GENDER, SESSION_KEY_USER_ID, SESSION_KEY_USER_NAME, SESSION_KEY_USER_PHONE,
+    SETTINGS_KEY_DEVICE_FINGERPRINT, SETTINGS_KEY_NOTIFICATION_PREFS,
+    SETTINGS_KEY_THEME_PREFERENCE, ThemePreferenceMode,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::theme::{SemanticTheme, ThemeConfig, ThemeMode};
+#[cfg(not(target_arch = "wasm32"))]
+use chrono::NaiveDate;
 
 impl AppState {
     /// Reloads cached entities matching active scope from SQLite (never seeds fake records).
@@ -96,6 +101,15 @@ impl AppState {
                 SESSION_KEY_USER_AVATAR,
                 self.user_avatar_url.as_deref().unwrap_or(""),
             );
+            let _ = db.set_config(
+                SESSION_KEY_USER_EMAIL,
+                self.user_email.as_deref().unwrap_or(""),
+            );
+            let birth_str = self
+                .user_birth_date
+                .map(|d| d.format("%Y-%m-%d").to_string())
+                .unwrap_or_default();
+            let _ = db.set_config(SESSION_KEY_USER_BIRTH_DATE, &birth_str);
             let _ = db.set_config(SESSION_KEY_LOCALE, self.locale.as_str());
             let fam_val = self
                 .active_family_id
@@ -141,6 +155,17 @@ impl AppState {
             .flatten()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
+        let user_email = db
+            .get_config(SESSION_KEY_USER_EMAIL)
+            .ok()
+            .flatten()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let user_birth_date = db
+            .get_config(SESSION_KEY_USER_BIRTH_DATE)
+            .ok()
+            .flatten()
+            .and_then(|s| NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d").ok());
         if let Ok(Some(loc)) = db.get_config(SESSION_KEY_LOCALE) {
             self.locale = match loc.as_str() {
                 "en" => Locale::En,
@@ -158,6 +183,9 @@ impl AppState {
         self.user_phone = user_phone;
         self.user_gender = user_gender;
         self.user_avatar_url = user_avatar_url;
+        self.user_email = user_email;
+        self.user_birth_date = user_birth_date;
+        self.restore_settings_from_db(db);
         self.auth_token = Some(token.clone());
         self.is_authenticated = true;
         self.active_family_id = saved_family_id;
@@ -183,6 +211,8 @@ impl AppState {
             SESSION_KEY_USER_PHONE,
             SESSION_KEY_USER_GENDER,
             SESSION_KEY_USER_AVATAR,
+            SESSION_KEY_USER_EMAIL,
+            SESSION_KEY_USER_BIRTH_DATE,
             SESSION_KEY_FAMILY_ID,
         ] {
             let _ = db.set_config(key, "");
@@ -194,8 +224,23 @@ impl AppState {
         self.user_id = Uuid::nil();
         self.user_name.clear();
         self.user_phone.clear();
+        self.user_email = None;
+        self.user_birth_date = None;
         self.user_gender = "OTHER".to_string();
         self.user_avatar_url = None;
+        self.settings_subpage = SettingsSubpage::Main;
+        self.settings_return_screen = None;
+        self.settings_profile_name_draft.clear();
+        self.settings_profile_age_draft.clear();
+        self.settings_profile_phone_draft.clear();
+        self.settings_profile_gender_draft = "MALE".to_string();
+        self.settings_profile_google_link_pending = false;
+        self.settings_family_id = None;
+        self.settings_family_members.clear();
+        self.settings_family_name_draft.clear();
+        self.settings_family_desc_draft.clear();
+        self.settings_family_invite_phone.clear();
+        self.user_devices.clear();
         self.auth_token = None;
         self.is_authenticated = false;
         self.active_scope = LedgerScope::Personal {
@@ -440,5 +485,82 @@ impl AppState {
 
         self.transactions.insert(0, tx);
         Ok(())
+    }
+}
+
+impl AppState {
+    #[cfg(target_arch = "wasm32")]
+    pub fn ensure_device_fingerprint(&mut self, _db: Option<&LocalDatabase>) -> String {
+        if self.device_fingerprint.is_empty() {
+            self.device_fingerprint = Uuid::new_v4().to_string();
+        }
+        self.device_fingerprint.clone()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn ensure_device_fingerprint(&mut self, db: Option<&LocalDatabase>) -> String {
+        if !self.device_fingerprint.trim().is_empty() {
+            return self.device_fingerprint.clone();
+        }
+        if let Some(database) = db
+            && let Ok(Some(saved)) = database.get_config(SETTINGS_KEY_DEVICE_FINGERPRINT)
+            && !saved.trim().is_empty()
+        {
+            self.device_fingerprint = saved.trim().to_string();
+            return self.device_fingerprint.clone();
+        }
+        let generated = Uuid::new_v4().to_string();
+        self.device_fingerprint = generated.clone();
+        if let Some(database) = db {
+            let _ = database.set_config(SETTINGS_KEY_DEVICE_FINGERPRINT, &generated);
+        }
+        generated
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn save_settings_to_db(&self, _db: &LocalDatabase) {}
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn save_settings_to_db(&self, db: &LocalDatabase) {
+        let pref_str = match self.theme_preference {
+            ThemePreferenceMode::System => "system",
+            ThemePreferenceMode::Light => "light",
+            ThemePreferenceMode::Dark => "dark",
+        };
+        let _ = db.set_config(SETTINGS_KEY_THEME_PREFERENCE, pref_str);
+        if let Ok(notif_json) = serde_json::to_string(&self.notification_prefs) {
+            let _ = db.set_config(SETTINGS_KEY_NOTIFICATION_PREFS, &notif_json);
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn restore_settings_from_db(&mut self, _db: &LocalDatabase) {}
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn restore_settings_from_db(&mut self, db: &LocalDatabase) {
+        let _ = self.ensure_device_fingerprint(Some(db));
+        if let Ok(Some(pref)) = db.get_config(SETTINGS_KEY_THEME_PREFERENCE) {
+            self.theme_preference = match pref.trim().to_ascii_lowercase().as_str() {
+                "light" => ThemePreferenceMode::Light,
+                "dark" => ThemePreferenceMode::Dark,
+                _ => ThemePreferenceMode::System,
+            };
+            match self.theme_preference {
+                ThemePreferenceMode::Light => {
+                    self.theme_mode = ThemeMode::Light;
+                    self.theme = SemanticTheme::from_config(&self.theme_config, self.theme_mode);
+                }
+                ThemePreferenceMode::Dark => {
+                    self.theme_mode = ThemeMode::Dark;
+                    self.theme = SemanticTheme::from_config(&self.theme_config, self.theme_mode);
+                }
+                ThemePreferenceMode::System => {}
+            }
+        }
+        if let Ok(Some(raw)) = db.get_config(SETTINGS_KEY_NOTIFICATION_PREFS)
+            && let Ok(parsed) = serde_json::from_str::<NotificationPreferences>(&raw)
+        {
+            self.notification_prefs = parsed;
+        }
     }
 }

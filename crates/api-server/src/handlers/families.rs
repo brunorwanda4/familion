@@ -121,6 +121,7 @@ pub async fn list_families(
         name: String,
         description: Option<String>,
         currency: String,
+        created_by: Uuid,
         role: String,
         relationship_role: Option<String>,
         invite_code: Option<String>,
@@ -129,7 +130,7 @@ pub async fn list_families(
 
     let rows = sqlx::query_as::<_, FamilyRow>(
         r#"
-        SELECT f.id, f.name, f.description, f.currency, fm.role::TEXT as role, fm.relationship_role, f.invite_code, fm.joined_at
+        SELECT f.id, f.name, f.description, f.currency, f.created_by, fm.role::TEXT as role, fm.relationship_role, f.invite_code, fm.joined_at
         FROM families f
         JOIN family_members fm ON f.id = fm.family_id
         WHERE fm.user_id = $1 AND fm.is_active = TRUE
@@ -154,6 +155,7 @@ pub async fn list_families(
                 name: r.name,
                 description: r.description,
                 currency: r.currency,
+                created_by: Some(r.created_by),
                 role,
                 relationship_role: r.relationship_role,
                 invite_code: r.invite_code,
@@ -821,7 +823,7 @@ pub async fn join_family(
 
 /// Update member authorization role within a family (Head only)
 #[utoipa::path(
-    put,
+    patch,
     path = "/api/v1/families/{family_id}/members/{member_id}/role",
     tag = "Families",
     security(("bearer_auth" = [])),
@@ -834,7 +836,7 @@ pub async fn join_family(
     responses(
         (status = 200, description = "Member role updated successfully", body = UpdateMemberRoleResponse),
         (status = 401, description = "Unauthorized", body = LocalizedErrorResponse),
-        (status = 403, description = "Forbidden (requires Head role)", body = LocalizedErrorResponse),
+        (status = 403, description = "Forbidden (requires Head role or attempted to demote creator)", body = LocalizedErrorResponse),
         (status = 404, description = "Member or family not found", body = LocalizedErrorResponse),
         (status = 500, description = "Internal server error", body = LocalizedErrorResponse)
     )
@@ -852,6 +854,36 @@ pub async fn update_member_role(
         require_family_membership(&data.db, user.user_id, family_id, user.locale).await?;
     require_role(&caller_member, &[FamilyRole::Head], user.locale)?;
 
+    #[derive(sqlx::FromRow)]
+    struct TargetRow {
+        user_id: Uuid,
+        created_by: Uuid,
+    }
+
+    let target = sqlx::query_as::<_, TargetRow>(
+        r#"
+        SELECT fm.user_id, f.created_by
+        FROM family_members fm
+        JOIN families f ON f.id = fm.family_id
+        WHERE fm.id = $1 AND fm.family_id = $2 AND fm.is_active = TRUE
+        "#,
+    )
+    .bind(member_id)
+    .bind(family_id)
+    .fetch_optional(&data.db)
+    .await
+    .map_err(|e| ApiError::database(e, user.locale))?
+    .ok_or_else(|| ApiError::not_found(user.locale))?;
+
+    if payload.role != FamilyRole::Head {
+        crate::handlers::family_admin::validate_creator_protection(
+            target.user_id,
+            target.created_by,
+            false,
+            user.locale,
+        )?;
+    }
+
     let role_str = match payload.role {
         FamilyRole::Head => "head",
         FamilyRole::Custodian => "treasurer",
@@ -862,7 +894,7 @@ pub async fn update_member_role(
         r#"
         UPDATE family_members
         SET role = $1::family_role, updated_at = NOW()
-        WHERE id = $2 AND family_id = $3
+        WHERE id = $2 AND family_id = $3 AND is_active = TRUE
         "#,
     )
     .bind(role_str)

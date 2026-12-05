@@ -13,6 +13,14 @@ pub enum FamilyRole {
 }
 
 impl FamilyRole {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            FamilyRole::Head => "head",
+            FamilyRole::Custodian => "custodian",
+            FamilyRole::Member => "member",
+        }
+    }
+
     pub fn can_transact(&self) -> bool {
         matches!(self, FamilyRole::Head | FamilyRole::Custodian)
     }
@@ -197,6 +205,9 @@ pub struct FamilyWithRole {
     pub relationship_role: Option<String>,
     #[schema(example = "HK0N")]
     pub invite_code: Option<String>,
+    #[serde(default)]
+    #[schema(example = "415d18d4-5487-432a-bb3b-31d7f6b96e47")]
+    pub created_by: Option<Uuid>,
     pub joined_at: DateTime<Utc>,
 }
 

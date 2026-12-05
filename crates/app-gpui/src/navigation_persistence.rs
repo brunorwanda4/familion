@@ -154,6 +154,7 @@ impl AppState {
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn restore_navigation_from_db(&mut self, db: &LocalDatabase) {
+        self.restore_settings_from_db(db);
         if let Ok(Some(loc)) = db.get_config(SESSION_KEY_LOCALE) {
             self.locale = match loc.as_str() {
                 "en" => Locale::En,

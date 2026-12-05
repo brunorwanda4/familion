@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
@@ -9,6 +9,9 @@ use umuryango_core_domain::models::{
     CategoryKind, FamilyMemberView, FamilyRelationship, FamilyRole, FamilyWithRole, FuturePlan,
     Loan, LoanDirection, MoneyCategory, PendingFamilyInvite, Project, RecurringFrequency,
     RecurringRule, Transaction, TransactionType, Wallet, WalletChannel,
+};
+pub use umuryango_core_domain::models::{
+    NotificationPreferences, ThemePreferenceMode, UserDeviceView,
 };
 use umuryango_core_domain::realtime::RealtimeEvent;
 use umuryango_core_domain::scope::LedgerScope;
@@ -32,8 +35,18 @@ pub(crate) const SESSION_KEY_USER_PHONE: &str = "session.user_phone";
 pub(crate) const SESSION_KEY_USER_GENDER: &str = "session.user_gender";
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) const SESSION_KEY_USER_AVATAR: &str = "session.user_avatar_url";
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const SESSION_KEY_USER_EMAIL: &str = "session.user_email";
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const SESSION_KEY_USER_BIRTH_DATE: &str = "session.user_birth_date";
 pub(crate) const SESSION_KEY_LOCALE: &str = "session.locale";
 pub(crate) const SESSION_KEY_FAMILY_ID: &str = "session.active_family_id";
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const SETTINGS_KEY_THEME_PREFERENCE: &str = "settings.theme_preference";
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const SETTINGS_KEY_NOTIFICATION_PREFS: &str = "settings.notification_prefs";
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const SETTINGS_KEY_DEVICE_FINGERPRINT: &str = "settings.device_fingerprint";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum AuthViewMode {
@@ -144,6 +157,19 @@ pub enum MoneyRecurringFilter {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum SettingsSubpage {
+    #[default]
+    Main,
+    Profile,
+    Family,
+    Language,
+    Appearance,
+    Notifications,
+    Devices,
+    About,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum DashboardTxFilter {
     #[default]
     All,
@@ -245,6 +271,8 @@ pub struct AppState {
     pub user_id: Uuid,
     pub user_name: String,
     pub user_phone: String,
+    pub user_email: Option<String>,
+    pub user_birth_date: Option<NaiveDate>,
     pub user_gender: String,
     pub user_avatar_url: Option<String>,
     pub auth_token: Option<String>,
@@ -280,9 +308,26 @@ pub struct AppState {
     pub money_share_kind: CategoryKind,
 
     pub locale: Locale,
+    pub theme_preference: ThemePreferenceMode,
     pub theme_mode: ThemeMode,
     pub theme_config: ThemeConfig,
     pub theme: SemanticTheme,
+    pub notification_prefs: NotificationPreferences,
+    pub settings_subpage: SettingsSubpage,
+    pub settings_return_screen: Option<Screen>,
+    pub settings_inputs_dirty: bool,
+    pub settings_profile_name_draft: String,
+    pub settings_profile_age_draft: String,
+    pub settings_profile_phone_draft: String,
+    pub settings_profile_gender_draft: String,
+    pub settings_profile_google_link_pending: bool,
+    pub settings_family_id: Option<Uuid>,
+    pub settings_family_members: Vec<FamilyMemberView>,
+    pub settings_family_name_draft: String,
+    pub settings_family_desc_draft: String,
+    pub settings_family_invite_phone: String,
+    pub user_devices: Vec<UserDeviceView>,
+    pub device_fingerprint: String,
 
     pub wallets: Vec<Wallet>,
     pub wallet_custodian_names: HashMap<Uuid, String>,
@@ -368,6 +413,8 @@ impl Default for AppState {
             user_id,
             user_name: String::new(),
             user_phone: String::new(),
+            user_email: None,
+            user_birth_date: None,
             user_gender: "OTHER".to_string(),
             user_avatar_url: None,
             auth_token: None,
@@ -403,9 +450,26 @@ impl Default for AppState {
             money_share_kind: CategoryKind::Expense,
 
             locale: Locale::Rw,
+            theme_preference: ThemePreferenceMode::System,
             theme_mode,
             theme_config,
             theme,
+            notification_prefs: NotificationPreferences::default(),
+            settings_subpage: SettingsSubpage::Main,
+            settings_return_screen: None,
+            settings_inputs_dirty: true,
+            settings_profile_name_draft: String::new(),
+            settings_profile_age_draft: String::new(),
+            settings_profile_phone_draft: String::new(),
+            settings_profile_gender_draft: "MALE".to_string(),
+            settings_profile_google_link_pending: false,
+            settings_family_id: None,
+            settings_family_members: Vec::new(),
+            settings_family_name_draft: String::new(),
+            settings_family_desc_draft: String::new(),
+            settings_family_invite_phone: String::new(),
+            user_devices: Vec::new(),
+            device_fingerprint: String::new(),
 
             wallets: Vec::new(),
             wallet_custodian_names: HashMap::new(),
@@ -504,6 +568,13 @@ impl AppState {
             if !me.phone.trim().is_empty() {
                 self.user_phone = me.phone.clone();
             }
+            self.user_email = me
+                .email
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned);
+            self.user_birth_date = me.birth_date;
             let normalized_gender = FamilyRelationship::normalize_gender(&me.gender);
             if normalized_gender != "OTHER" || self.user_gender.trim().is_empty() {
                 self.user_gender = normalized_gender.to_string();
@@ -515,6 +586,9 @@ impl AppState {
                 .filter(|s| !s.is_empty())
             {
                 self.user_avatar_url = Some(avatar.to_string());
+            }
+            if self.current_screen != Screen::Settings {
+                self.settings_inputs_dirty = true;
             }
         }
 
@@ -608,6 +682,15 @@ impl AppState {
     pub fn select_screen(&mut self, screen: Screen) {
         if screen == Screen::Onboarding {
             self.onboarding_step = OnboardingStep::Choose;
+        }
+        if screen == Screen::Settings {
+            if self.current_screen != Screen::Settings {
+                self.settings_return_screen = Some(self.current_screen);
+                self.settings_subpage = SettingsSubpage::Main;
+            }
+            self.settings_inputs_dirty = true;
+        } else {
+            self.settings_subpage = SettingsSubpage::Main;
         }
         self.user_menu_open = false;
         self.families_menu_open = false;

@@ -3,6 +3,8 @@ mod actions_auth_oauth;
 mod actions_ledger;
 mod actions_modals;
 mod actions_money;
+mod actions_settings;
+mod actions_settings_extra;
 mod actions_updater;
 pub mod api_bridge;
 pub mod assets;
@@ -46,6 +48,7 @@ use gpui_kit::{
 pub use safe_area::SafeAreaInsets;
 use screens::auth_inputs::AuthInputs;
 use screens::onboarding_inputs::OnboardingInputs;
+use screens::settings::SettingsScreenInputs;
 use screens::transactions::inputs::MoneyScreenInputs;
 use state::{AppState, AuthViewMode, OnboardingStep, Screen};
 use theme::{SemanticTheme, ThemeMode};
@@ -77,6 +80,7 @@ pub struct RootView {
     pub entity_modal_inputs: EntityModalInputs,
     pub money_category_inputs: MoneyCategoryInputs,
     pub money_inputs: MoneyScreenInputs,
+    pub settings_inputs: SettingsScreenInputs,
     root_focus: FocusHandle,
     is_mobile_viewport: bool,
     last_viewport_width: f32,
@@ -94,6 +98,7 @@ pub struct RootView {
     toast_scheduled_id: u64,
     _toast_timer_task: Option<Task<()>>,
     _viewport_sub: Subscription,
+    _appearance_sub: Subscription,
     _updater_activation_sub: Option<Subscription>,
     _updater_poll_task: Option<Task<()>>,
     _updater_action_task: Option<Task<()>>,
@@ -162,6 +167,7 @@ impl RootView {
         let entity_modal_inputs = EntityModalInputs::new(locale, window, cx);
         let money_category_inputs = MoneyCategoryInputs::new(locale, window, cx);
         let money_inputs = MoneyScreenInputs::new(locale, window, cx);
+        let settings_inputs = SettingsScreenInputs::new(locale, window, cx);
         let root_focus = cx.focus_handle();
         root_focus.focus(window, cx);
 
@@ -236,6 +242,12 @@ impl RootView {
             },
         );
 
+        let appearance_sub = cx.observe_window_appearance(window, |this, window, cx| {
+            if this.sync_system_appearance(window, cx) {
+                cx.notify();
+            }
+        });
+
         #[allow(unused_mut)]
         let mut view = Self {
             state,
@@ -249,6 +261,7 @@ impl RootView {
             entity_modal_inputs,
             money_category_inputs,
             money_inputs,
+            settings_inputs,
             root_focus,
             is_mobile_viewport: initial_mobile,
             last_viewport_width: initial_width,
@@ -266,6 +279,7 @@ impl RootView {
             toast_scheduled_id: 0,
             _toast_timer_task: None,
             _viewport_sub: viewport_sub,
+            _appearance_sub: appearance_sub,
             _updater_activation_sub: None,
             _updater_poll_task: None,
             _updater_action_task: None,
@@ -286,6 +300,7 @@ impl RootView {
             view.schedule_startup_splash(has_restored_token, cx);
         }
 
+        let _ = view.sync_system_appearance(window, cx);
         view.init_updater(window, cx);
         view
     }
@@ -417,35 +432,6 @@ impl RootView {
         {
             self.state.save_navigation_to_db(&locked);
         }
-    }
-
-    pub fn toggle_theme(&mut self, cx: &mut Context<Self>) {
-        let db_lock = self.db.as_ref().and_then(|d| d.lock().ok());
-        self.state.toggle_theme(db_lock.as_deref());
-        self.state.theme.apply_to_kit(cx);
-        cx.notify();
-    }
-
-    pub fn set_theme_mode(&mut self, is_dark: bool, cx: &mut Context<Self>) {
-        let target_mode = if is_dark {
-            ThemeMode::Dark
-        } else {
-            ThemeMode::Light
-        };
-        if self.state.theme_mode != target_mode {
-            let db_lock = self.db.as_ref().and_then(|d| d.lock().ok());
-            self.state.set_theme_mode(target_mode, db_lock.as_deref());
-            self.state.theme.apply_to_kit(cx);
-            cx.notify();
-        }
-    }
-
-    pub fn reset_theme_palette(&mut self, cx: &mut Context<Self>) {
-        let db_lock = self.db.as_ref().and_then(|d| d.lock().ok());
-        self.state
-            .set_theme_config(crate::theme::ThemeConfig::default(), db_lock.as_deref());
-        self.state.theme.apply_to_kit(cx);
-        cx.notify();
     }
 
     pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
@@ -646,10 +632,15 @@ impl RootView {
                 screens::MembersScreen::render("screen-members", &self.state, theme, cx)
                     .into_any_element()
             }
-            Screen::Settings => {
-                screens::SettingsScreen::render("screen-settings", &self.state, theme, cx)
-                    .into_any_element()
-            }
+            Screen::Settings => screens::SettingsScreen::render(
+                "screen-settings",
+                &self.state,
+                &self.settings_inputs,
+                theme,
+                window,
+                cx,
+            )
+            .into_any_element(),
             Screen::Terms => screens::TermsScreen::render("screen-terms", &self.state, theme, cx)
                 .into_any_element(),
         }
@@ -744,6 +735,12 @@ impl Render for RootView {
         self.sync_toast_timer(cx);
         self.money_inputs
             .sync_locale_if_needed(self.state.locale, window, cx);
+        self.settings_inputs
+            .sync_locale_if_needed(self.state.locale, window, cx);
+        if self.state.settings_inputs_dirty {
+            self.state.settings_inputs_dirty = false;
+            self.sync_settings_drafts_and_inputs(window, cx);
+        }
         if self.state.pending_auth_clear_passwords {
             self.state.pending_auth_clear_passwords = false;
             self.auth_inputs.clear_passwords(window, cx);
@@ -823,13 +820,18 @@ impl Render for RootView {
                             .flex()
                             .flex_col()
                             .relative()
-                            .child(components::Navbar::render(
-                                "app-navbar",
-                                &self.state,
-                                is_mobile,
-                                &theme,
-                                cx,
-                            ))
+                            .children(
+                                (!(is_mobile && self.state.current_screen == Screen::Settings))
+                                    .then(|| {
+                                        components::Navbar::render(
+                                            "app-navbar",
+                                            &self.state,
+                                            is_mobile,
+                                            &theme,
+                                            cx,
+                                        )
+                                    }),
+                            )
                             .children(updater::ui::UpdateBanner::render(
                                 "app-update-banner",
                                 &self.state.updater.status,

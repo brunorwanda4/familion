@@ -2,6 +2,7 @@ pub mod auth;
 pub mod client;
 pub mod endpoints;
 pub mod realtime;
+pub mod settings;
 
 pub use auth::{
     AuthSession, CheckPhoneRequest, CheckPhoneResponse, GooglePollResponse, GoogleProfilePrefill,
