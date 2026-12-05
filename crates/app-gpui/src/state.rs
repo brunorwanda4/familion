@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
@@ -6,9 +6,9 @@ use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
 use umuryango_core_domain::SyncStatus;
 use umuryango_core_domain::models::{
-    CategoryKind, FamilyMemberView, FamilyRelationship, FamilyRole, FamilyWithRole, FuturePlan,
-    Loan, LoanDirection, MoneyCategory, PendingFamilyInvite, Project, RecurringFrequency,
-    RecurringRule, Transaction, TransactionType, Wallet, WalletChannel,
+    CategoryKind, FamilyJoinRequestView, FamilyMemberView, FamilyRelationship, FamilyRole,
+    FamilyWithRole, FuturePlan, Loan, LoanDirection, MoneyCategory, PendingFamilyInvite, Project,
+    RecurringFrequency, RecurringRule, Transaction, TransactionType, Wallet, WalletChannel,
 };
 pub use umuryango_core_domain::models::{
     CornerRadiusPreset, NotificationPreferences, ThemePreferenceMode, UserDeviceView,
@@ -328,6 +328,7 @@ pub struct AppState {
     pub settings_profile_google_link_pending: bool,
     pub settings_family_id: Option<Uuid>,
     pub settings_family_members: Vec<FamilyMemberView>,
+    pub settings_family_join_requests: Vec<FamilyJoinRequestView>,
     pub settings_family_name_draft: String,
     pub settings_family_desc_draft: String,
     pub settings_family_invite_phone: String,
@@ -343,6 +344,7 @@ pub struct AppState {
     pub loans: Vec<Loan>,
     pub future_plans: Vec<FuturePlan>,
     pub family_members: Vec<FamilyMemberView>,
+    pub family_join_requests: Vec<FamilyJoinRequestView>,
 
     pub sync_status: SyncStatus,
     pub is_busy: bool,
@@ -363,10 +365,13 @@ pub struct AppState {
     pub show_notifications_drawer: bool,
     pub notifications: Vec<NotificationItem>,
     pub unread_notifications_count: usize,
+    pub shown_db_notification_ids: HashSet<Uuid>,
 
     // Authentication & Onboarding
     pub is_authenticated: bool,
     pub pending_invites: Vec<PendingFamilyInvite>,
+    pub my_join_requests: Vec<FamilyJoinRequestView>,
+    pub onboarding_invite_roles: HashMap<Uuid, FamilyRelationship>,
     pub auth_view_mode: AuthViewMode,
     pub auth_mode_register: bool,
     pub auth_register_step: u8,
@@ -478,6 +483,7 @@ impl Default for AppState {
             settings_profile_google_link_pending: false,
             settings_family_id: None,
             settings_family_members: Vec::new(),
+            settings_family_join_requests: Vec::new(),
             settings_family_name_draft: String::new(),
             settings_family_desc_draft: String::new(),
             settings_family_invite_phone: String::new(),
@@ -493,6 +499,7 @@ impl Default for AppState {
             loans: Vec::new(),
             future_plans: Vec::new(),
             family_members: Vec::new(),
+            family_join_requests: Vec::new(),
 
             sync_status: SyncStatus::Synced,
             is_busy: false,
@@ -511,9 +518,12 @@ impl Default for AppState {
             show_notifications_drawer: false,
             notifications: Vec::new(),
             unread_notifications_count: 0,
+            shown_db_notification_ids: HashSet::new(),
 
             is_authenticated: false,
             pending_invites: Vec::new(),
+            my_join_requests: Vec::new(),
+            onboarding_invite_roles: HashMap::new(),
             auth_view_mode: AuthViewMode::Welcome,
             auth_mode_register: false,
             auth_register_step: 1,
@@ -573,6 +583,7 @@ impl AppState {
     pub fn apply_scope_snapshot(&mut self, snap: ScopeSnapshot) {
         self.families = snap.families;
         self.pending_invites = snap.pending_invites;
+        self.my_join_requests = snap.my_join_requests;
 
         if let Some(ref me) = snap.current_user {
             if !me.full_name.trim().is_empty() {
@@ -627,6 +638,7 @@ impl AppState {
             self.loans = snap.loans;
             self.future_plans = snap.future_plans;
             self.family_members = snap.members;
+            self.family_join_requests = snap.family_join_requests;
         }
 
         if let LedgerScope::Family { family_id } = self.active_scope
@@ -637,6 +649,8 @@ impl AppState {
             self.active_family_invite_code = fam.invite_code.clone();
             self.active_role = fam.role;
         }
+
+        self.merge_backend_notifications(&snap.notifications);
 
         self.sync_status = if snap.pending_sync_count > 0 {
             SyncStatus::PendingSync(snap.pending_sync_count)
@@ -682,6 +696,7 @@ impl AppState {
         self.loans.clear();
         self.future_plans.clear();
         self.family_members.clear();
+        self.family_join_requests.clear();
 
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(database) = db {
@@ -895,9 +910,10 @@ impl AppState {
             _ => {}
         }
 
+        let is_error = matches!(event, RealtimeEvent::FamilyJoinDeclined { .. });
         self.notifications.insert(0, item);
         self.unread_notifications_count += 1;
-        self.set_toast(formatted, false);
+        self.set_toast(formatted, is_error);
 
         if let Some(database) = db {
             self.load_from_db(database);

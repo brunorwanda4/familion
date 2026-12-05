@@ -4,6 +4,7 @@ pub mod categories;
 pub mod devices;
 pub mod families;
 pub mod family_admin;
+pub mod family_requests;
 pub mod profile;
 pub mod projects;
 pub mod releases;

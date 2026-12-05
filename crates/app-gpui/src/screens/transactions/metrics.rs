@@ -135,9 +135,6 @@ impl MoneyPageSnapshot {
                 t(locale, "dashboard.total_personal_balance_caps")
             },
             total_balance_text: format_rwf(dash.total_custody),
-            subtitle: String::new(),
-            saved_badge_text: String::new(),
-            saved_is_positive: dash.net_savings >= Decimal::ZERO,
             income_label: t(locale, "dashboard.income_label").to_uppercase(),
             income_value_text,
             income_sub_text: String::new(),

@@ -1,5 +1,5 @@
 use super::*;
-use umuryango_core_domain::models::{CategoryKind, MoneyCategory, User};
+use umuryango_core_domain::models::{CategoryKind, MoneyCategory, User, UserNotificationView};
 
 #[test]
 fn test_default_state_has_no_fake_seed_data() {
@@ -13,6 +13,8 @@ fn test_default_state_has_no_fake_seed_data() {
     assert!(state.categories.is_empty());
     assert!(state.transactions.is_empty());
     assert!(state.family_members.is_empty());
+    assert!(state.family_join_requests.is_empty());
+    assert!(state.my_join_requests.is_empty());
     assert!(state.sidebar_open);
     assert!(!state.families_menu_open);
     assert!(!state.show_command_palette);
@@ -218,6 +220,9 @@ fn apply_scope_snapshot_syncs_gender_and_profile_from_current_user() {
         members: Vec::new(),
         families: Vec::new(),
         pending_invites: Vec::new(),
+        family_join_requests: Vec::new(),
+        my_join_requests: Vec::new(),
+        notifications: Vec::new(),
         pending_sync_count: 0,
     };
 
@@ -305,6 +310,68 @@ fn test_apply_realtime_income_event() {
     state.mark_all_notifications_as_read();
     assert_eq!(state.unread_notifications_count, 0);
     assert!(state.notifications[0].is_read);
+}
+
+#[test]
+fn merge_backend_notifications_toasts_once_and_dedupes_live_events() {
+    let family_id = Uuid::new_v4();
+    let now = Utc::now();
+    let mut state = AppState {
+        locale: Locale::En,
+        ..Default::default()
+    };
+
+    let live_event = RealtimeEvent::FamilyJoinApproved {
+        family_id,
+        family_name: "Kagame Family".to_string(),
+        actor_name: "Jean".to_string(),
+    };
+    state.apply_realtime_event(live_event.clone(), None);
+    assert_eq!(state.toast_id, 1);
+
+    let live_db_row = UserNotificationView {
+        id: Uuid::new_v4(),
+        event: live_event,
+        is_read: false,
+        created_at: now,
+    };
+    let offline_db_row = UserNotificationView {
+        id: Uuid::new_v4(),
+        event: RealtimeEvent::FamilyJoinDeclined {
+            family_id,
+            family_name: "Other Family".to_string(),
+            actor_name: "Paul".to_string(),
+        },
+        is_read: false,
+        created_at: now + chrono::Duration::seconds(5),
+    };
+
+    state.merge_backend_notifications(&[live_db_row.clone(), offline_db_row.clone()]);
+    assert_eq!(state.notifications.len(), 2);
+    assert_eq!(state.unread_notifications_count, 2);
+    assert_eq!(state.toast_id, 2);
+    assert!(matches!(state.toast_message, Some((_, true))));
+
+    // Re-syncing the same persisted rows must not re-toast.
+    state.merge_backend_notifications(&[live_db_row, offline_db_row]);
+    assert_eq!(state.notifications.len(), 2);
+    assert_eq!(state.toast_id, 2);
+}
+
+#[test]
+fn family_join_declined_realtime_event_sets_error_toast() {
+    let mut state = AppState {
+        locale: Locale::En,
+        ..Default::default()
+    };
+    let event = RealtimeEvent::FamilyJoinDeclined {
+        family_id: Uuid::new_v4(),
+        family_name: "Kagame Family".to_string(),
+        actor_name: "Alice".to_string(),
+    };
+    state.apply_realtime_event(event, None);
+    assert!(matches!(state.toast_message, Some((_, true))));
+    assert_eq!(state.unread_notifications_count, 1);
 }
 
 #[test]

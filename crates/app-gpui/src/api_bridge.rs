@@ -6,8 +6,8 @@
 
 use std::collections::HashMap;
 use umuryango_core_domain::models::{
-    FamilyMemberView, FamilyWithRole, FuturePlan, Loan, MoneyCategory, PendingFamilyInvite,
-    Project, Transaction, User, Wallet,
+    FamilyJoinRequestView, FamilyMemberView, FamilyWithRole, FuturePlan, Loan, MoneyCategory,
+    PendingFamilyInvite, Project, Transaction, User, UserNotificationView, Wallet,
 };
 use umuryango_core_domain::scope::LedgerScope;
 use umuryango_i18n::Locale;
@@ -35,6 +35,9 @@ pub struct ScopeSnapshot {
     pub members: Vec<FamilyMemberView>,
     pub families: Vec<FamilyWithRole>,
     pub pending_invites: Vec<PendingFamilyInvite>,
+    pub family_join_requests: Vec<FamilyJoinRequestView>,
+    pub my_join_requests: Vec<FamilyJoinRequestView>,
+    pub notifications: Vec<UserNotificationView>,
     pub pending_sync_count: usize,
 }
 
@@ -136,14 +139,20 @@ impl ApiBridge {
         let future_plans = client.list_plans(&scope).await?;
         let families = client.list_families().await.unwrap_or_default();
         let pending_invites = client.list_pending_invites().await.unwrap_or_default();
+        let my_join_requests = client.list_my_join_requests().await.unwrap_or_default();
+        let notifications = client.list_notifications().await.unwrap_or_default();
 
-        let (projects, members) = match scope {
+        let (projects, members, family_join_requests) = match scope {
             LedgerScope::Family { family_id } => {
                 let p = client.list_projects(Some(family_id)).await?;
                 let m = client.list_family_members(family_id).await?;
-                (p, m)
+                let r = client
+                    .list_family_join_requests(family_id)
+                    .await
+                    .unwrap_or_default();
+                (p, m, r)
             }
-            LedgerScope::Personal { .. } => (Vec::new(), Vec::new()),
+            LedgerScope::Personal { .. } => (Vec::new(), Vec::new(), Vec::new()),
         };
 
         let mut pending_sync_count = 0;
@@ -186,6 +195,9 @@ impl ApiBridge {
             members,
             families,
             pending_invites,
+            family_join_requests,
+            my_join_requests,
+            notifications,
             pending_sync_count,
         })
     }

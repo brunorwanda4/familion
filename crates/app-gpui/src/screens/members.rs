@@ -1,6 +1,8 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, ElementId, FontWeight, IntoElement, ParentElement, Styled, div, px};
-use umuryango_core_domain::models::{FamilyMemberView, FamilyRelationship, FamilyRole};
+use umuryango_core_domain::models::{
+    FamilyJoinRequestView, FamilyMemberView, FamilyRelationship, FamilyRole,
+};
 use umuryango_i18n::{Locale, Translator, terms};
 
 use crate::RootView;
@@ -119,7 +121,7 @@ impl MembersScreen {
                             }),
                     ),
             )
-            // Body: No Family Prompt or Real Members List from PostgreSQL
+            // Body: No Family Prompt or Join Requests + Members List from PostgreSQL
             .child(if !is_family_scope {
                 Empty::new()
                     .bordered(true)
@@ -149,7 +151,7 @@ impl MembersScreen {
                         ),
                     )
                     .into_any_element()
-            } else if state.family_members.is_empty() {
+            } else if state.family_members.is_empty() && state.family_join_requests.is_empty() {
                 Empty::new()
                     .bordered(true)
                     .p(px(32.0))
@@ -168,16 +170,157 @@ impl MembersScreen {
                     )
                     .into_any_element()
             } else {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(10.0))
-                    .children(state.family_members.iter().map(|m| {
-                        let is_you = m.user_id == state.user_id;
-                        Self::render_member_row(m, is_you, is_head, state.locale, theme, cx)
-                    }))
-                    .into_any_element()
+                let mut body = div().flex().flex_col().gap(px(12.0));
+
+                if !state.family_join_requests.is_empty() {
+                    body = body
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .justify_between()
+                                .gap(px(8.0))
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(theme.primary_hover)
+                                        .child(umuryango_i18n::t(
+                                            state.locale,
+                                            "members.join_requests_title",
+                                        )),
+                                )
+                                .child(
+                                    Badge::new(state.family_join_requests.len().to_string())
+                                        .outline()
+                                        .theme(theme),
+                                ),
+                        )
+                        .children(state.family_join_requests.iter().map(|req| {
+                            Self::render_join_request_row(
+                                req,
+                                is_head,
+                                state.is_busy,
+                                state.locale,
+                                theme,
+                                cx,
+                            )
+                        }));
+                }
+
+                body.children(state.family_members.iter().map(|m| {
+                    let is_you = m.user_id == state.user_id;
+                    Self::render_member_row(m, is_you, is_head, state.locale, theme, cx)
+                }))
+                .into_any_element()
             })
+    }
+
+    fn render_join_request_row(
+        req: &FamilyJoinRequestView,
+        viewer_is_head: bool,
+        is_busy: bool,
+        locale: Locale,
+        theme: &SemanticTheme,
+        cx: &Context<RootView>,
+    ) -> impl IntoElement {
+        let req_id = req.id;
+        let fam_id = req.family_id;
+        let role_label = req
+            .relationship_role
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(|raw| {
+                FamilyRelationship::from_slug(raw)
+                    .map(|r| umuryango_i18n::t(locale, r.i18n_key()))
+                    .unwrap_or_else(|| raw.to_string())
+            })
+            .unwrap_or_else(|| umuryango_i18n::t(locale, FamilyRelationship::Other.i18n_key()));
+
+        let actions = if viewer_is_head {
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    Button::new(format!("members-accept-req-{req_id}"))
+                        .size(ButtonSize::Xs)
+                        .icon_start(AppIcon::Check)
+                        .label(umuryango_i18n::t(locale, "members.accept_request_btn"))
+                        .bg(theme.income_color)
+                        .disabled(is_busy)
+                        .theme(theme)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.handle_accept_join_request(fam_id, req_id, cx);
+                        })),
+                )
+                .child(
+                    Button::new(format!("members-decline-req-{req_id}"))
+                        .destructive()
+                        .size(ButtonSize::Xs)
+                        .icon_start(AppIcon::Close)
+                        .label(umuryango_i18n::t(locale, "members.decline_request_btn"))
+                        .disabled(is_busy)
+                        .theme(theme)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.handle_decline_join_request(fam_id, req_id, cx);
+                        })),
+                )
+                .into_any_element()
+        } else {
+            Badge::new(umuryango_i18n::t(locale, "members.pending_approval_badge"))
+                .secondary()
+                .theme(theme)
+                .into_any_element()
+        };
+
+        Item::new()
+            .id(format!("member-join-req-{req_id}"))
+            .outline()
+            .size(ItemSize::Sm)
+            .bg(theme.bg_surface)
+            .border_color(theme.primary.opacity(0.45))
+            .justify_between()
+            .theme(theme)
+            .child(ItemMedia::new().theme(theme).child(Avatar::from_profile(
+                &req.full_name,
+                req.avatar_url.as_deref(),
+                AvatarSize::Lg,
+                theme,
+            )))
+            .child(
+                ItemContent::new()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(theme.text_primary)
+                                    .child(req.full_name.clone()),
+                            )
+                            .child(
+                                Badge::new(role_label)
+                                    .secondary()
+                                    .px(px(6.0))
+                                    .py(px(1.0))
+                                    .theme(theme),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.text_muted)
+                            .child(req.phone.clone()),
+                    ),
+            )
+            .child(ItemActions::new().child(actions))
     }
 
     fn render_member_row(

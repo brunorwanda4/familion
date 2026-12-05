@@ -90,6 +90,18 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
                         "/pending-invites",
                         web::get().to(handlers::families::list_pending_invites),
                     )
+                    .route(
+                        "/join-requests",
+                        web::get().to(handlers::family_requests::list_my_join_requests),
+                    )
+                    .route(
+                        "/notifications",
+                        web::get().to(handlers::family_requests::list_user_notifications),
+                    )
+                    .route(
+                        "/notifications/read-all",
+                        web::post().to(handlers::family_requests::mark_notifications_read),
+                    )
                     .route("/join", web::post().to(handlers::families::join_family))
                     .route(
                         "/{family_id}",
@@ -98,6 +110,18 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
                     .route(
                         "/{family_id}/members",
                         web::get().to(handlers::families::list_family_members),
+                    )
+                    .route(
+                        "/{family_id}/join-requests",
+                        web::get().to(handlers::family_requests::list_family_join_requests),
+                    )
+                    .route(
+                        "/{family_id}/join-requests/{request_id}/accept",
+                        web::post().to(handlers::family_requests::accept_join_request),
+                    )
+                    .route(
+                        "/{family_id}/join-requests/{request_id}/decline",
+                        web::post().to(handlers::family_requests::decline_join_request),
                     )
                     .route(
                         "/{family_id}/invites",

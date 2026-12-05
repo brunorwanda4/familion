@@ -178,7 +178,13 @@
     "share_code_hint": "Share this character code so family members can join.",
     "copy_code_btn": "Copy Code",
     "continue_to_family": "Continue to Family",
-    "join_btn_short": "Join"
+    "join_btn_short": "Join",
+    "join_request_sent": "Join request sent to {family_name}. Waiting for family approval.",
+    "join_request_hint": "Entering a family code sends a request for the family to approve.",
+    "request_join_btn": "Request to Join",
+    "sending_request": "Sending...",
+    "pending_requests_title": "Pending Join Requests",
+    "waiting_approval_status": "Waiting for approval ({role})"
   },
   "scopes": {
     "personal_money": "My Personal Money",
@@ -317,9 +323,6 @@
     "month_short_12": "Dec",
     "current_balance_caps": "CURRENT BALANCE",
     "total_personal_balance_caps": "TOTAL PERSONAL BALANCE",
-    "family_balance_subtitle": "Family custody wallets · {count} active",
-    "personal_balance_subtitle": "Private wallets only · Excl. family",
-    "saved_pct_label": "{pct}% Saved",
     "income_label": "Income",
     "expenses_label": "Expenses",
     "savings_label": "Savings",
@@ -644,7 +647,15 @@
     "phone_required": "Phone number is required.",
     "role_head_short": "Head",
     "role_custodian_short": "Custodian",
-    "role_member_short": "Member"
+    "role_member_short": "Member",
+    "join_requests_title": "Join Requests",
+    "join_requests_empty": "No pending join requests.",
+    "requested_role_label": "Requested role: {role}",
+    "accept_request_btn": "Accept",
+    "decline_request_btn": "Decline",
+    "request_accepted_toast": "{name} was accepted into the family.",
+    "request_declined_toast": "{name}'s join request was declined.",
+    "pending_approval_badge": "Pending"
   },
   "settings": {
     "title": "Settings",
@@ -728,7 +739,11 @@
     "radius_rounded": "Rounded",
     "radius_rounded_desc": "Softly curved containers (14px)",
     "radius_pill": "Extra Rounded",
-    "radius_pill_desc": "Generous pill-like curves (18px)"
+    "radius_pill_desc": "Generous pill-like curves (18px)",
+    "add_member_title": "Add New Member",
+    "add_member_hint": "Enter their phone number to invite them. They will complete their details and choose their role when joining.",
+    "add_member_btn": "Add Member",
+    "already_member": "This person is already an active member of this family."
   },
   "notifications": {
     "title": "Notifications",
@@ -739,7 +754,10 @@
     "handover_completed": "{actor} transferred {amount} RWF from {from_wallet} to {to_wallet}.",
     "project_loan_updated": "{entity_type} '{title}' was updated.",
     "app_update_available": "A new version ({version}) is available. Click to update.",
-    "app_update_mandatory": "A required update ({version}) is available. Please update now to continue."
+    "app_update_mandatory": "A required update ({version}) is available. Please update now to continue.",
+    "family_join_requested": "{name} requested to join {family}.",
+    "family_join_approved": "Welcome! {actor} approved your request to join {family}.",
+    "family_join_declined": "{actor} declined your request to join {family}."
   },
   "updater": {
     "update_ready": "New version ({version}) is ready. Click to restart and update.",

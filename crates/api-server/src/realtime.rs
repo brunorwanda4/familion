@@ -16,6 +16,7 @@ use crate::state::AppState;
 
 pub struct FamilyHub {
     channels: DashMap<Uuid, broadcast::Sender<RealtimeEvent>>,
+    user_channels: DashMap<Uuid, broadcast::Sender<RealtimeEvent>>,
 }
 
 impl Default for FamilyHub {
@@ -28,6 +29,7 @@ impl FamilyHub {
     pub fn new() -> Self {
         Self {
             channels: DashMap::new(),
+            user_channels: DashMap::new(),
         }
     }
 
@@ -39,8 +41,22 @@ impl FamilyHub {
         entry.subscribe()
     }
 
+    pub fn subscribe_user(&self, user_id: Uuid) -> broadcast::Receiver<RealtimeEvent> {
+        let entry = self.user_channels.entry(user_id).or_insert_with(|| {
+            let (tx, _rx) = broadcast::channel(128);
+            tx
+        });
+        entry.subscribe()
+    }
+
     pub fn broadcast(&self, family_id: Uuid, event: RealtimeEvent) {
         if let Some(entry) = self.channels.get(&family_id) {
+            let _ = entry.send(event);
+        }
+    }
+
+    pub fn send_to_user(&self, user_id: Uuid, event: RealtimeEvent) {
+        if let Some(entry) = self.user_channels.get(&user_id) {
             let _ = entry.send(event);
         }
     }
@@ -62,7 +78,7 @@ async fn get_user_families(pool: &PgPool, user_id: Uuid) -> Vec<Uuid> {
         r#"
         SELECT family_id
         FROM family_members
-        WHERE user_id = $1
+        WHERE user_id = $1 AND is_active = TRUE
         "#,
     )
     .bind(user_id)
@@ -112,6 +128,19 @@ pub async fn ws_handler(
 
     // Channel for forwarding broadcasted events to this client's writer
     let (event_tx, mut event_rx) = mpsc::channel::<RealtimeEvent>(128);
+
+    // Subscribe to user-targeted notifications (join request approval/decline, etc.)
+    {
+        let mut rx = data.family_hub.subscribe_user(user_id);
+        let event_tx_clone = event_tx.clone();
+        tokio::spawn(async move {
+            while let Ok(event) = rx.recv().await {
+                if event_tx_clone.send(event).await.is_err() {
+                    break;
+                }
+            }
+        });
+    }
 
     // Subscribe to each family's broadcast channel
     for fid in family_ids {

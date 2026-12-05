@@ -20,7 +20,8 @@ pub use recent_transactions_card::{
     RecentTransactionsCard, RecentTxFooterAction, RecentTxItem, RecentTxMode, render_tx_item,
 };
 pub use scope_network_card::{
-    FamilyNetworkItem, MemberNetworkItem, PendingInviteItem, ScopeNetworkCard, ScopeNetworkData,
+    FamilyNetworkItem, JoinRequestNetworkItem, MemberNetworkItem, PendingInviteItem,
+    ScopeNetworkCard, ScopeNetworkData,
 };
 pub use wallet_strip::{WalletStrip, WalletStripItem, WalletStripVariant};
 pub use weekly_cashflow_card::{WeeklyCashflowBar, WeeklyCashflowCard};

@@ -300,12 +300,13 @@ impl RootView {
                         return;
                     }
                 };
-                let role = form.invite_role;
                 let client = self.api.client.clone();
                 self.run_modal_mutation(
                     "members.invite_sent",
                     self.api.run(async move {
-                        client.invite_family_member(family_id, &phone, role).await
+                        client
+                            .invite_family_member(family_id, &phone, FamilyRole::Member)
+                            .await
                     }),
                     cx,
                 );

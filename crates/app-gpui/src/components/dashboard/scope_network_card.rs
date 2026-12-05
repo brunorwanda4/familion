@@ -1,13 +1,15 @@
 use gpui_kit::{
-    Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    Context, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, px,
 };
-use umuryango_core_domain::models::FamilyRole;
+use umuryango_core_domain::models::{FamilyRelationship, FamilyRole};
 use umuryango_i18n::{Locale, t};
 use uuid::Uuid;
 
 use crate::RootView;
-use crate::common::{Avatar, AvatarSize, Button, ButtonSize, ButtonVariant};
+use crate::common::{
+    Avatar, AvatarSize, Badge, Button, ButtonSize, ButtonVariant, Select, SelectItem,
+};
 use crate::components::icon::AppIcon;
 use crate::state::Screen;
 use crate::theme::SemanticTheme;
@@ -26,12 +28,26 @@ pub struct MemberNetworkItem {
     pub is_you: bool,
 }
 
+/// Pending code-based join request rendered inside Family `Members` card.
+#[derive(Debug, Clone)]
+pub struct JoinRequestNetworkItem {
+    pub request_id: Uuid,
+    pub family_id: Uuid,
+    pub full_name: String,
+    pub phone: String,
+    pub avatar_url: Option<String>,
+    pub relationship_label: String,
+}
+
 /// Pending invitation rendered inside Personal `Families` card.
 #[derive(Debug, Clone)]
 pub struct PendingInviteItem {
     pub invite_id: Uuid,
     pub family_name: String,
     pub subtitle: String,
+    pub allowed_roles: Vec<(&'static str, String)>,
+    pub gender_scope_key: &'static str,
+    pub selected_role_slug: Option<String>,
 }
 
 /// Joined family rendered inside Personal `Families` card.
@@ -49,6 +65,7 @@ pub enum ScopeNetworkData {
         total_active_count: usize,
         viewer_is_head: bool,
         members: Vec<MemberNetworkItem>,
+        pending_requests: Vec<JoinRequestNetworkItem>,
     },
     Families {
         pending_invites: Vec<PendingInviteItem>,
@@ -75,11 +92,13 @@ impl ScopeNetworkCard {
                 total_active_count,
                 viewer_is_head,
                 members,
+                pending_requests,
             } => render_members_card(
                 id,
                 *total_active_count,
                 *viewer_is_head,
                 members,
+                pending_requests,
                 locale,
                 pad,
                 theme,
@@ -101,6 +120,7 @@ fn render_members_card(
     total_active_count: usize,
     viewer_is_head: bool,
     members: &[MemberNetworkItem],
+    pending_requests: &[JoinRequestNetworkItem],
     locale: Locale,
     pad: f32,
     theme: &SemanticTheme,
@@ -132,7 +152,7 @@ fn render_members_card(
                 .child(title),
         );
 
-    if members.is_empty() {
+    if members.is_empty() && pending_requests.is_empty() {
         root = root.child(
             div()
                 .w_full()
@@ -142,118 +162,255 @@ fn render_members_card(
                 .child(t(locale, "members.no_members")),
         );
     } else {
-        root = root.child(div().w_full().flex().flex_col().gap(px(8.0)).children(
-            members.iter().map(|m| {
-                let role_color = match m.role {
-                    FamilyRole::Head => theme.income_color,
-                    FamilyRole::Custodian => theme.primary_hover,
-                    FamilyRole::Member => theme.text_muted,
-                };
-                let can_cycle = viewer_is_head && !m.is_you;
-                let member_id = m.member_id;
-                let next_role = m.next_role;
+        let mut stack = div().w_full().flex().flex_col().gap(px(8.0));
 
-                let mut role_pill = div()
-                    .id(format!("dash-member-role-{member_id}"))
-                    .px(px(10.0))
-                    .py(px(4.0))
-                    .rounded(theme.radius_md())
-                    .bg(role_color.opacity(0.16))
-                    .border_1()
-                    .border_color(role_color.opacity(0.45))
-                    .text_size(px(11.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(role_color)
-                    .child(m.role_short_label.clone());
-
-                if can_cycle {
-                    role_pill = role_pill
-                        .cursor_pointer()
-                        .hover(|s| s.bg(role_color.opacity(0.28)))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.handle_update_member_role(member_id, next_role, cx);
-                        }));
-                }
-
-                let rel_badge = m.relationship_label.as_ref().map(|rel| {
-                    div()
-                        .px(px(9.0))
-                        .py(px(4.0))
-                        .rounded(theme.radius_md())
-                        .bg(theme.primary_deep.opacity(0.55))
-                        .border_1()
-                        .border_color(theme.primary.opacity(0.45))
-                        .text_size(px(11.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme.text_primary)
-                        .child(rel.clone())
-                });
-
+        if !pending_requests.is_empty() {
+            stack = stack.child(
                 div()
                     .w_full()
-                    .px(px(12.0))
-                    .py(px(10.0))
-                    .rounded(theme.radius_lg())
-                    .bg(theme.bg_canvas)
-                    .border_1()
-                    .border_color(theme.border_subtle.opacity(0.85))
                     .flex()
                     .flex_row()
                     .items_center()
                     .justify_between()
-                    .gap(px(10.0))
+                    .gap(px(8.0))
                     .child(
                         div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(10.0))
-                            .child(Avatar::from_profile(
-                                &m.name,
-                                m.avatar_url.as_deref(),
-                                AvatarSize::Lg,
-                                theme,
-                            ))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(2.0))
-                                    .child(
-                                        div()
-                                            .w_full()
-                                            .truncate()
-                                            .text_xs()
-                                            .font_weight(FontWeight::BOLD)
-                                            .text_color(theme.text_primary)
-                                            .child(m.name.clone()),
-                                    )
-                                    .child(
-                                        div()
-                                            .w_full()
-                                            .truncate()
-                                            .text_size(px(11.0))
-                                            .text_color(theme.text_muted)
-                                            .child(m.phone.clone()),
-                                    ),
-                            ),
+                            .text_xs()
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(theme.primary_hover)
+                            .child(t(locale, "members.join_requests_title")),
                     )
                     .child(
-                        div()
-                            .flex_shrink_0()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(6.0))
-                            .children(rel_badge)
-                            .child(role_pill),
-                    )
-            }),
-        ));
+                        Badge::new(pending_requests.len().to_string())
+                            .outline()
+                            .theme(theme),
+                    ),
+            );
+
+            for req in pending_requests {
+                let req_id = req.request_id;
+                let fam_id = req.family_id;
+                let actions = if viewer_is_head {
+                    div()
+                        .flex_shrink_0()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(
+                            Button::new(format!("dash-accept-req-{req_id}"))
+                                .size(ButtonSize::Xs)
+                                .icon_start(AppIcon::Check)
+                                .label(t(locale, "members.accept_request_btn"))
+                                .bg(theme.income_color)
+                                .theme(theme)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.handle_accept_join_request(fam_id, req_id, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new(format!("dash-decline-req-{req_id}"))
+                                .destructive()
+                                .size(ButtonSize::Xs)
+                                .icon_start(AppIcon::Close)
+                                .label(t(locale, "members.decline_request_btn"))
+                                .theme(theme)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.handle_decline_join_request(fam_id, req_id, cx);
+                                })),
+                        )
+                        .into_any_element()
+                } else {
+                    Badge::new(t(locale, "members.pending_approval_badge"))
+                        .secondary()
+                        .theme(theme)
+                        .into_any_element()
+                };
+
+                stack = stack.child(
+                    div()
+                        .id(format!("dash-join-req-row-{req_id}"))
+                        .w_full()
+                        .px(px(12.0))
+                        .py(px(10.0))
+                        .rounded(theme.radius_lg())
+                        .bg(theme.bg_canvas)
+                        .border_1()
+                        .border_color(theme.primary.opacity(0.45))
+                        .flex()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(10.0))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(160.0))
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap(px(10.0))
+                                .child(Avatar::from_profile(
+                                    &req.full_name,
+                                    req.avatar_url.as_deref(),
+                                    AvatarSize::Default,
+                                    theme,
+                                ))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .flex()
+                                        .flex_col()
+                                        .gap(px(2.0))
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .flex_row()
+                                                .items_center()
+                                                .gap(px(6.0))
+                                                .child(
+                                                    div()
+                                                        .truncate()
+                                                        .text_xs()
+                                                        .font_weight(FontWeight::BOLD)
+                                                        .text_color(theme.text_primary)
+                                                        .child(req.full_name.clone()),
+                                                )
+                                                .child(
+                                                    Badge::new(req.relationship_label.clone())
+                                                        .secondary()
+                                                        .theme(theme),
+                                                ),
+                                        )
+                                        .child(
+                                            div()
+                                                .w_full()
+                                                .truncate()
+                                                .text_size(px(11.0))
+                                                .text_color(theme.text_muted)
+                                                .child(req.phone.clone()),
+                                        ),
+                                ),
+                        )
+                        .child(actions),
+                );
+            }
+        }
+
+        stack = stack.children(members.iter().map(|m| {
+            let role_color = match m.role {
+                FamilyRole::Head => theme.income_color,
+                FamilyRole::Custodian => theme.primary_hover,
+                FamilyRole::Member => theme.text_muted,
+            };
+            let can_cycle = viewer_is_head && !m.is_you;
+            let member_id = m.member_id;
+            let next_role = m.next_role;
+
+            let mut role_pill = div()
+                .id(format!("dash-member-role-{member_id}"))
+                .px(px(10.0))
+                .py(px(4.0))
+                .rounded(theme.radius_md())
+                .bg(role_color.opacity(0.16))
+                .border_1()
+                .border_color(role_color.opacity(0.45))
+                .text_size(px(11.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(role_color)
+                .child(m.role_short_label.clone());
+
+            if can_cycle {
+                role_pill = role_pill
+                    .cursor_pointer()
+                    .hover(|s| s.bg(role_color.opacity(0.28)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.handle_update_member_role(member_id, next_role, cx);
+                    }));
+            }
+
+            let rel_badge = m.relationship_label.as_ref().map(|rel| {
+                div()
+                    .px(px(9.0))
+                    .py(px(4.0))
+                    .rounded(theme.radius_md())
+                    .bg(theme.primary_deep.opacity(0.55))
+                    .border_1()
+                    .border_color(theme.primary.opacity(0.45))
+                    .text_size(px(11.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.text_primary)
+                    .child(rel.clone())
+            });
+
+            div()
+                .w_full()
+                .px(px(12.0))
+                .py(px(10.0))
+                .rounded(theme.radius_lg())
+                .bg(theme.bg_canvas)
+                .border_1()
+                .border_color(theme.border_subtle.opacity(0.85))
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap(px(10.0))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(10.0))
+                        .child(Avatar::from_profile(
+                            &m.name,
+                            m.avatar_url.as_deref(),
+                            AvatarSize::Lg,
+                            theme,
+                        ))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.0))
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .truncate()
+                                        .text_xs()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(theme.text_primary)
+                                        .child(m.name.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .truncate()
+                                        .text_size(px(11.0))
+                                        .text_color(theme.text_muted)
+                                        .child(m.phone.clone()),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(6.0))
+                        .children(rel_badge)
+                        .child(role_pill),
+                )
+        }));
+
+        root = root.child(stack);
     }
 
     root.child(
@@ -341,11 +498,52 @@ fn render_families_card(
 
     let join_label = t(locale, "dashboard.join_btn");
     let open_label = t(locale, "dashboard.open_btn");
+    let select_role_ph = t(locale, "onboarding.select_role_placeholder");
 
     let mut rows = div().w_full().flex().flex_col().gap(px(8.0));
 
     for inv in pending_invites {
         let inv_id = inv.invite_id;
+        let gender_scope_key = inv.gender_scope_key;
+        let role_items: Vec<SelectItem> = inv
+            .allowed_roles
+            .iter()
+            .map(|(slug, label)| {
+                SelectItem::new(
+                    ElementId::Name(
+                        format!("dash-invite-role-{inv_id}-{gender_scope_key}-{slug}").into(),
+                    ),
+                    *slug,
+                    label.clone(),
+                )
+            })
+            .collect();
+
+        let role_select = Select::new(ElementId::Name(
+            format!("dash-invite-role-select-{inv_id}-{gender_scope_key}").into(),
+        ))
+        .flex_1()
+        .min_w_0()
+        .outlined(true)
+        .radius(theme.radius_md())
+        .height_px(32.0)
+        .trigger_bg(theme.bg_surface)
+        .border_color(theme.border_subtle)
+        .focus_border_color(theme.primary_hover)
+        .max_content_height(200.0)
+        .placeholder(select_role_ph.clone())
+        .theme(theme)
+        .items(role_items)
+        .value(inv.selected_role_slug.as_deref().unwrap_or(""))
+        .on_value_change(cx.listener(move |this, val: &SharedString, _, cx| {
+            let current_allowed = FamilyRelationship::for_gender(&this.state.user_gender);
+            if let Some(rel) =
+                FamilyRelationship::from_slug(val.as_ref()).filter(|r| current_allowed.contains(r))
+            {
+                this.set_onboarding_invite_role(inv_id, rel, cx);
+            }
+        }));
+
         rows = rows.child(
             div()
                 .w_full()
@@ -356,13 +554,11 @@ fn render_families_card(
                 .border_1()
                 .border_color(theme.primary.opacity(0.45))
                 .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap(px(10.0))
+                .flex_col()
+                .gap(px(8.0))
                 .child(
                     div()
-                        .flex_1()
+                        .w_full()
                         .min_w_0()
                         .flex()
                         .flex_col()
@@ -387,21 +583,21 @@ fn render_families_card(
                 )
                 .child(
                     div()
-                        .id(format!("dash-join-inv-{inv_id}"))
-                        .flex_shrink_0()
-                        .px(px(16.0))
-                        .py(px(7.0))
-                        .rounded(theme.radius_md())
-                        .bg(theme.primary)
-                        .cursor_pointer()
-                        .text_xs()
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(gpui_kit::white())
-                        .hover(|s| s.bg(theme.primary_hover))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.handle_accept_invite(inv_id, cx);
-                        }))
-                        .child(join_label.clone()),
+                        .w_full()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(role_select)
+                        .child(
+                            Button::new(format!("dash-join-inv-{inv_id}"))
+                                .size(ButtonSize::Sm)
+                                .label(join_label.clone())
+                                .theme(theme)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.handle_accept_invite(inv_id, cx);
+                                })),
+                        ),
                 ),
         );
     }

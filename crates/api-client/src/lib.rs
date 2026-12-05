@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod client;
 pub mod endpoints;
+pub mod family_requests;
 pub mod realtime;
 pub mod settings;
 

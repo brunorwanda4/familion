@@ -1,7 +1,8 @@
 use super::*;
 use chrono::TimeZone;
 use umuryango_core_domain::models::{
-    FamilyMemberView, FamilyWithRole, FuturePlan, Loan, PendingFamilyInvite, Project, Wallet,
+    FamilyJoinRequestView, FamilyMemberView, FamilyWithRole, FuturePlan, Loan, PendingFamilyInvite,
+    Project, Wallet,
 };
 use umuryango_core_domain::scope::LedgerScope;
 use uuid::Uuid;
@@ -40,6 +41,7 @@ fn family_snapshot_computes_weekly_bars_categories_loans_goals_and_members() {
     let family_id = Uuid::new_v4();
     let actor_id = Uuid::new_v4();
     let member_two_id = Uuid::new_v4();
+    let requester_id = Uuid::new_v4();
     let scope = LedgerScope::Family { family_id };
     let now = utc_ymd(2026, 11, 29);
 
@@ -196,6 +198,19 @@ fn family_snapshot_computes_weekly_bars_categories_loans_goals_and_members() {
         is_active: true,
         joined_at: now,
     });
+    state.family_join_requests.push(FamilyJoinRequestView {
+        id: Uuid::new_v4(),
+        family_id,
+        family_name: "Mugisha Family".to_string(),
+        user_id: requester_id,
+        full_name: "Diane Uwase".to_string(),
+        phone: "+250788222333".to_string(),
+        avatar_url: None,
+        gender: "female".to_string(),
+        relationship_role: Some("daughter".to_string()),
+        status: "pending".to_string(),
+        created_at: now,
+    });
 
     let snap = DashboardSnapshot::compute(&state, now);
     assert!(snap.is_family);
@@ -221,11 +236,15 @@ fn family_snapshot_computes_weekly_bars_categories_loans_goals_and_members() {
             total_active_count,
             viewer_is_head,
             members,
+            pending_requests,
         } => {
             assert_eq!(total_active_count, 2);
             assert!(viewer_is_head);
             assert_eq!(members[0].role_short_label, "Head");
             assert_eq!(members[1].relationship_label.as_deref(), Some("Son"));
+            assert_eq!(pending_requests.len(), 1);
+            assert_eq!(pending_requests[0].full_name, "Diane Uwase");
+            assert_eq!(pending_requests[0].relationship_label, "Daughter");
         }
         _ => panic!("expected Family members network"),
     }
@@ -237,15 +256,20 @@ fn personal_snapshot_applies_tx_filter_and_lists_real_families_and_invites() {
     let scope = LedgerScope::Personal { user_id };
     let now = utc_ymd(2026, 11, 29);
     let wallet_id = Uuid::new_v4();
+    let invite_id = Uuid::new_v4();
 
     let mut state = AppState {
         user_id,
         user_name: "Bruno Rwanda".to_string(),
+        user_gender: "male".to_string(),
         active_scope: scope,
         dashboard_tx_filter: DashboardTxFilter::Expense,
         locale: Locale::En,
         ..Default::default()
     };
+    state
+        .onboarding_invite_roles
+        .insert(invite_id, FamilyRelationship::Son);
     state.wallets.push(Wallet {
         id: wallet_id,
         scope,
@@ -290,7 +314,7 @@ fn personal_snapshot_applies_tx_filter_and_lists_real_families_and_invites() {
         created_at: now,
     });
     state.pending_invites.push(PendingFamilyInvite {
-        id: Uuid::new_v4(),
+        id: invite_id,
         family_id: Uuid::new_v4(),
         family_name: "Ingabire Family".to_string(),
         invited_by_name: "Mama".to_string(),
@@ -326,6 +350,17 @@ fn personal_snapshot_applies_tx_filter_and_lists_real_families_and_invites() {
             assert_eq!(pending_invites.len(), 1);
             assert_eq!(pending_invites[0].family_name, "Ingabire Family");
             assert_eq!(pending_invites[0].subtitle, "Invited by Mama");
+            assert_eq!(pending_invites[0].gender_scope_key, "male");
+            assert_eq!(
+                pending_invites[0].selected_role_slug.as_deref(),
+                Some("son")
+            );
+            assert!(
+                pending_invites[0]
+                    .allowed_roles
+                    .iter()
+                    .all(|(slug, _)| *slug != "mother" && *slug != "daughter")
+            );
             assert_eq!(families.len(), 1);
             assert_eq!(families[0].family_name, "Mugisha Family");
             assert_eq!(families[0].role_subtitle, "Role: Head");

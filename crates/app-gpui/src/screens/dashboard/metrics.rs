@@ -13,8 +13,8 @@ use umuryango_i18n::{Locale, t};
 
 use crate::components::dashboard::{
     BalanceHeroData, CategorySpendingItem, FamilyNetworkItem, GoalProgressItem, GoalTarget,
-    LoansOverviewBox, MemberNetworkItem, PendingInviteItem, RecentTxItem, ScopeNetworkData,
-    WalletStripItem, WeeklyCashflowBar,
+    JoinRequestNetworkItem, LoansOverviewBox, MemberNetworkItem, PendingInviteItem, RecentTxItem,
+    ScopeNetworkData, WalletStripItem, WeeklyCashflowBar,
 };
 use crate::state::{AppState, DashboardTxFilter};
 
@@ -66,7 +66,6 @@ impl DashboardSnapshot {
         let active_period = DashboardPeriod::resolve(state, now);
 
         let total_custody = state.total_balance();
-        let active_wallets_count = state.wallets.iter().filter(|w| w.is_active).count();
 
         let period_txs: Vec<&Transaction> = state
             .transactions
@@ -134,15 +133,6 @@ impl DashboardSnapshot {
                 t(locale, "dashboard.total_personal_balance_caps")
             },
             total_balance_text: format_rwf(total_custody),
-            subtitle: if is_family {
-                t(locale, "dashboard.family_balance_subtitle")
-                    .replace("{count}", &active_wallets_count.to_string())
-            } else {
-                t(locale, "dashboard.personal_balance_subtitle")
-            },
-            saved_badge_text: t(locale, "dashboard.saved_pct_label")
-                .replace("{pct}", &saved_rate_str),
-            saved_is_positive: net_savings >= Decimal::ZERO,
             income_label: t(locale, "dashboard.income_label"),
             income_value_text: format_grouped_i128(period_inflow.round().to_i128().unwrap_or(0)),
             income_sub_text,
@@ -722,6 +712,31 @@ fn build_scope_network(state: &AppState, is_family: bool, locale: Locale) -> Sco
         let total_active_count = active_members.len();
         let viewer_is_head = state.active_role == FamilyRole::Head;
 
+        let pending_requests = state
+            .family_join_requests
+            .iter()
+            .map(|r| {
+                let relationship_label = r
+                    .relationship_role
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(|raw| {
+                        FamilyRelationship::from_slug(raw)
+                            .map(|rel| t(locale, rel.i18n_key()))
+                            .unwrap_or_else(|| raw.to_string())
+                    })
+                    .unwrap_or_else(|| t(locale, FamilyRelationship::Other.i18n_key()));
+                JoinRequestNetworkItem {
+                    request_id: r.id,
+                    family_id: r.family_id,
+                    full_name: r.full_name.clone(),
+                    phone: r.phone.clone(),
+                    avatar_url: r.avatar_url.clone(),
+                    relationship_label,
+                }
+            })
+            .collect();
+
         let members = active_members
             .into_iter()
             .take(3)
@@ -761,16 +776,35 @@ fn build_scope_network(state: &AppState, is_family: bool, locale: Locale) -> Sco
             total_active_count,
             viewer_is_head,
             members,
+            pending_requests,
         }
     } else {
+        let allowed = FamilyRelationship::for_gender(&state.user_gender);
+        let gender_scope_key = FamilyRelationship::gender_scope_key(&state.user_gender);
+        let allowed_roles: Vec<(&'static str, String)> = allowed
+            .iter()
+            .map(|rel| (rel.slug(), t(locale, rel.i18n_key())))
+            .collect();
+
         let pending_invites = state
             .pending_invites
             .iter()
-            .map(|inv| PendingInviteItem {
-                invite_id: inv.id,
-                family_name: inv.family_name.clone(),
-                subtitle: t(locale, "dashboard.invited_by_short")
-                    .replace("{name}", &inv.invited_by_name),
+            .map(|inv| {
+                let selected_role_slug = state
+                    .onboarding_invite_roles
+                    .get(&inv.id)
+                    .copied()
+                    .filter(|rel| allowed.contains(rel))
+                    .map(|rel| rel.slug().to_string());
+                PendingInviteItem {
+                    invite_id: inv.id,
+                    family_name: inv.family_name.clone(),
+                    subtitle: t(locale, "dashboard.invited_by_short")
+                        .replace("{name}", &inv.invited_by_name),
+                    allowed_roles: allowed_roles.clone(),
+                    gender_scope_key,
+                    selected_role_slug,
+                }
             })
             .collect();
 

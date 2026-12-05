@@ -49,20 +49,27 @@ impl RootView {
         {
             let Some(family_id) = self.default_settings_family_id() else {
                 self.state.settings_family_members.clear();
+                self.state.settings_family_join_requests.clear();
                 return;
             };
             self.state.settings_family_id = Some(family_id);
             let client = self.api.client.clone();
-            let fut = self
-                .api
-                .run(async move { client.list_family_members(family_id).await });
+            let fut = self.api.run(async move {
+                let members_res = client.list_family_members(family_id).await;
+                let requests = client
+                    .list_family_join_requests(family_id)
+                    .await
+                    .unwrap_or_default();
+                (members_res, requests)
+            });
             cx.spawn(async move |this, cx| {
-                let res = fut.await;
+                let (res, requests) = fut.await;
                 let _ = this.update(cx, |this, cx| {
                     if let Ok(members) = res
                         && this.state.settings_family_id == Some(family_id)
                     {
                         this.state.settings_family_members = members;
+                        this.state.settings_family_join_requests = requests;
                         cx.notify();
                     }
                 });
@@ -185,22 +192,15 @@ impl RootView {
             }
         };
 
-        if let Some(existing) = self
+        if self
             .state
             .settings_family_members
             .iter()
-            .find(|m| m.phone == phone && m.is_active)
-            .cloned()
+            .any(|m| m.phone == phone && m.is_active)
         {
-            if existing.role == FamilyRole::Head {
-                self.state
-                    .set_toast(umuryango_i18n::t(locale, "settings.already_leader"), false);
-                cx.notify();
-                return;
-            }
-            self.state.settings_family_invite_phone.clear();
-            self.state.settings_inputs_dirty = true;
-            self.update_settings_member_role(family_id, existing.id, FamilyRole::Head, cx);
+            self.state
+                .set_toast(umuryango_i18n::t(locale, "settings.already_member"), true);
+            cx.notify();
             return;
         }
 
@@ -211,7 +211,7 @@ impl RootView {
             let client = self.api.client.clone();
             let fut = self.api.run(async move {
                 client
-                    .invite_family_member(family_id, &phone, FamilyRole::Head)
+                    .invite_family_member(family_id, &phone, FamilyRole::Member)
                     .await
             });
             cx.spawn(async move |this, cx| {
@@ -222,10 +222,8 @@ impl RootView {
                         Ok(()) => {
                             this.state.settings_family_invite_phone.clear();
                             this.state.settings_inputs_dirty = true;
-                            this.state.set_toast(
-                                umuryango_i18n::t(locale, "settings.leader_invited"),
-                                false,
-                            );
+                            this.state
+                                .set_toast(umuryango_i18n::t(locale, "members.invite_sent"), false);
                             this.refresh_settings_family_members(cx);
                         }
                         Err(err) => {

@@ -243,6 +243,7 @@ impl AppState {
         self.settings_profile_google_link_pending = false;
         self.settings_family_id = None;
         self.settings_family_members.clear();
+        self.settings_family_join_requests.clear();
         self.settings_family_name_draft.clear();
         self.settings_family_desc_draft.clear();
         self.settings_family_invite_phone.clear();
@@ -266,9 +267,13 @@ impl AppState {
         self.loans.clear();
         self.future_plans.clear();
         self.family_members.clear();
+        self.family_join_requests.clear();
         self.pending_invites.clear();
+        self.my_join_requests.clear();
+        self.onboarding_invite_roles.clear();
         self.notifications.clear();
         self.unread_notifications_count = 0;
+        self.shown_db_notification_ids.clear();
         self.show_notifications_drawer = false;
         self.show_quick_entry = false;
         self.active_modal = None;

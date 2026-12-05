@@ -20,7 +20,9 @@ use crate::handlers::{
         InviteMemberRequest, JoinFamilyRequest, JoinFamilyResponse, UpdateMemberRoleRequest,
         UpdateMemberRoleResponse,
     },
-    family_admin, profile,
+    family_admin,
+    family_requests::{self, JoinRequestActionResponse},
+    profile,
     projects::{
         self, AllocatePlanRequest, AllocatePlanResponse, CreateLoanRequest, CreatePlanRequest,
         CreateProjectRequest, ListLoansQuery, ListPlansQuery, ListProjectsQuery, RepayLoanRequest,
@@ -42,10 +44,10 @@ use crate::handlers::{
 };
 use crate::state::GoogleProfilePrefill;
 use umuryango_core_domain::models::{
-    CategoryKind, Family, FamilyMember, FamilyRole, FuturePlan, Loan, LoanDirection, LoanStatus,
-    MoneyCategory, PendingFamilyInvite, Project, ProjectStatus, RegisterDeviceRequest, Transaction,
-    TransactionType, UpdateFamilyRequest, UpdateProfileRequest, User, UserDeviceView, Wallet,
-    WalletChannel,
+    CategoryKind, Family, FamilyJoinRequestView, FamilyMember, FamilyRole, FuturePlan, Loan,
+    LoanDirection, LoanStatus, MoneyCategory, PendingFamilyInvite, Project, ProjectStatus,
+    RegisterDeviceRequest, Transaction, TransactionType, UpdateFamilyRequest, UpdateProfileRequest,
+    User, UserDeviceView, UserNotificationView, Wallet, WalletChannel,
 };
 use umuryango_core_domain::reporting::{CustodianWalletSummary, MothersReport};
 use umuryango_core_domain::scope::LedgerScope;
@@ -103,6 +105,12 @@ impl Modify for SecurityAddon {
         families::update_member_role,
         family_admin::update_family,
         family_admin::remove_family_member,
+        family_requests::list_my_join_requests,
+        family_requests::list_family_join_requests,
+        family_requests::accept_join_request,
+        family_requests::decline_join_request,
+        family_requests::list_user_notifications,
+        family_requests::mark_notifications_read,
         wallets::list_wallets,
         wallets::create_wallet,
         categories::list_categories,
@@ -152,7 +160,10 @@ impl Modify for SecurityAddon {
             Family,
             FamilyMember,
             FamilyMemberView,
+            FamilyJoinRequestView,
             PendingFamilyInvite,
+            UserNotificationView,
+            JoinRequestActionResponse,
             Wallet,
             Transaction,
             Project,

@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::realtime::RealtimeEvent;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 #[schema(example = "head")]
@@ -267,6 +269,33 @@ pub struct PendingFamilyInvite {
     pub role: FamilyRole,
     #[schema(example = "PENDING")]
     pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct FamilyJoinRequestView {
+    pub id: Uuid,
+    pub family_id: Uuid,
+    pub family_name: String,
+    pub user_id: Uuid,
+    pub full_name: String,
+    #[serde(default)]
+    pub avatar_url: Option<String>,
+    pub phone: String,
+    #[serde(default)]
+    pub gender: String,
+    #[serde(default)]
+    pub relationship_role: Option<String>,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct UserNotificationView {
+    pub id: Uuid,
+    #[schema(value_type = Object)]
+    pub event: RealtimeEvent,
+    pub is_read: bool,
     pub created_at: DateTime<Utc>,
 }
 

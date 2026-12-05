@@ -1,8 +1,10 @@
 mod actions_auth;
 mod actions_auth_oauth;
+mod actions_family_requests;
 mod actions_ledger;
 mod actions_modals;
 mod actions_money;
+mod actions_realtime;
 mod actions_settings;
 mod actions_settings_extra;
 mod actions_updater;
@@ -91,6 +93,10 @@ pub struct RootView {
     startup_verify_pending: bool,
     #[cfg(not(target_arch = "wasm32"))]
     _startup_tasks: Vec<Task<()>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    _realtime_handle: Option<RealtimeHandle>,
+    #[cfg(not(target_arch = "wasm32"))]
+    _realtime_task: Option<Task<()>>,
     #[cfg(feature = "native")]
     shared_window_state: Option<Arc<Mutex<window_state::SavedWindowState>>>,
     #[cfg(feature = "native")]
@@ -272,6 +278,10 @@ impl RootView {
             startup_verify_pending: has_restored_token,
             #[cfg(not(target_arch = "wasm32"))]
             _startup_tasks: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            _realtime_handle: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            _realtime_task: None,
             #[cfg(feature = "native")]
             shared_window_state,
             #[cfg(feature = "native")]
@@ -507,6 +517,7 @@ impl RootView {
 
     pub fn mark_all_notifications_read(&mut self, cx: &mut Context<Self>) {
         self.state.mark_all_notifications_as_read();
+        self.mark_all_notifications_read_backend(cx);
         cx.notify();
     }
 

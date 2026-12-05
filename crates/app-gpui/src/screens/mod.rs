@@ -11,6 +11,7 @@ pub mod members;
 pub mod onboarding;
 pub mod onboarding_backdrop;
 pub mod onboarding_inputs;
+pub mod onboarding_invites;
 pub mod projects;
 pub mod report_view;
 pub mod settings;

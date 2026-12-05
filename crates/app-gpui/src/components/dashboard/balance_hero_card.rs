@@ -7,9 +7,6 @@ use crate::theme::SemanticTheme;
 pub struct BalanceHeroData {
     pub caption_caps: String,
     pub total_balance_text: String,
-    pub subtitle: String,
-    pub saved_badge_text: String,
-    pub saved_is_positive: bool,
     pub income_label: String,
     pub income_value_text: String,
     pub income_sub_text: String,
@@ -42,11 +39,6 @@ impl BalanceHeroCard {
         theme: &SemanticTheme,
     ) -> impl IntoElement + use<> {
         let pad = if is_mobile { 16.0 } else { 20.0 };
-        let saved_color = if data.saved_is_positive {
-            theme.income_color
-        } else {
-            theme.expense_color
-        };
         let savings_sub_color = if data.savings_is_positive {
             theme.income_color
         } else {
@@ -58,9 +50,6 @@ impl BalanceHeroCard {
             theme.text_primary
         };
 
-        let show_subtitle_row =
-            !data.subtitle.trim().is_empty() || !data.saved_badge_text.trim().is_empty();
-
         div()
             .w_full()
             .p(px(pad))
@@ -71,7 +60,7 @@ impl BalanceHeroCard {
             .flex()
             .flex_col()
             .gap(px(14.0))
-            // Header stack: caption + optional period badge + large RWF figure + optional subtitle / saved rate
+            // Header stack: caption + optional period badge + large RWF figure
             .child(
                 div()
                     .w_full()
@@ -107,39 +96,14 @@ impl BalanceHeroCard {
                     )
                     .child(
                         div()
+                            .min_w_0()
                             .w_full()
                             .truncate()
                             .text_size(px(if is_mobile { 26.0 } else { 30.0 }))
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme.text_primary)
                             .child(data.total_balance_text.clone()),
-                    )
-                    .children(show_subtitle_row.then(|| {
-                        div()
-                            .w_full()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
-                            .gap(px(8.0))
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .flex_1()
-                                    .truncate()
-                                    .text_xs()
-                                    .text_color(theme.text_muted)
-                                    .child(data.subtitle.clone()),
-                            )
-                            .child(
-                                div()
-                                    .flex_shrink_0()
-                                    .text_xs()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(saved_color)
-                                    .child(data.saved_badge_text.clone()),
-                            )
-                    })),
+                    ),
             )
             // 3 equal stat tiles (Income | Expenses | Savings)
             .child(

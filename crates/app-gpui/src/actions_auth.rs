@@ -6,8 +6,6 @@ use umuryango_core_domain::SyncStatus;
 use umuryango_core_domain::models::{FamilyRelationship, FamilyRole};
 use umuryango_core_domain::scope::LedgerScope;
 use umuryango_i18n::Locale;
-#[cfg(not(target_arch = "wasm32"))]
-use umuryango_i18n::{Translator, terms};
 use uuid::Uuid;
 
 use crate::RootView;
@@ -21,9 +19,7 @@ use crate::state::AuthViewMode;
 use crate::state::{OnboardingStep, Screen};
 
 #[cfg(not(target_arch = "wasm32"))]
-use umuryango_api_client::{
-    AuthResponse, CreateFamilyRequest, JoinFamilyRequest, LoginRequest, RegisterRequest,
-};
+use umuryango_api_client::{AuthResponse, CreateFamilyRequest, LoginRequest, RegisterRequest};
 
 #[cfg(any(not(target_arch = "wasm32"), test))]
 pub(crate) fn resolve_post_auth_gender(
@@ -167,6 +163,7 @@ impl RootView {
 
     pub fn handle_logout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let locale = self.state.locale;
+        self.stop_realtime_listener();
         self.state.reset_session();
 
         #[cfg(not(target_arch = "wasm32"))]
@@ -200,6 +197,7 @@ impl RootView {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn handle_session_expired(&mut self, cx: &mut Context<Self>) {
         let locale = self.state.locale;
+        self.stop_realtime_listener();
         self.state.reset_session();
 
         if let Some(ref db) = self.db
@@ -300,6 +298,7 @@ impl RootView {
                         {
                             this.state.save_session_to_db(&locked);
                         }
+                        this.start_realtime_listener(cx);
                         this.register_current_device(cx);
                     }
                     Err(err) => {
@@ -624,6 +623,7 @@ impl RootView {
         self.state
             .set_toast(umuryango_i18n::t(self.state.locale, toast_key), false);
         cx.notify();
+        self.start_realtime_listener(cx);
         self.refresh_active_scope(cx);
     }
 
@@ -779,132 +779,6 @@ impl RootView {
                 .set_toast(umuryango_i18n::t(locale, "errors.network_offline"), true);
             cx.notify();
         }
-    }
-
-    pub fn handle_join_family_submit(&mut self, cx: &mut Context<Self>) {
-        if self.state.is_busy {
-            return;
-        }
-        let locale = self.state.locale;
-        let code = self.state.onboarding_join_code.trim().to_ascii_uppercase();
-        if code.len() != 4 {
-            self.state.set_toast(
-                umuryango_i18n::t(locale, "errors.invalid_invite_code"),
-                true,
-            );
-            cx.notify();
-            return;
-        }
-
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.join_family_request_async(
-                JoinFamilyRequest {
-                    invite_code: Some(code),
-                    invite_id: None,
-                    display_name: None,
-                    role: None,
-                    relationship_role: None,
-                },
-                None,
-                cx,
-            );
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            self.state
-                .set_toast(umuryango_i18n::t(locale, "errors.network_offline"), true);
-            cx.notify();
-        }
-    }
-
-    pub fn handle_accept_invite(&mut self, invite_id: Uuid, cx: &mut Context<Self>) {
-        if self.state.is_busy {
-            return;
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.join_family_request_async(
-                JoinFamilyRequest {
-                    invite_code: None,
-                    invite_id: Some(invite_id),
-                    display_name: None,
-                    role: None,
-                    relationship_role: None,
-                },
-                Some(invite_id),
-                cx,
-            );
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = invite_id;
-            let locale = self.state.locale;
-            self.state
-                .set_toast(umuryango_i18n::t(locale, "errors.network_offline"), true);
-            cx.notify();
-        }
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    fn join_family_request_async(
-        &mut self,
-        req: JoinFamilyRequest,
-        accepted_invite_id: Option<Uuid>,
-        cx: &mut Context<Self>,
-    ) {
-        let locale = self.state.locale;
-        self.state.is_busy = true;
-        cx.notify();
-
-        let client = self.api.client.clone();
-        let fut = self
-            .api
-            .run(async move { client.join_family_detailed(&req).await });
-
-        cx.spawn(async move |this, cx| {
-            let res = fut.await;
-            let _ = this.update(cx, |this, cx| {
-                this.state.is_busy = false;
-                match res {
-                    Ok(joined) => {
-                        if let Some(inv_id) = accepted_invite_id {
-                            this.state.pending_invites.retain(|i| i.id != inv_id);
-                        }
-                        let db_lock = this.db.as_ref().and_then(|d| d.lock().ok());
-                        this.state.switch_scope(
-                            LedgerScope::Family {
-                                family_id: joined.family_id,
-                            },
-                            Some(joined.family_name),
-                            joined.family.invite_code,
-                            joined.role,
-                            db_lock.as_deref(),
-                        );
-                        drop(db_lock);
-                        this.state.onboarding_step = OnboardingStep::Choose;
-                        this.state.onboarding_join_code.clear();
-                        this.state.current_screen = Screen::Dashboard;
-                        this.persist_navigation();
-                        this.state.set_toast(
-                            Translator::t(locale, terms::CONTINUE_TO_DASHBOARD, None),
-                            false,
-                        );
-                        cx.notify();
-                        this.refresh_active_scope(cx);
-                    }
-                    Err(err) => {
-                        if err.is_unauthorized() {
-                            this.handle_session_expired(cx);
-                            return;
-                        }
-                        this.state.set_toast(err.user_message(locale), true);
-                        cx.notify();
-                    }
-                }
-            });
-        })
-        .detach();
     }
 
     pub fn handle_continue_to_family(&mut self, window: &mut Window, cx: &mut Context<Self>) {

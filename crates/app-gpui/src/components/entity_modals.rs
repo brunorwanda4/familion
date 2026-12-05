@@ -4,7 +4,7 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, ElementId, IntoElement, ParentElement, Styled, div, px};
 use umuryango_core_domain::models::{
-    FamilyRole, LoanDirection, RecurringFrequency, TransactionType, WalletChannel,
+    LoanDirection, RecurringFrequency, TransactionType, WalletChannel,
 };
 use umuryango_i18n::{Locale, Translator, terms};
 use uuid::Uuid;
@@ -310,12 +310,12 @@ impl EntityModalDialog {
                             .disabled(state.is_busy)
                             .theme(theme),
                     )
-                    .child(Self::render_invite_role_picker(
-                        state.entity_form.invite_role,
-                        locale,
-                        theme,
-                        cx,
-                    ));
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.text_muted)
+                            .child(umuryango_i18n::t(locale, "settings.add_member_hint")),
+                    );
             }
             ActiveModal::AddRecurring => {
                 container = container
@@ -457,56 +457,6 @@ impl EntityModalDialog {
                             .theme(theme)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.state.entity_form.loan_direction = dir;
-                                cx.notify();
-                            }))
-                    })),
-            )
-    }
-
-    fn render_invite_role_picker(
-        selected: FamilyRole,
-        locale: Locale,
-        theme: &SemanticTheme,
-        cx: &Context<RootView>,
-    ) -> impl IntoElement {
-        let roles = [
-            (
-                "member",
-                FamilyRole::Member,
-                umuryango_i18n::t(locale, "members.role_member"),
-            ),
-            (
-                "custodian",
-                FamilyRole::Custodian,
-                umuryango_i18n::t(locale, "members.role_custodian"),
-            ),
-            (
-                "head",
-                FamilyRole::Head,
-                umuryango_i18n::t(locale, "members.role_head"),
-            ),
-        ];
-
-        Field::new()
-            .gap(px(6.0))
-            .theme(theme)
-            .child(
-                ButtonGroup::horizontal()
-                    .w_full()
-                    .children(roles.into_iter().map(|(slug, role, label)| {
-                        let is_sel = selected == role;
-                        Button::new(format!("modal-invite-role-{slug}"))
-                            .variant(if is_sel {
-                                ButtonVariant::Default
-                            } else {
-                                ButtonVariant::Outline
-                            })
-                            .size(ButtonSize::Sm)
-                            .label(label)
-                            .flex_1()
-                            .theme(theme)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.state.entity_form.invite_role = role;
                                 cx.notify();
                             }))
                     })),

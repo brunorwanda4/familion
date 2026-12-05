@@ -43,6 +43,22 @@ pub enum RealtimeEvent {
         entity_type: String, // "project" or "loan"
         title: String,
     },
+    FamilyJoinRequested {
+        family_id: Uuid,
+        family_name: String,
+        requester_name: String,
+        relationship_role: Option<String>,
+    },
+    FamilyJoinApproved {
+        family_id: Uuid,
+        family_name: String,
+        actor_name: String,
+    },
+    FamilyJoinDeclined {
+        family_id: Uuid,
+        family_name: String,
+        actor_name: String,
+    },
     AppUpdateAvailable {
         version: String,
         platform: String,
@@ -53,10 +69,13 @@ pub enum RealtimeEvent {
 impl RealtimeEvent {
     pub fn family_id(&self) -> Option<Uuid> {
         match self {
-            RealtimeEvent::IncomeAdded { family_id, .. } => Some(*family_id),
-            RealtimeEvent::ExpenseLogged { family_id, .. } => Some(*family_id),
-            RealtimeEvent::HandoverCompleted { family_id, .. } => Some(*family_id),
-            RealtimeEvent::ProjectOrLoanUpdated { family_id, .. } => Some(*family_id),
+            RealtimeEvent::IncomeAdded { family_id, .. }
+            | RealtimeEvent::ExpenseLogged { family_id, .. }
+            | RealtimeEvent::HandoverCompleted { family_id, .. }
+            | RealtimeEvent::ProjectOrLoanUpdated { family_id, .. }
+            | RealtimeEvent::FamilyJoinRequested { family_id, .. }
+            | RealtimeEvent::FamilyJoinApproved { family_id, .. }
+            | RealtimeEvent::FamilyJoinDeclined { family_id, .. } => Some(*family_id),
             RealtimeEvent::AppUpdateAvailable { .. } => None,
         }
     }
@@ -120,6 +139,39 @@ impl RealtimeEvent {
                 ];
                 Translator::t(locale, terms::NOTIF_PROJECT_LOAN_UPDATED, Some(&args))
             }
+            RealtimeEvent::FamilyJoinRequested {
+                family_name,
+                requester_name,
+                ..
+            } => {
+                let args = [
+                    ("name", requester_name.as_str()),
+                    ("family", family_name.as_str()),
+                ];
+                Translator::t(locale, "notifications.family_join_requested", Some(&args))
+            }
+            RealtimeEvent::FamilyJoinApproved {
+                family_name,
+                actor_name,
+                ..
+            } => {
+                let args = [
+                    ("actor", actor_name.as_str()),
+                    ("family", family_name.as_str()),
+                ];
+                Translator::t(locale, "notifications.family_join_approved", Some(&args))
+            }
+            RealtimeEvent::FamilyJoinDeclined {
+                family_name,
+                actor_name,
+                ..
+            } => {
+                let args = [
+                    ("actor", actor_name.as_str()),
+                    ("family", family_name.as_str()),
+                ];
+                Translator::t(locale, "notifications.family_join_declined", Some(&args))
+            }
             RealtimeEvent::AppUpdateAvailable {
                 version,
                 is_mandatory,
@@ -179,5 +231,48 @@ mod tests {
                 .format_notification(Locale::Rw)
                 .contains("0.2.0")
         );
+    }
+
+    #[test]
+    fn test_format_join_request_notifications_bilingual() {
+        let fid = Uuid::new_v4();
+        let requested = RealtimeEvent::FamilyJoinRequested {
+            family_id: fid,
+            family_name: "Abahire".to_string(),
+            requester_name: "Eric".to_string(),
+            relationship_role: Some("son".to_string()),
+        };
+        assert_eq!(
+            requested.format_notification(Locale::En),
+            "Eric requested to join Abahire."
+        );
+        assert_eq!(
+            requested.format_notification(Locale::Rw),
+            "Eric yasabye kwinjira mu muryango wa Abahire."
+        );
+
+        let approved = RealtimeEvent::FamilyJoinApproved {
+            family_id: fid,
+            family_name: "Abahire".to_string(),
+            actor_name: "Bruno".to_string(),
+        };
+        assert!(
+            approved
+                .format_notification(Locale::En)
+                .contains("approved")
+        );
+        assert!(approved.format_notification(Locale::Rw).contains("yemeje"));
+
+        let declined = RealtimeEvent::FamilyJoinDeclined {
+            family_id: fid,
+            family_name: "Abahire".to_string(),
+            actor_name: "Bruno".to_string(),
+        };
+        assert!(
+            declined
+                .format_notification(Locale::En)
+                .contains("declined")
+        );
+        assert!(declined.format_notification(Locale::Rw).contains("yanze"));
     }
 }

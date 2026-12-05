@@ -20,10 +20,7 @@ use super::onboarding_backdrop::OnboardingBackdrop;
 use super::onboarding_inputs::OnboardingInputs;
 use crate::RootView;
 use crate::common::utils::StyleComposeExt as _;
-use crate::common::{
-    Alert, AlertTitle, Button, ButtonSize, InputOTP, Item, ItemActions, ItemContent, ItemSize,
-    Select, SelectItem,
-};
+use crate::common::{InputOTP, Select, SelectItem};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::hooks::use_mobile::{MOBILE_BREAKPOINT, viewport_height, viewport_width};
 use crate::safe_area::SafeAreaInsets;
@@ -413,111 +410,24 @@ impl OnboardingScreen {
             .gap(px(stack_gap))
             .children(
                 (!state.pending_invites.is_empty())
-                    .then(|| Self::render_pending_invites(state, theme, cx)),
+                    .then(|| super::onboarding_invites::render_pending_invites(state, theme, cx)),
+            )
+            .children(
+                (!state.my_join_requests.is_empty())
+                    .then(|| super::onboarding_invites::render_my_join_requests(state, theme)),
             )
             .child(create_card)
             .child(join_card)
             .child(personal_btn)
     }
 
-    fn render_pending_invites(
+    fn render_role_select(
+        select_id_prefix: &str,
         state: &AppState,
-        theme: &SemanticTheme,
-        cx: &Context<RootView>,
-    ) -> impl IntoElement {
-        Alert::new()
-            .icon(AppIcon::FamilyLedger)
-            .bg(theme.accent_primary.opacity(0.08))
-            .border_color(theme.accent_primary.opacity(0.4))
-            .theme(theme)
-            .child(
-                AlertTitle::new(Translator::t(
-                    state.locale,
-                    terms::PENDING_FAMILY_INVITES,
-                    None,
-                ))
-                .text_color(theme.accent_primary),
-            )
-            .child(
-                div().flex().flex_col().gap(px(8.0)).mt(px(4.0)).children(
-                    state
-                        .pending_invites
-                        .iter()
-                        .enumerate()
-                        .map(|(idx, invite)| {
-                            let invite_id = invite.id;
-                            let family_name = invite.family_name.clone();
-                            let invited_by = umuryango_i18n::t_args(
-                                state.locale,
-                                "onboarding.invited_by",
-                                &[("name", &invite.invited_by_name)],
-                            );
-
-                            Item::new()
-                                .id(format!("invite-{idx}"))
-                                .outline()
-                                .size(ItemSize::Xs)
-                                .bg(theme.bg_surface)
-                                .theme(theme)
-                                .child(
-                                    ItemContent::new()
-                                        .gap(px(2.0))
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .font_weight(FontWeight::BOLD)
-                                                .text_color(theme.text_primary)
-                                                .child(format!(
-                                                    "{}: {family_name}",
-                                                    Translator::t(
-                                                        state.locale,
-                                                        terms::YOU_WERE_ADDED_TO,
-                                                        None
-                                                    )
-                                                )),
-                                        )
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(theme.text_muted)
-                                                .child(invited_by),
-                                        ),
-                                )
-                                .child(
-                                    ItemActions::new().child(
-                                        Button::new(format!("accept-invite-btn-{idx}"))
-                                            .size(ButtonSize::Xs)
-                                            .label(Translator::t(
-                                                state.locale,
-                                                terms::JOIN_BTN,
-                                                None,
-                                            ))
-                                            .bg(theme.income_color)
-                                            .theme(theme)
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.handle_accept_invite(invite_id, cx);
-                                            })),
-                                    ),
-                                )
-                        }),
-                ),
-            )
-    }
-
-    fn render_create_family_page(
-        state: &AppState,
-        inputs: &OnboardingInputs,
-        stack_gap: f32,
         theme: &SemanticTheme,
         cx: &Context<RootView>,
     ) -> impl IntoElement {
         let locale = state.locale;
-        let submit_label = if state.is_busy {
-            umuryango_i18n::t(locale, "onboarding.creating_family")
-        } else {
-            umuryango_i18n::t(locale, "onboarding.create_btn")
-        };
-
         let allowed_roles = FamilyRelationship::for_gender(&state.user_gender);
         let selected_role = state
             .onboarding_family_role
@@ -529,7 +439,7 @@ impl OnboardingScreen {
             .map(|rel| {
                 SelectItem::new(
                     ElementId::Name(
-                        format!("onboarding-role-{gender_scope_key}-{}", rel.slug()).into(),
+                        format!("{select_id_prefix}-{gender_scope_key}-{}", rel.slug()).into(),
                     ),
                     rel.slug(),
                     umuryango_i18n::t(locale, rel.i18n_key()),
@@ -537,8 +447,8 @@ impl OnboardingScreen {
             })
             .collect();
 
-        let role_select = Select::new(ElementId::Name(
-            format!("onboarding-role-select-{gender_scope_key}").into(),
+        Select::new(ElementId::Name(
+            format!("{select_id_prefix}-select-{gender_scope_key}").into(),
         ))
         .w_full()
         .min_w_0()
@@ -562,7 +472,22 @@ impl OnboardingScreen {
             this.state.onboarding_family_role =
                 FamilyRelationship::from_slug(val.as_ref()).filter(|r| current_allowed.contains(r));
             cx.notify();
-        }));
+        }))
+    }
+
+    fn render_create_family_page(
+        state: &AppState,
+        inputs: &OnboardingInputs,
+        stack_gap: f32,
+        theme: &SemanticTheme,
+        cx: &Context<RootView>,
+    ) -> impl IntoElement {
+        let locale = state.locale;
+        let submit_label = if state.is_busy {
+            umuryango_i18n::t(locale, "onboarding.creating_family")
+        } else {
+            umuryango_i18n::t(locale, "onboarding.create_btn")
+        };
 
         div()
             .id("onboarding-create-view")
@@ -577,7 +502,12 @@ impl OnboardingScreen {
                 state.is_busy,
                 theme,
             ))
-            .child(role_select)
+            .child(Self::render_role_select(
+                "onboarding-role",
+                state,
+                theme,
+                cx,
+            ))
             .child(
                 div()
                     .w_full()
@@ -755,9 +685,9 @@ impl OnboardingScreen {
     ) -> impl IntoElement {
         let locale = state.locale;
         let submit_label = if state.is_busy {
-            umuryango_i18n::t(locale, "onboarding.joining_family")
+            umuryango_i18n::t(locale, "onboarding.sending_request")
         } else {
-            umuryango_i18n::t(locale, "onboarding.join_btn_short")
+            umuryango_i18n::t(locale, "onboarding.request_join_btn")
         };
 
         div()
@@ -789,6 +719,19 @@ impl OnboardingScreen {
                         this.state.onboarding_join_code = code.clone();
                         this.handle_join_family_submit(cx);
                     })),
+            )
+            .child(Self::render_role_select(
+                "onboarding-join-role",
+                state,
+                theme,
+                cx,
+            ))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.text_muted)
+                    .text_center()
+                    .child(umuryango_i18n::t(locale, "onboarding.join_request_hint")),
             )
             .child(
                 div()
@@ -838,10 +781,20 @@ mod tests {
             "onboarding.copy_code_btn",
             "onboarding.continue_to_family",
             "onboarding.join_btn_short",
+            "onboarding.join_request_sent",
+            "onboarding.join_request_hint",
+            "onboarding.request_join_btn",
+            "onboarding.sending_request",
+            "onboarding.pending_requests_title",
+            "onboarding.waiting_approval_status",
             "members.role_head",
             "members.role_custodian",
             "members.role_member",
             "members.code_copied",
+            "members.join_requests_title",
+            "members.accept_request_btn",
+            "members.decline_request_btn",
+            "members.pending_approval_badge",
         ] {
             let en = umuryango_i18n::t(Locale::En, key);
             let rw = umuryango_i18n::t(Locale::Rw, key);

@@ -25,6 +25,18 @@ fn generate_4char_invite_code() -> String {
         .collect()
 }
 
+#[derive(sqlx::FromRow)]
+pub(crate) struct TargetFamilyRow {
+    pub id: Uuid,
+    pub name: String,
+    pub description: Option<String>,
+    pub currency: String,
+    pub created_by: Uuid,
+    pub invite_code: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateFamilyRequest {
     #[schema(example = "Umuryango w'Abahire")]
@@ -274,7 +286,7 @@ pub async fn list_family_members(
         (status = 201, description = "Invitation recorded successfully"),
         (status = 401, description = "Unauthorized", body = LocalizedErrorResponse),
         (status = 403, description = "Forbidden (requires Head role)", body = LocalizedErrorResponse),
-        (status = 409, description = "Invalid phone number", body = LocalizedErrorResponse),
+        (status = 409, description = "Invalid phone number or already a member", body = LocalizedErrorResponse),
         (status = 500, description = "Internal server error", body = LocalizedErrorResponse)
     )
 )]
@@ -298,7 +310,33 @@ pub async fn invite_member_by_phone(
         return Err(ApiError::conflict(msg, user.locale));
     }
 
-    let role_str = match payload.role.unwrap_or(FamilyRole::Custodian) {
+    let already_active: bool = sqlx::query_scalar(
+        r#"
+        SELECT EXISTS(
+            SELECT 1
+            FROM family_members fm
+            JOIN users u ON fm.user_id = u.id
+            WHERE fm.family_id = $1
+              AND fm.is_active = TRUE
+              AND (u.phone = $2 OR u.phone = $3)
+        )
+        "#,
+    )
+    .bind(family_id)
+    .bind(&clean_phone)
+    .bind(payload.phone.trim())
+    .fetch_one(&data.db)
+    .await
+    .map_err(|e| ApiError::database(e, user.locale))?;
+
+    if already_active {
+        return Err(ApiError::conflict(
+            umuryango_i18n::t(user.locale, "settings.already_member"),
+            user.locale,
+        ));
+    }
+
+    let role_str = match payload.role.unwrap_or(FamilyRole::Member) {
         FamilyRole::Head => "HEAD",
         FamilyRole::Custodian => "CUSTODIAN",
         FamilyRole::Member => "MEMBER",
@@ -355,6 +393,11 @@ pub async fn list_pending_invites(
         .map_err(|e| ApiError::database(e, user.locale))?
         .unwrap_or_default();
 
+    if user_phone.trim().is_empty() {
+        return Ok(HttpResponse::Ok().json(Vec::<PendingFamilyInvite>::new()));
+    }
+    let clean_phone = normalize_phone(&user_phone);
+
     #[derive(sqlx::FromRow)]
     struct PendingInviteRow {
         id: Uuid,
@@ -381,11 +424,20 @@ pub async fn list_pending_invites(
         FROM family_phone_invites fpi
         JOIN families f ON fpi.family_id = f.id
         LEFT JOIN users u ON fpi.invited_by_user_id = u.id
-        WHERE fpi.invited_phone = $1 AND fpi.status = 'PENDING'
+        WHERE (fpi.invited_phone = $1 OR fpi.invited_phone = $2)
+          AND fpi.status = 'PENDING'
+          AND NOT EXISTS (
+              SELECT 1 FROM family_members fm
+              WHERE fm.family_id = fpi.family_id
+                AND fm.user_id = $3
+                AND fm.is_active = TRUE
+          )
         ORDER BY fpi.created_at DESC
         "#,
     )
     .bind(&user_phone)
+    .bind(&clean_phone)
+    .bind(user.user_id)
     .fetch_all(&data.db)
     .await
     .map_err(|e| ApiError::database(e, user.locale))?;
@@ -535,7 +587,7 @@ pub async fn create_family(
         let res = sqlx::query(
             r#"
             INSERT INTO family_phone_invites (id, family_id, invited_phone, invited_by_user_id, role, status, created_at)
-            VALUES ($1, $2, $3, $4, 'CUSTODIAN', 'PENDING', $5)
+            VALUES ($1, $2, $3, $4, 'MEMBER', 'PENDING', $5)
             ON CONFLICT (family_id, invited_phone) DO NOTHING
             "#,
         )
@@ -547,10 +599,10 @@ pub async fn create_family(
         .execute(&mut *tx)
         .await;
 
-        if let Ok(r) = res {
-            if r.rows_affected() > 0 {
-                added_invites_count += 1;
-            }
+        if let Ok(r) = res
+            && r.rows_affected() > 0
+        {
+            added_invites_count += 1;
         }
     }
 
@@ -576,7 +628,7 @@ pub async fn create_family(
     }))
 }
 
-/// Join an existing family via 4-character invite code OR pending invite id
+/// Request to join a family via 4-character invite code OR accept a pending phone invite
 #[utoipa::path(
     post,
     path = "/api/v1/families/join",
@@ -587,7 +639,7 @@ pub async fn create_family(
         ("Accept-Language" = Option<String>, Header, description = "Language preference (rw or en)")
     ),
     responses(
-        (status = 200, description = "Joined family successfully", body = JoinFamilyResponse),
+        (status = 200, description = "Joined family or submitted pending join request", body = JoinFamilyResponse),
         (status = 401, description = "Unauthorized", body = LocalizedErrorResponse),
         (status = 404, description = "Family or invite not found", body = LocalizedErrorResponse),
         (status = 409, description = "Invalid 4-character code", body = LocalizedErrorResponse),
@@ -599,31 +651,19 @@ pub async fn join_family(
     user: AuthenticatedUser,
     payload: web::Json<JoinFamilyRequest>,
 ) -> Result<HttpResponse, ApiError> {
-    #[derive(sqlx::FromRow)]
-    struct TargetFamily {
-        id: Uuid,
-        name: String,
-        description: Option<String>,
-        currency: String,
-        created_by: Uuid,
-        invite_code: Option<String>,
-        created_at: DateTime<Utc>,
-        updated_at: DateTime<Utc>,
-    }
-
     let relationship_role = payload
         .relationship_role
         .as_deref()
         .and_then(FamilyRelationship::normalize_slug);
 
-    let (family, assigned_role) = if let Some(code) = &payload.invite_code {
+    if let Some(code) = &payload.invite_code {
         let clean_code = code.trim().to_uppercase();
         if clean_code.len() != 4 {
             let msg = Translator::t(user.locale, terms::ERR_INVALID_INVITE_CODE, None);
             return Err(ApiError::conflict(msg, user.locale));
         }
 
-        let fam = sqlx::query_as::<_, TargetFamily>(
+        let fam = sqlx::query_as::<_, TargetFamilyRow>(
             r#"
             SELECT id, name, description, currency, created_by, invite_code, created_at, updated_at
             FROM families
@@ -640,65 +680,91 @@ pub async fn join_family(
             return Err(ApiError::conflict(msg, user.locale));
         };
 
-        (f, payload.role.unwrap_or(FamilyRole::Custodian))
-    } else if let Some(invite_id) = payload.invite_id {
-        #[derive(sqlx::FromRow)]
-        struct InviteWithFamily {
-            _id: Uuid,
-            family_id: Uuid,
-            role: String,
-            fam_name: String,
-            fam_description: Option<String>,
-            fam_currency: String,
-            fam_created_by: Uuid,
-            fam_invite_code: Option<String>,
-            fam_created_at: DateTime<Utc>,
-            fam_updated_at: DateTime<Utc>,
-        }
-
-        let inv = sqlx::query_as::<_, InviteWithFamily>(
-            r#"
-            SELECT
-                fpi.id as _id, fpi.family_id, fpi.role,
-                f.name as fam_name, f.description as fam_description, f.currency as fam_currency,
-                f.created_by as fam_created_by, f.invite_code as fam_invite_code,
-                f.created_at as fam_created_at, f.updated_at as fam_updated_at
-            FROM family_phone_invites fpi
-            JOIN families f ON fpi.family_id = f.id
-            WHERE fpi.id = $1 AND fpi.status = 'PENDING'
-            "#,
+        return crate::handlers::family_requests::handle_invite_code_join(
+            &data,
+            &user,
+            f,
+            relationship_role,
         )
-        .bind(invite_id)
-        .fetch_optional(&data.db)
-        .await
-        .map_err(|e| ApiError::database(e, user.locale))?;
+        .await;
+    }
 
-        let Some(i) = inv else {
-            return Err(ApiError::not_found(user.locale));
-        };
-
-        let role = match i.role.to_lowercase().as_str() {
-            "head" => FamilyRole::Head,
-            "custodian" | "treasurer" => FamilyRole::Custodian,
-            _ => FamilyRole::Member,
-        };
-
-        let fam = TargetFamily {
-            id: i.family_id,
-            name: i.fam_name,
-            description: i.fam_description,
-            currency: i.fam_currency,
-            created_by: i.fam_created_by,
-            invite_code: i.fam_invite_code,
-            created_at: i.fam_created_at,
-            updated_at: i.fam_updated_at,
-        };
-
-        (fam, role)
-    } else {
+    let Some(invite_id) = payload.invite_id else {
         let msg = Translator::t(user.locale, terms::ERR_INVALID_INVITE_CODE, None);
         return Err(ApiError::conflict(msg, user.locale));
     };
+
+    #[derive(sqlx::FromRow)]
+    struct InviteWithFamily {
+        _id: Uuid,
+        family_id: Uuid,
+        invited_phone: String,
+        role: String,
+        fam_name: String,
+        fam_description: Option<String>,
+        fam_currency: String,
+        fam_created_by: Uuid,
+        fam_invite_code: Option<String>,
+        fam_created_at: DateTime<Utc>,
+        fam_updated_at: DateTime<Utc>,
+    }
+
+    let inv = sqlx::query_as::<_, InviteWithFamily>(
+        r#"
+        SELECT
+            fpi.id as _id, fpi.family_id, fpi.invited_phone, fpi.role,
+            f.name as fam_name, f.description as fam_description, f.currency as fam_currency,
+            f.created_by as fam_created_by, f.invite_code as fam_invite_code,
+            f.created_at as fam_created_at, f.updated_at as fam_updated_at
+        FROM family_phone_invites fpi
+        JOIN families f ON fpi.family_id = f.id
+        WHERE fpi.id = $1 AND fpi.status = 'PENDING'
+        "#,
+    )
+    .bind(invite_id)
+    .fetch_optional(&data.db)
+    .await
+    .map_err(|e| ApiError::database(e, user.locale))?;
+
+    let Some(i) = inv else {
+        return Err(ApiError::not_found(user.locale));
+    };
+
+    let assigned_role = match i.role.to_lowercase().as_str() {
+        "head" => FamilyRole::Head,
+        "custodian" | "treasurer" => FamilyRole::Custodian,
+        _ => FamilyRole::Member,
+    };
+
+    let family = TargetFamilyRow {
+        id: i.family_id,
+        name: i.fam_name,
+        description: i.fam_description,
+        currency: i.fam_currency,
+        created_by: i.fam_created_by,
+        invite_code: i.fam_invite_code,
+        created_at: i.fam_created_at,
+        updated_at: i.fam_updated_at,
+    };
+
+    let user_phone =
+        sqlx::query_scalar::<_, String>("SELECT COALESCE(phone, '') FROM users WHERE id = $1")
+            .bind(user.user_id)
+            .fetch_optional(&data.db)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+
+    let clean_user = normalize_phone(&user_phone);
+    let clean_inv = normalize_phone(&i.invited_phone);
+    if !user_phone.trim().is_empty()
+        && !i.invited_phone.trim().is_empty()
+        && i.invited_phone != user_phone
+        && clean_inv != clean_user
+    {
+        return Err(ApiError::not_found(user.locale));
+    }
 
     let role_str = match assigned_role {
         FamilyRole::Head => "head",
@@ -761,41 +827,47 @@ pub async fn join_family(
         .map_err(|e| ApiError::database(e, user.locale))?;
     }
 
-    // 3. Mark only this user's matching pending phone invite(s) as ACCEPTED
-    if let Some(invite_id) = payload.invite_id {
+    // 3. Mark matching phone invite(s) and any pending join request as ACCEPTED
+    let _ = sqlx::query(
+        r#"
+        UPDATE family_phone_invites
+        SET status = 'ACCEPTED'
+        WHERE id = $1
+        "#,
+    )
+    .bind(invite_id)
+    .execute(&mut *tx)
+    .await;
+
+    if !user_phone.trim().is_empty() {
         let _ = sqlx::query(
             r#"
             UPDATE family_phone_invites
             SET status = 'ACCEPTED'
-            WHERE id = $1
-            "#,
-        )
-        .bind(invite_id)
-        .execute(&mut *tx)
-        .await;
-    }
-
-    let user_phone = sqlx::query_scalar::<_, String>("SELECT phone FROM users WHERE id = $1")
-        .bind(user.user_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or_default();
-
-    if !user_phone.is_empty() {
-        let _ = sqlx::query(
-            r#"
-            UPDATE family_phone_invites
-            SET status = 'ACCEPTED'
-            WHERE family_id = $1 AND invited_phone = $2 AND status = 'PENDING'
+            WHERE family_id = $1
+              AND status = 'PENDING'
+              AND (invited_phone = $2 OR invited_phone = $3)
             "#,
         )
         .bind(family.id)
         .bind(&user_phone)
+        .bind(&clean_user)
         .execute(&mut *tx)
         .await;
     }
+
+    let _ = sqlx::query(
+        r#"
+        UPDATE family_join_requests
+        SET status = 'ACCEPTED', reviewed_by_user_id = $1, reviewed_at = $2
+        WHERE family_id = $3 AND user_id = $1 AND status = 'PENDING'
+        "#,
+    )
+    .bind(user.user_id)
+    .bind(now)
+    .bind(family.id)
+    .execute(&mut *tx)
+    .await;
 
     tx.commit()
         .await

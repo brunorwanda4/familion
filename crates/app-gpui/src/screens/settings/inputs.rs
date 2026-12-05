@@ -25,14 +25,13 @@ impl SettingsScreenInputs {
         let phone_ph = t(locale, "onboarding.phone_placeholder");
         let fam_name_ph = t(locale, "onboarding.family_placeholder");
         let fam_desc_ph = t(locale, "settings.family_desc_placeholder");
-        let leader_ph = t(locale, "settings.invite_leader_placeholder");
 
         // `profile_name` is paired with `FloatingInput` whose animated label acts as the prompt.
         let profile_name = cx.new(|cx| InputState::new(window, cx));
         let profile_phone = cx.new(|cx| phone_input_state(&phone_ph, window, cx));
         let family_name = cx.new(|cx| InputState::new(window, cx).placeholder(&fam_name_ph));
         let family_desc = cx.new(|cx| InputState::new(window, cx).placeholder(&fam_desc_ph));
-        let family_invite_phone = cx.new(|cx| InputState::new(window, cx).placeholder(&leader_ph));
+        let family_invite_phone = cx.new(|cx| phone_input_state(&phone_ph, window, cx));
 
         let subscriptions = vec![
             subscribe_draft(
@@ -104,7 +103,7 @@ impl SettingsScreenInputs {
             ),
             (
                 &self.family_invite_phone,
-                t(locale, "settings.invite_leader_placeholder"),
+                t(locale, "onboarding.phone_placeholder"),
             ),
         ];
         for (entity, ph) in pairs {
@@ -140,12 +139,10 @@ impl SettingsScreenInputs {
             window,
             cx,
         );
-        set_input_if_diff(
-            &self.family_invite_phone,
-            &state.settings_family_invite_phone,
-            window,
-            cx,
-        );
+        let invite_digits = sanitize_phone_digits(&state.settings_family_invite_phone);
+        if self.family_invite_phone.read(cx).value().as_ref() != invite_digits {
+            set_phone_input_value(&self.family_invite_phone, &invite_digits, window, cx);
+        }
     }
 
     pub fn clear_all(&self, window: &mut Window, cx: &mut Context<RootView>) {

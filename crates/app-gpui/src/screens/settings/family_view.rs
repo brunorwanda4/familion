@@ -1,15 +1,16 @@
-//! Family settings subpage: edit family metadata, add leaders, manage roles, and enforce creator protection.
+//! Family settings subpage: edit family metadata, invite members by phone,
+//! review join requests, manage roles, and enforce creator protection.
 
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, FontWeight, IntoElement, ParentElement, Styled, div, px};
-use umuryango_core_domain::models::FamilyRole;
+use umuryango_core_domain::models::{FamilyRelationship, FamilyRole};
 use umuryango_i18n::{t, t_args};
 
 use super::inputs::SettingsScreenInputs;
 use crate::RootView;
 use crate::common::{
     Avatar, AvatarSize, Badge, Button, ButtonSize, Card, CardContent, CardHeader, CardSize,
-    CardTitle, Input, InputContentType, Label,
+    CardTitle, Input, Label, PhoneInput,
 };
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::state::{AppState, Screen};
@@ -154,23 +155,23 @@ pub(super) fn render(
                 )
         });
 
-        let add_leader_row = if mobile {
+        let add_member_row = if mobile {
             div()
                 .flex()
                 .flex_col()
                 .gap(px(10.0))
                 .child(
-                    Input::new(&inputs.family_invite_phone)
-                        .id("settings-fam-invite-phone")
-                        .content_type(InputContentType::TelephoneNumber)
+                    PhoneInput::new("settings-fam-invite-phone", &inputs.family_invite_phone)
+                        .height(px(40.0))
+                        .radius(theme.radius_md())
                         .disabled(busy)
                         .theme(theme),
                 )
                 .child(
-                    Button::new("settings-add-leader-btn")
+                    Button::new("settings-add-member-btn")
                         .w_full()
                         .icon_start(AppIcon::UserPlus)
-                        .label(t(loc, "settings.add_leader_btn"))
+                        .label(t(loc, "settings.add_member_btn"))
                         .loading(busy)
                         .disabled(busy)
                         .theme(theme)
@@ -186,17 +187,17 @@ pub(super) fn render(
                 .gap(px(10.0))
                 .child(
                     div().flex_1().child(
-                        Input::new(&inputs.family_invite_phone)
-                            .id("settings-fam-invite-phone")
-                            .content_type(InputContentType::TelephoneNumber)
+                        PhoneInput::new("settings-fam-invite-phone", &inputs.family_invite_phone)
+                            .height(px(40.0))
+                            .radius(theme.radius_md())
                             .disabled(busy)
                             .theme(theme),
                     ),
                 )
                 .child(
-                    Button::new("settings-add-leader-btn")
+                    Button::new("settings-add-member-btn")
                         .icon_start(AppIcon::UserPlus)
-                        .label(t(loc, "settings.add_leader_btn"))
+                        .label(t(loc, "settings.add_member_btn"))
                         .loading(busy)
                         .disabled(busy)
                         .theme(theme)
@@ -288,7 +289,7 @@ pub(super) fn render(
                         .theme(theme)
                         .child(
                             CardHeader::new().size(CardSize::Sm).theme(theme).child(
-                                CardTitle::new(t(loc, "settings.add_leader_title"))
+                                CardTitle::new(t(loc, "settings.add_member_title"))
                                     .text_base()
                                     .theme(theme),
                             ),
@@ -303,9 +304,9 @@ pub(super) fn render(
                                     div()
                                         .text_xs()
                                         .text_color(theme.text_muted)
-                                        .child(t(loc, "settings.add_leader_hint")),
+                                        .child(t(loc, "settings.add_member_hint")),
                                 )
-                                .child(add_leader_row),
+                                .child(add_member_row),
                         ),
                 ),
         )
@@ -347,6 +348,144 @@ pub(super) fn render(
             ),
         )
     };
+
+    let join_requests_card = (!state.settings_family_join_requests.is_empty()).then(|| {
+        Card::new()
+            .size(CardSize::Sm)
+            .gap(px(12.0))
+            .py(px(16.0))
+            .border_1()
+            .border_color(theme.primary.opacity(0.45))
+            .theme(theme)
+            .child(
+                CardHeader::new().size(CardSize::Sm).theme(theme).child(
+                    CardTitle::new(format!(
+                        "{} ({})",
+                        t(loc, "members.join_requests_title"),
+                        state.settings_family_join_requests.len()
+                    ))
+                    .text_base()
+                    .theme(theme),
+                ),
+            )
+            .child(
+                CardContent::new()
+                    .size(CardSize::Sm)
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.0))
+                    .children(state.settings_family_join_requests.iter().map(|req| {
+                        let req_id = req.id;
+                        let role_label = req
+                            .relationship_role
+                            .as_deref()
+                            .filter(|s| !s.trim().is_empty())
+                            .map(|raw| {
+                                FamilyRelationship::from_slug(raw)
+                                    .map(|r| t(loc, r.i18n_key()))
+                                    .unwrap_or_else(|| raw.to_string())
+                            })
+                            .unwrap_or_else(|| t(loc, FamilyRelationship::Other.i18n_key()));
+
+                        let actions = if is_head {
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap(px(6.0))
+                                .flex_shrink_0()
+                                .child(
+                                    Button::new(format!("settings-accept-req-{req_id}"))
+                                        .size(ButtonSize::Xs)
+                                        .icon_start(AppIcon::Check)
+                                        .label(t(loc, "members.accept_request_btn"))
+                                        .bg(theme.income_color)
+                                        .disabled(busy)
+                                        .theme(theme)
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.handle_accept_join_request(fam_id, req_id, cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new(format!("settings-decline-req-{req_id}"))
+                                        .destructive()
+                                        .size(ButtonSize::Xs)
+                                        .icon_start(AppIcon::Close)
+                                        .label(t(loc, "members.decline_request_btn"))
+                                        .disabled(busy)
+                                        .theme(theme)
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.handle_decline_join_request(fam_id, req_id, cx);
+                                        })),
+                                )
+                                .into_any_element()
+                        } else {
+                            Badge::new(t(loc, "members.pending_approval_badge"))
+                                .secondary()
+                                .theme(theme)
+                                .into_any_element()
+                        };
+
+                        div()
+                            .id(format!("settings-join-req-row-{req_id}"))
+                            .w_full()
+                            .p(px(12.0))
+                            .rounded(theme.radius_lg())
+                            .bg(theme.bg_canvas)
+                            .border_1()
+                            .border_color(theme.border_subtle.opacity(0.65))
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.0))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap(px(10.0))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap(px(10.0))
+                                            .min_w_0()
+                                            .flex_1()
+                                            .child(Avatar::from_profile(
+                                                &req.full_name,
+                                                req.avatar_url.as_deref(),
+                                                AvatarSize::Default,
+                                                theme,
+                                            ))
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .flex_col()
+                                                    .min_w_0()
+                                                    .child(
+                                                        div()
+                                                            .text_sm()
+                                                            .font_weight(FontWeight::SEMIBOLD)
+                                                            .text_color(theme.text_primary)
+                                                            .truncate()
+                                                            .child(req.full_name.clone()),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .text_xs()
+                                                            .text_color(theme.text_muted)
+                                                            .truncate()
+                                                            .child(req.phone.clone()),
+                                                    ),
+                                            ),
+                                    )
+                                    .child(Badge::new(role_label).secondary().theme(theme)),
+                            )
+                            .child(div().flex().justify_end().child(actions))
+                    })),
+            )
+    });
 
     let members_count = state.settings_family_members.len();
     let members_card = Card::new()
@@ -532,6 +671,7 @@ pub(super) fn render(
         .gap(px(14.0))
         .children(family_switcher)
         .children(admin_cards)
+        .children(join_requests_card)
         .child(members_card)
         .into_any_element()
 }

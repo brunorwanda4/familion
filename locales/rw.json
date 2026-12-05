@@ -178,7 +178,13 @@
     "share_code_hint": "Sangiza iyi kode abanyamuryango kugira ngo babashe kwinjira.",
     "copy_code_btn": "Kopera Kode",
     "continue_to_family": "Komeza mu Muryango",
-    "join_btn_short": "Injira"
+    "join_btn_short": "Injira",
+    "join_request_sent": "Ubusabe bwo kwinjira muri {family_name} bwoherejwe. Tegereje kwemezwa n'umuryango.",
+    "join_request_hint": "Kwinjira ukoresheje kode byohereza ubusabe bukemezwa n'umuryango.",
+    "request_join_btn": "Saba Kwinjira",
+    "sending_request": "Birimo koherezwa...",
+    "pending_requests_title": "Ubusabe Bwo Kwinjira Butegereje",
+    "waiting_approval_status": "Tegereje kwemezwa ({role})"
   },
   "scopes": {
     "personal_money": "Amafaranga Yanjye",
@@ -317,9 +323,6 @@
     "month_short_12": "Uku",
     "current_balance_caps": "ASIGAYE YOSE",
     "total_personal_balance_caps": "UMUTUNGO BWITE WOSE",
-    "family_balance_subtitle": "Konti z'umuryango · {count} zikora",
-    "personal_balance_subtitle": "Konti bwite gusa · Hatabariwemo iz'umuryango",
-    "saved_pct_label": "{pct}% Byazigamwe",
     "income_label": "Ayinjiye",
     "expenses_label": "Ayasohotse",
     "savings_label": "Ayazigamwe",
@@ -644,7 +647,15 @@
     "phone_required": "Nimero ya telefoni irakenewe.",
     "role_head_short": "Umuyobozi",
     "role_custodian_short": "Umubikizi",
-    "role_member_short": "Umunyamuryango"
+    "role_member_short": "Umunyamuryango",
+    "join_requests_title": "Abasaba Kwinjira",
+    "join_requests_empty": "Nta busabe bwo kwinjira buhari.",
+    "requested_role_label": "Inshingano yasabye: {role}",
+    "accept_request_btn": "Emeza",
+    "decline_request_btn": "Hakanira",
+    "request_accepted_toast": "{name} yemewe mu muryango.",
+    "request_declined_toast": "Ubusabe bwa {name} bwo kwinjira bwanzwe.",
+    "pending_approval_badge": "Birategereje"
   },
   "settings": {
     "title": "Igenamiterere",
@@ -728,7 +739,11 @@
     "radius_rounded": "Zizingiye",
     "radius_rounded_desc": "Amakona ahinnye bigaragara (14px)",
     "radius_pill": "Zizingiye Cyane",
-    "radius_pill_desc": "Amakona abumbabumbye cyane (18px)"
+    "radius_pill_desc": "Amakona abumbabumbye cyane (18px)",
+    "add_member_title": "Ongeraho Umunyamuryango Mushya",
+    "add_member_hint": "Andika nimero ya telefoni yabo ubatumire. Bazuzuza umwirondoro bahitemo n'inshingano nibamara kwinjira.",
+    "add_member_btn": "Ongeraho Umunyamuryango",
+    "already_member": "Uyu muntu asanzwe ari umunyamuryango muri uyu muryango."
   },
   "notifications": {
     "title": "Integuza",
@@ -739,7 +754,10 @@
     "handover_completed": "{actor} yohereje {amount} RWF kuva kuri '{from_wallet}' ajya kuri '{to_wallet}'.",
     "project_loan_updated": "{entity_type} '{title}' yavuguruwe.",
     "app_update_available": "Verisiyo nshya ({version}) irabonetse. Kanda hano uvugurure.",
-    "app_update_mandatory": "Amavugurura ategetswe ({version}) arateguwe. Vugurura ubu kugira ngo ukomeze."
+    "app_update_mandatory": "Amavugurura ategetswe ({version}) arateguwe. Vugurura ubu kugira ngo ukomeze.",
+    "family_join_requested": "{name} yasabye kwinjira mu muryango wa {family}.",
+    "family_join_approved": "Ikaze! {actor} yemeje ubusabe bwawe bwo kwinjira mu muryango wa {family}.",
+    "family_join_declined": "{actor} yanze ubusabe bwawe bwo kwinjira mu muryango wa {family}."
   },
   "updater": {
     "update_ready": "Verisiyo nshya ({version}) yateguwe. Kanda hano uvugurure.",

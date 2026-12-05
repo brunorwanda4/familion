@@ -165,6 +165,11 @@ impl NotificationsDrawer {
             RealtimeEvent::ProjectOrLoanUpdated { .. } => {
                 (AppIcon::Projects, IconTone::AccentSecondary)
             }
+            RealtimeEvent::FamilyJoinRequested { .. } => {
+                (AppIcon::UserPlus, IconTone::AccentPrimary)
+            }
+            RealtimeEvent::FamilyJoinApproved { .. } => (AppIcon::Check, IconTone::Income),
+            RealtimeEvent::FamilyJoinDeclined { .. } => (AppIcon::Close, IconTone::Expense),
             RealtimeEvent::AppUpdateAvailable { is_mandatory, .. } => (
                 AppIcon::UpdateAvailable,
                 if *is_mandatory {
