@@ -53,7 +53,7 @@ impl ReqwestHttpClient {
             let rt = tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
                 .worker_threads(2)
-                .thread_name("umuryango-gpui-http")
+                .thread_name("familion-gpui-http")
                 .build()
                 .expect("Failed to initialize Tokio runtime for GPUI HTTP client");
             Arc::new(rt)

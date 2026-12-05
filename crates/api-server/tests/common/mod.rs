@@ -62,9 +62,8 @@ impl TestServer {
             "postgres://postgres:0004@localhost:5432/umuryango_ledger".to_string()
         });
 
-        let jwt_secret = env::var("JWT_SECRET").unwrap_or_else(|_| {
-            "test_super_secret_jwt_key_min_32_chars_long_umuryango".to_string()
-        });
+        let jwt_secret = env::var("JWT_SECRET")
+            .unwrap_or_else(|_| "test_super_secret_jwt_key_min_32_chars_long_familion".to_string());
 
         let pool = PgPoolOptions::new()
             .max_connections(10)
@@ -350,7 +349,7 @@ impl TestServer {
         &self,
     ) -> (tempfile::TempDir, Arc<std::sync::Mutex<LocalDatabase>>) {
         let temp_dir = tempfile::tempdir().expect("Failed to create temporary directory");
-        let db_path = temp_dir.path().join("umuryango_test.db");
+        let db_path = temp_dir.path().join("familion_test.db");
         let db = LocalDatabase::open(&db_path).expect("Failed to open SQLite test database");
         (temp_dir, Arc::new(std::sync::Mutex::new(db)))
     }

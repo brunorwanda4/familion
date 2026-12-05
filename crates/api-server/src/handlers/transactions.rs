@@ -35,7 +35,7 @@ pub struct CreateTransactionPayload {
     pub description: Option<String>,
     #[schema(example = "Kimironko Market Vendor")]
     pub paid_to: Option<String>,
-    #[schema(example = "https://storage.umuryango.rw/receipts/rec-123.jpg")]
+    #[schema(example = "https://storage.familion.rw/receipts/rec-123.jpg")]
     pub receipt_url: Option<String>,
     pub tx_date: Option<DateTime<Utc>>,
     #[schema(value_type = Option<String>, format = "uuid", example = "550e8400-e29b-41d4-a716-446655440003")]

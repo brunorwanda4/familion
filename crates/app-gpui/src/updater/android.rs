@@ -138,7 +138,7 @@ fn launch_android_package_installer(apk_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Streams signed APK into `<cache_dir>/updates/umuryango-update.apk` with live progress,
+/// Streams signed APK into `<cache_dir>/updates/familion-update.apk` with live progress,
 /// verifies SHA-256, and triggers Android's package installer via FileProvider.
 pub async fn download_and_install_apk(
     download_url: &str,
@@ -148,7 +148,7 @@ pub async fn download_and_install_apk(
     on_installing: &(dyn Fn() + Send + Sync),
 ) -> Result<PathBuf, String> {
     let cache_dir = resolve_android_cache_dir()?;
-    let apk_path = cache_dir.join("updates").join("umuryango-update.apk");
+    let apk_path = cache_dir.join("updates").join("familion-update.apk");
 
     info!(url = download_url, dest = ?apk_path, "Downloading Android APK update");
     stream_download_to_file(download_url, &apk_path, expected_sha256, on_progress).await?;

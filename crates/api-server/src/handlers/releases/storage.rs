@@ -22,7 +22,7 @@ pub fn verify_release_token(req: &HttpRequest) -> bool {
     let admin_secret = env::var("ADMIN_SECRET")
         .ok()
         .filter(|v| !v.trim().is_empty())
-        .unwrap_or_else(|| "super_admin_secret_key_ci_cd_umuryango".to_string());
+        .unwrap_or_else(|| "super_admin_secret_key_ci_cd_familion".to_string());
 
     let expected_tokens: Vec<String> = match release_token {
         Some(rt) => vec![rt, admin_secret],
@@ -95,10 +95,10 @@ pub fn sanitize_artifact_filename(raw: &str) -> Option<String> {
 
 pub fn default_artifact_filename(platform: &str, build_number: u32) -> String {
     match platform {
-        "android" => format!("umuryango-android-b{build_number}.apk"),
-        "windows" => format!("umuryango-windows-b{build_number}.exe"),
-        "ota" => format!("umuryango-ota-b{build_number}.json"),
-        other => format!("umuryango-{other}-b{build_number}.bin"),
+        "android" => format!("familion-android-b{build_number}.apk"),
+        "windows" => format!("familion-windows-b{build_number}.exe"),
+        "ota" => format!("familion-ota-b{build_number}.json"),
+        other => format!("familion-{other}-b{build_number}.bin"),
     }
 }
 

@@ -11,9 +11,8 @@ pub use client::{
     ApiClient, ApiClientError, AuthResponse, CreateCategoryRequest, CreateFamilyRequest,
     CreateFamilyResponse, CreateLoanRequest, CreatePlanRequest, CreateProjectRequest,
     CreateTransactionRequest, CreateWalletRequest, CustodyWalletView, DeleteTransactionResponse,
-    JoinFamilyRequest, JoinFamilyResponse, LoginRequest, RegisterRequest, ShareLinkResponse,
-    TransactionExecutionResult, UmuryangoApiClient, UpdateCategoryRequest,
-    UpdateTransactionRequest,
+    FamilionApiClient, JoinFamilyRequest, JoinFamilyResponse, LoginRequest, RegisterRequest,
+    ShareLinkResponse, TransactionExecutionResult, UpdateCategoryRequest, UpdateTransactionRequest,
 };
 pub use endpoints::ApiEndpoints;
 pub use realtime::{RealtimeClient, RealtimeEvent, RealtimeHandle};

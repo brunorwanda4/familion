@@ -177,7 +177,9 @@ fn generate_text_logo_variant(src_path: &Path, gpui_out: &Path) {
 }
 
 fn resolve_build_number(workspace_root: &Path) -> String {
-    if let Ok(raw) = std::env::var("UMURYANGO_BUILD_NUMBER") {
+    if let Ok(raw) =
+        std::env::var("FAMILION_BUILD_NUMBER").or_else(|_| std::env::var("UMURYANGO_BUILD_NUMBER"))
+    {
         let trimmed = raw.trim();
         if let Ok(n) = trimmed.parse::<u32>()
             && n > 0
@@ -198,6 +200,7 @@ fn resolve_build_number(workspace_root: &Path) -> String {
 }
 
 fn main() {
+    println!("cargo:rerun-if-env-changed=FAMILION_BUILD_NUMBER");
     println!("cargo:rerun-if-env-changed=UMURYANGO_BUILD_NUMBER");
     println!("cargo:rerun-if-changed=../../.build_number");
     println!("cargo:rerun-if-changed=.build_number");
@@ -231,6 +234,7 @@ fn main() {
     };
 
     let build_number = resolve_build_number(&workspace_root);
+    println!("cargo:rustc-env=FAMILION_BUILD_NUMBER={build_number}");
     println!("cargo:rustc-env=UMURYANGO_BUILD_NUMBER={build_number}");
 
     let gpui_icons_dir = manifest_dir.join("assets/icons");
@@ -333,12 +337,12 @@ Type=Application
 Name=Familion
 GenericName=Family & Personal Finance Accountability
 Comment=Multi-tenant family and personal finance accountability platform
-Exec=umuryango-app
+Exec=familion
 Icon=familion
 Terminal=false
 Categories=Office;Finance;
 StartupNotify=true
-StartupWMClass=umuryango-app
+StartupWMClass=familion
 "#;
         write_if_changed(
             branding_dir.join("familion.desktop"),

@@ -21,7 +21,7 @@ async fn main() -> std::io::Result<()> {
     });
 
     let jwt_secret = env::var("JWT_SECRET").unwrap_or_else(|_| {
-        "default_super_secret_jwt_key_min_32_characters_long_for_umuryango".to_string()
+        "default_super_secret_jwt_key_min_32_characters_long_for_familion".to_string()
     });
 
     let public_web_url =

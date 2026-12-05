@@ -21,7 +21,8 @@ use umuryango_core_domain::realtime::RealtimeEvent;
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub fn current_build_number() -> u32 {
-    option_env!("UMURYANGO_BUILD_NUMBER")
+    option_env!("FAMILION_BUILD_NUMBER")
+        .or_else(|| option_env!("UMURYANGO_BUILD_NUMBER"))
         .and_then(|s| s.trim().parse::<u32>().ok())
         .filter(|&n| n > 0)
         .unwrap_or(1)

@@ -10,7 +10,7 @@ crate-type = ["cdylib", "rlib"]
 path = "src/lib.rs"
 
 [[bin]]
-name = "umuryango-app"
+name = "familion"
 path = "src/main.rs"
 required-features = ["native"]
 

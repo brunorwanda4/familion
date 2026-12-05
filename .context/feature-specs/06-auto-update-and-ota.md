@@ -47,7 +47,7 @@ CREATE TABLE ota_bundles (
   "update_available": true,
   "is_mandatory": false,
   "latest_version": "0.2.0",
-  "download_url": "https://github.com/brunorwanda4/familion/releases/download/v0.2.0/umuryango-windows-x64.exe",
+  "download_url": "https://github.com/brunorwanda4/familion/releases/download/v0.2.0/familion-windows-x64.exe",
   "sha256_checksum": "...",
   "release_notes_en": "Performance improvements and offline sync fixes.",
   "release_notes_rw": "Ibintu bishya no kwihutisha ihuza ry'amakuru.",

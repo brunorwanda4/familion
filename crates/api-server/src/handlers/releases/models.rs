@@ -28,7 +28,7 @@ pub struct ReleaseMetadata {
     pub build_number: u32,
     #[schema(example = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")]
     pub sha256: String,
-    #[schema(example = "http://localhost:4433/releases/artifacts/umuryango-android-b2.apk")]
+    #[schema(example = "http://localhost:4433/releases/artifacts/familion-android-b2.apk")]
     pub download_url: String,
     #[schema(example = false)]
     pub is_mandatory: bool,
@@ -75,7 +75,7 @@ pub struct PublishReleasePayload {
     #[serde(alias = "sha256_checksum")]
     #[schema(example = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")]
     pub sha256: Option<String>,
-    #[schema(example = "http://localhost:4433/releases/artifacts/umuryango-android-b2.apk")]
+    #[schema(example = "http://localhost:4433/releases/artifacts/familion-android-b2.apk")]
     pub download_url: Option<String>,
     #[schema(example = false)]
     pub is_mandatory: Option<bool>,
@@ -102,7 +102,7 @@ pub struct PublishReleaseResponse {
     pub build_number: u32,
     #[schema(example = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")]
     pub sha256: String,
-    #[schema(example = "http://localhost:4433/releases/artifacts/umuryango-android-b2.apk")]
+    #[schema(example = "http://localhost:4433/releases/artifacts/familion-android-b2.apk")]
     pub download_url: String,
     #[schema(example = false)]
     pub is_mandatory: bool,

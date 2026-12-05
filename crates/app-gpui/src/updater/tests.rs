@@ -9,7 +9,7 @@ use super::{
 
 #[test]
 fn test_sha256_verification_succeeds_and_detects_tampering() {
-    let payload = b"umuryango-release-binary-bytes";
+    let payload = b"familion-release-binary-bytes";
     let expected = sha256_hex_bytes(payload);
     assert_eq!(expected.len(), 64);
     assert!(verify_sha256_bytes(payload, &expected).is_ok());

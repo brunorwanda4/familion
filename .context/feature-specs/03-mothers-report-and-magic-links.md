@@ -57,7 +57,7 @@ Tapping *"Sangiza kuri WhatsApp"* encodes a readable summary message:
 🏦 Muri Banki: 8,200,000 RWF
 ⚠️ Amadeni: 150,000 RWF
 
-Reba incamake yose hano: https://ledger.umuryango.rw/rw/report/<token>
+Reba incamake yose hano: https://familion.rw/rw/report/<token>
 ```
 
 ### Print-Ready Stylesheet

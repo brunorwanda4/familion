@@ -30,7 +30,7 @@ const bunExe = process.execPath;
 
 function printHelp() {
   console.log(`
-Umuryango Concurrent Development Runner
+Familion Concurrent Development Runner
 
 Usage:
   bun run dev:all                Run backend and web frontend concurrently (default)
@@ -256,7 +256,7 @@ function watchSummary() {
 console.log(
   `${colors.bold}============================================================${colors.reset}`,
 );
-console.log(`${colors.bold}  Umuryango Concurrent Development Runner${colors.reset}`);
+console.log(`${colors.bold}  Familion Concurrent Development Runner${colors.reset}`);
 for (const svc of servicesToStart) {
   console.log(`  - ${svc.color}${svc.name.padEnd(10)}${colors.reset}: ${svc.desc}`);
 }

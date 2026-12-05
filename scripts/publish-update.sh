@@ -15,7 +15,7 @@ if [[ -f ".env" ]]; then
   set +a
 fi
 
-API_URL="${UMURYANGO_API_URL:-${API_URL:-http://127.0.0.1:4433}}"
+API_URL="${FAMILION_API_URL:-${UMURYANGO_API_URL:-${API_URL:-http://127.0.0.1:4433}}}"
 RELEASE_TOKEN="${RELEASE_TOKEN:-${ADMIN_SECRET:-}}"
 IS_MANDATORY="false"
 NO_BUMP="false"
@@ -41,7 +41,7 @@ while [[ $# -gt 0 ]]; do
     -h|--help)
       cat <<'EOF'
 Usage: scripts/publish-update.sh [options]
-  --api-url <url>      Backend base URL (default: $UMURYANGO_API_URL or http://127.0.0.1:4433)
+  --api-url <url>      Backend base URL (default: $FAMILION_API_URL, $UMURYANGO_API_URL, or http://127.0.0.1:4433)
   --token <secret>     Release upload token (default: $RELEASE_TOKEN or $ADMIN_SECRET)
   --version <x.y.z>    Override version_name (default: Cargo.toml workspace version)
   --notes-en <text>    English release notes
@@ -85,7 +85,7 @@ else
   printf '%s\n' "${BUILD_NUMBER}" > "${BUILD_FILE}"
 fi
 
-export UMURYANGO_BUILD_NUMBER="${BUILD_NUMBER}"
+export FAMILION_BUILD_NUMBER="${BUILD_NUMBER}"
 API_URL="${API_URL%/}"
 DIST_DIR="${ROOT_DIR}/dist"
 mkdir -p "${DIST_DIR}"
@@ -177,12 +177,12 @@ build_and_publish_windows() {
   local uname_s
   uname_s="$(uname -s 2>/dev/null || echo unknown)"
   local target_flag=()
-  local target_bin="${ROOT_DIR}/target/release/umuryango-app.exe"
+  local target_bin="${ROOT_DIR}/target/release/familion.exe"
 
   if [[ "${uname_s}" != MINGW* && "${uname_s}" != MSYS* && "${uname_s}" != CYGWIN* ]]; then
     if rustup target list --installed 2>/dev/null | grep -qx "x86_64-pc-windows-gnu"; then
       target_flag=(--target x86_64-pc-windows-gnu)
-      target_bin="${ROOT_DIR}/target/x86_64-pc-windows-gnu/release/umuryango-app.exe"
+      target_bin="${ROOT_DIR}/target/x86_64-pc-windows-gnu/release/familion.exe"
     else
       echo "Skipping Windows binary build on non-Windows host (${uname_s}); use CI workflow for cross-OS builds." >&2
       return 0
@@ -190,18 +190,18 @@ build_and_publish_windows() {
   fi
 
   echo "--> Building Windows binary (build #${BUILD_NUMBER})..."
-  cargo build --release -p umuryango-app --bin umuryango-app "${target_flag[@]}"
+  cargo build --release -p umuryango-app --bin familion "${target_flag[@]}"
   if [[ ! -f "${target_bin}" ]]; then
     echo "Error: Windows binary missing at ${target_bin}" >&2
     exit 1
   fi
 
-  local out_exe="${DIST_DIR}/umuryango-windows-b${BUILD_NUMBER}.exe"
+  local out_exe="${DIST_DIR}/familion-windows-b${BUILD_NUMBER}.exe"
   cp "${target_bin}" "${out_exe}"
   local win_sha
   win_sha="$(sha256_file "${out_exe}")"
   printf '%s  %s\n' "${win_sha}" "$(basename "${out_exe}")" > "${out_exe}.sha256"
-  publish_artifact "windows" "file" "${out_exe}" "umuryango-windows-b${BUILD_NUMBER}.exe" "${win_sha}"
+  publish_artifact "windows" "file" "${out_exe}" "familion-windows-b${BUILD_NUMBER}.exe" "${win_sha}"
 }
 
 ensure_android_keystore() {
@@ -253,8 +253,8 @@ build_and_publish_android() {
     exit 1
   fi
 
-  local aligned_apk="${DIST_DIR}/umuryango-android-b${BUILD_NUMBER}-aligned.apk"
-  local signed_apk="${DIST_DIR}/umuryango-android-b${BUILD_NUMBER}.apk"
+  local aligned_apk="${DIST_DIR}/familion-android-b${BUILD_NUMBER}-aligned.apk"
+  local signed_apk="${DIST_DIR}/familion-android-b${BUILD_NUMBER}.apk"
 
   local sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
   local build_tools_dir=""
@@ -300,10 +300,10 @@ build_and_publish_android() {
   local apk_sha
   apk_sha="$(sha256_file "${signed_apk}")"
   printf '%s  %s\n' "${apk_sha}" "$(basename "${signed_apk}")" > "${signed_apk}.sha256"
-  publish_artifact "android" "file" "${signed_apk}" "umuryango-android-b${BUILD_NUMBER}.apk" "${apk_sha}"
+  publish_artifact "android" "file" "${signed_apk}" "familion-android-b${BUILD_NUMBER}.apk" "${apk_sha}"
 }
 
-echo "=== Publishing Umuryango v${VERSION_NAME} (Build #${BUILD_NUMBER}) ==="
+echo "=== Publishing Familion v${VERSION_NAME} (Build #${BUILD_NUMBER}) ==="
 [[ "${PUBLISH_OTA}" == "true" ]] && package_ota_bundle
 [[ "${PUBLISH_WINDOWS}" == "true" ]] && build_and_publish_windows
 [[ "${PUBLISH_ANDROID}" == "true" ]] && build_and_publish_android

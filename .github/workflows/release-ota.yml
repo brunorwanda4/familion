@@ -80,7 +80,7 @@ jobs:
     needs: prepare
     runs-on: windows-latest
     env:
-      UMURYANGO_BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+      FAMILION_BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -90,13 +90,13 @@ jobs:
         with:
           key: win-updater-x64
       - name: Build Windows Release EXE
-        run: cargo build --release -p umuryango-app --bin umuryango-app
+        run: cargo build --release -p umuryango-app --bin familion
       - name: Stage Windows Artifact & SHA-256
         shell: bash
         run: |
           mkdir -p dist
-          FILE="umuryango-windows-b${{ needs.prepare.outputs.build_number }}.exe"
-          cp "target/release/umuryango-app.exe" "dist/${FILE}"
+          FILE="familion-windows-b${{ needs.prepare.outputs.build_number }}.exe"
+          cp "target/release/familion.exe" "dist/${FILE}"
           sha256sum "dist/${FILE}" | awk '{print $1}' > "dist/${FILE}.sha256"
       - uses: actions/upload-artifact@v4
         with:
@@ -108,7 +108,7 @@ jobs:
     needs: prepare
     runs-on: ubuntu-latest
     env:
-      UMURYANGO_BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+      FAMILION_BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -151,7 +151,7 @@ jobs:
 
           cargo apk build --release -p umuryango-app
           RAW_APK="$(find target/release/apk -maxdepth 2 -name '*.apk' | head -n 1)"
-          OUT_APK="dist/umuryango-android-b${{ needs.prepare.outputs.build_number }}.apk"
+          OUT_APK="dist/familion-android-b${{ needs.prepare.outputs.build_number }}.apk"
           "${ANDROID_HOME}/build-tools/34.0.0/zipalign" -f 4 "${RAW_APK}" dist/aligned.apk
           "${ANDROID_HOME}/build-tools/34.0.0/apksigner" sign \
             --ks "${KS_PATH}" --ks-pass "pass:${KS_PASS}" \
@@ -176,7 +176,7 @@ jobs:
           merge-multiple: true
       - name: Package OTA Bundle & Publish Releases
         env:
-          API_URL: ${{ secrets.UMURYANGO_API_URL }}
+          API_URL: ${{ secrets.FAMILION_API_URL || secrets.UMURYANGO_API_URL }}
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
           BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
@@ -205,7 +205,7 @@ jobs:
           OTA_SHA="$(sha256sum "${OTA_FILE}" | awk '{print $1}')"
 
           if [ -z "${API_URL}" ] || [ -z "${RELEASE_TOKEN}" ]; then
-            echo "UMURYANGO_API_URL or RELEASE_TOKEN secret is not configured; packaged OTA and binary artifacts verified in dist/."
+            echo "FAMILION_API_URL or RELEASE_TOKEN secret is not configured; packaged OTA and binary artifacts verified in dist/."
             ls -lh dist/
             exit 0
           fi
@@ -231,10 +231,10 @@ jobs:
 
           publish_one "ota" "ota_bundle" "${OTA_FILE}" "${OTA_SHA}"
 
-          WIN_FILE="dist/umuryango-windows-b${BUILD_NUMBER}.exe"
+          WIN_FILE="dist/familion-windows-b${BUILD_NUMBER}.exe"
           WIN_SHA="$(cat "${WIN_FILE}.sha256")"
           publish_one "windows" "file" "${WIN_FILE}" "${WIN_SHA}"
 
-          APK_FILE="dist/umuryango-android-b${BUILD_NUMBER}.apk"
+          APK_FILE="dist/familion-android-b${BUILD_NUMBER}.apk"
           APK_SHA="$(cat "${APK_FILE}.sha256")"
           publish_one "android" "file" "${APK_FILE}" "${APK_SHA}"

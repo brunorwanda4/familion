@@ -18,8 +18,8 @@ fn test_platform_normalization_and_filename_sanitization() {
     assert_eq!(normalize_platform("beos"), None);
 
     assert_eq!(
-        sanitize_artifact_filename("umuryango-android-b2.apk").as_deref(),
-        Some("umuryango-android-b2.apk")
+        sanitize_artifact_filename("familion-android-b2.apk").as_deref(),
+        Some("familion-android-b2.apk")
     );
     assert_eq!(sanitize_artifact_filename("../etc/passwd"), None);
     assert_eq!(sanitize_artifact_filename("..\\evil.exe"), None);
@@ -91,7 +91,7 @@ async fn test_releases_publish_multipart_latest_ota_and_artifact_download() {
 
     let sample_bytes = b"MZ-mock-windows-binary-payload-v2";
     let sha = compute_bytes_sha256(sample_bytes);
-    let boundary = "----UMURYANGO_BOUNDARY_42";
+    let boundary = "----FAMILION_BOUNDARY_42";
     let mut body = Vec::new();
     let fields = [
         ("platform", "windows"),
@@ -110,7 +110,7 @@ async fn test_releases_publish_multipart_latest_ota_and_artifact_download() {
     }
     body.extend_from_slice(
         format!(
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"umuryango-win-999001.exe\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"familion-win-999001.exe\"\r\nContent-Type: application/octet-stream\r\n\r\n"
         )
         .as_bytes(),
     );
@@ -148,7 +148,7 @@ async fn test_releases_publish_multipart_latest_ota_and_artifact_download() {
 
     // 3. Download stored artifact
     let dl_req = actix_test::TestRequest::get()
-        .uri("/releases/artifacts/umuryango-win-999001.exe")
+        .uri("/releases/artifacts/familion-win-999001.exe")
         .to_request();
     let dl_resp = actix_test::call_service(&app, dl_req).await;
     assert_eq!(dl_resp.status(), StatusCode::OK);

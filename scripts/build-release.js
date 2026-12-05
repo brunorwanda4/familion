@@ -20,7 +20,7 @@ const buildAab = args.includes("--aab");
 
 if (args.includes("-h") || args.includes("--help")) {
   console.log(`
-Umuryango Cross-Platform Release Builder (Windows & Android)
+Familion Cross-Platform Release Builder (Windows & Android)
 
 Usage:
   bun run build:all                  Build both Windows (.exe) and Android (.apk) into dist/
@@ -61,13 +61,13 @@ function runCommand(cmd, cmdArgs, options = {}) {
 
 function buildWindows() {
   console.log("\n====================================================");
-  console.log("  Building Umuryango for Windows (x86_64)");
+  console.log("  Building Familion for Windows (x86_64)");
   console.log("====================================================");
 
-  runCommand("cargo", ["build", "--release", "-p", "umuryango-app", "--bin", "umuryango-app"]);
+  runCommand("cargo", ["build", "--release", "-p", "umuryango-app", "--bin", "familion"]);
 
   const exeExt = process.platform === "win32" ? ".exe" : "";
-  const sourceBin = path.join(rootDir, "target", "release", `umuryango-app${exeExt}`);
+  const sourceBin = path.join(rootDir, "target", "release", `familion${exeExt}`);
   if (!existsSync(sourceBin)) {
     console.error(`Expected compiled binary not found at: ${sourceBin}`);
     process.exit(1);
@@ -76,8 +76,8 @@ function buildWindows() {
   const outBin = path.join(
     distDir,
     process.platform === "win32"
-      ? "umuryango-app-windows-x86_64.exe"
-      : `umuryango-app-${process.platform}-${process.arch}`,
+      ? "familion-windows-x86_64.exe"
+      : `familion-${process.platform}-${process.arch}`,
   );
   copyFileSync(sourceBin, outBin);
   const { hash, shaPath } = writeSha256(outBin);
@@ -154,7 +154,7 @@ function detectAndroidEnv() {
 
 function buildAndroid() {
   console.log("\n====================================================");
-  console.log("  Building Umuryango for Android (arm64-v8a)");
+  console.log("  Building Familion for Android (arm64-v8a)");
   console.log("====================================================");
 
   const { env, sdkPath, ndkPath } = detectAndroidEnv();
@@ -225,7 +225,7 @@ function buildAndroid() {
       "playRelease",
       "app-play-release.aab",
     );
-    const outAab = path.join(distDir, "umuryango-app-android-arm64.aab");
+    const outAab = path.join(distDir, "familion-android-arm64.aab");
     copyFileSync(aabSource, outAab);
     const { hash, shaPath } = writeSha256(outAab);
     console.log(`\n[Android AAB Build Complete]`);
@@ -268,7 +268,7 @@ function buildAndroid() {
     process.exit(1);
   }
 
-  const outApk = path.join(distDir, "umuryango-app-android-arm64.apk");
+  const outApk = path.join(distDir, "familion-android-arm64.apk");
   copyFileSync(apkSource, outApk);
   const { hash, shaPath } = writeSha256(outApk);
 

@@ -10,7 +10,7 @@ const arg = (positional[0] || "patch").trim().toLowerCase();
 
 if (flags.has("-h") || flags.has("--help") || arg === "help") {
   console.log(`
-Umuryango Self-Update Release Publisher (Windows + Android Mobile)
+Familion Self-Update Release Publisher (Windows + Android Mobile)
 
 Usage:
   bun run release                      Bump patch version (e.g. 0.1.1 -> 0.1.2), commit, tag, and push
@@ -60,7 +60,7 @@ if (arg === "patch") {
 }
 
 const tag = `v${nextVersion}`;
-console.log(`Bumping Umuryango version: v${currentVersion} -> ${tag}`);
+console.log(`Bumping Familion version: v${currentVersion} -> ${tag}`);
 
 const updatedCargo = cargoToml.replace(
   /^version\s*=\s*"\d+\.\d+\.\d+"/m,
@@ -112,5 +112,5 @@ runGit(["tag", "-a", tag, "-m", `Release ${tag}`]);
 runGit(["push", "origin", "HEAD", "--follow-tags"]);
 
 console.log(
-  `\nPublished ${tag}! GitHub Actions will build both Windows (umuryango-app-windows-x86_64.exe) and Android (umuryango-app-android-arm64.apk) and attach them to the GitHub Release so running desktop and mobile apps self-update.`,
+  `\nPublished ${tag}! GitHub Actions will build both Windows (familion-windows-x86_64.exe) and Android (familion-android-arm64.apk) and attach them to the GitHub Release so running desktop and mobile apps self-update.`,
 );

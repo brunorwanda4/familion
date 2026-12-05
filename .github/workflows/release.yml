@@ -160,9 +160,9 @@ jobs:
           prerelease: false
           generate_release_notes: true
 
-      - name: Publish Release to Umuryango Backend
+      - name: Publish Release to Familion Backend
         env:
-          API_URL: ${{ secrets.UMURYANGO_API_URL || 'https://api.umuryango.rw' }}
+          API_URL: ${{ secrets.FAMILION_API_URL || secrets.UMURYANGO_API_URL || 'https://api.familion.rw' }}
           ADMIN_KEY: ${{ secrets.ADMIN_SECRET }}
           VERSION: ${{ steps.release_meta.outputs.version }}
           IS_MANDATORY: ${{ github.event.inputs.is_mandatory || false }}

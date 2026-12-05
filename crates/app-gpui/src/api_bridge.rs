@@ -40,7 +40,8 @@ pub struct ScopeSnapshot {
 
 /// Resolves the API HTTP and WebSocket URLs from environment variables or defaults.
 pub fn resolve_api_urls() -> (String, String) {
-    let raw = std::env::var("UMURYANGO_API_URL")
+    let raw = std::env::var("FAMILION_API_URL")
+        .or_else(|_| std::env::var("UMURYANGO_API_URL"))
         .or_else(|_| std::env::var("API_URL"))
         .or_else(|_| std::env::var("NEXT_PUBLIC_API_URL"))
         .unwrap_or_else(|_| "http://127.0.0.1:4433".to_string());
@@ -76,7 +77,7 @@ impl ApiBridge {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .worker_threads(2)
-            .thread_name("umuryango-api")
+            .thread_name("familion-api")
             .build()
             .expect("Failed to initialize Tokio runtime for API client");
 

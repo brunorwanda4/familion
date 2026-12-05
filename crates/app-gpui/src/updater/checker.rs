@@ -105,7 +105,7 @@ pub async fn fetch_latest_release(
     }
 
     let client = reqwest::Client::builder()
-        .user_agent("Umuryango-Updater/1.0")
+        .user_agent("Familion-Updater/1.0")
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .map_err(|e| format!("HTTP client error: {e}"))?;
@@ -136,7 +136,7 @@ pub async fn fetch_and_apply_ota_bundle(
         api_base_url.trim_end_matches('/')
     );
     let client = reqwest::Client::builder()
-        .user_agent("Umuryango-Updater/1.0")
+        .user_agent("Familion-Updater/1.0")
         .timeout(std::time::Duration::from_secs(20))
         .build()
         .map_err(|e| format!("HTTP client error: {e}"))?;
@@ -185,7 +185,7 @@ pub async fn stream_download_to_file(
     }
 
     let client = reqwest::Client::builder()
-        .user_agent("Umuryango-Updater/1.0")
+        .user_agent("Familion-Updater/1.0")
         .build()
         .map_err(|e| format!("HTTP client error: {e}"))?;
 

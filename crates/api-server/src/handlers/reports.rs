@@ -51,7 +51,7 @@ pub struct SummaryReportResponse {
 pub struct ShareLinkResponse {
     #[schema(example = "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6")]
     pub share_token: String,
-    #[schema(example = "https://umuryango.rw/rw/report/a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6")]
+    #[schema(example = "https://familion.rw/rw/report/a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6")]
     pub share_url: String,
     #[schema(example = "Raporo y'umuryango wacu...")]
     pub whatsapp_preview_text: String,

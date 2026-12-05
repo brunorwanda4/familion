@@ -299,7 +299,7 @@ pub struct ApiClient {
 }
 
 // Backward compatibility alias
-pub type UmuryangoApiClient = ApiClient;
+pub type FamilionApiClient = ApiClient;
 
 impl ApiClient {
     pub fn new(base_url: String, ws_url: String, locale: Locale) -> Self {

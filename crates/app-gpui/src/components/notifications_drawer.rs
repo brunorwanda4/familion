@@ -140,7 +140,7 @@ impl NotificationsDrawer {
                                 div()
                                     .text_xs()
                                     .text_color(theme.text_muted)
-                                    .child("Umuryango Real-Time Hub"),
+                                    .child("Familion Real-Time Hub"),
                             )
                             .child(
                                 Badge::new("Live")
