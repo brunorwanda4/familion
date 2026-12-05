@@ -22,20 +22,11 @@ use crate::common::dropdown_menu::{
     DropdownMenuSubContent, DropdownMenuSubTrigger,
 };
 use crate::common::popover::PopoverAlign;
-use crate::common::utils::{PresetRadius, PresetSpacing, PresetTokens, StyleComposeExt};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::common::utils::{PresetSpacing, PresetTokens, StyleComposeExt};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Deferred GPUI overlay layer (`MenubarPortal` in `menubar.tsx`).
@@ -122,7 +113,7 @@ impl RenderOnce for Menubar {
             .h(PresetSpacing::CONTROL_DEFAULT)
             .items_center()
             .gap(px(4.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .border_1()
             .border_color(tokens.border)
             .bg(tokens.background)
@@ -188,7 +179,7 @@ impl RenderOnce for MenubarTrigger {
             .id(self.id)
             .flex()
             .items_center()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_sm)
             .px(px(8.0))
             .py(px(3.0))
             .font_family(FONT_FAMILY)

@@ -19,24 +19,14 @@ use gpui_kit::{
 
 use crate::common::popover::{PopoverAlign, PopoverSide, apply_anchored_position};
 use crate::common::utils::{
-    PresetRadius, PresetSpacing, PresetTokens, StyleComposeExt, focus_ring_shadow,
-    overlay_surface_shadow,
+    PresetSpacing, PresetTokens, StyleComposeExt, focus_ring_shadow, overlay_surface_shadow,
 };
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::hooks::use_mobile::is_mobile;
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Reusable trigger style builder matching `navigationMenuTriggerStyle` in `navigation-menu.tsx`.
@@ -55,7 +45,7 @@ pub fn navigation_menu_trigger_style(
         .items_center()
         .justify_center()
         .gap(px(4.0))
-        .rounded(PresetRadius::NONE)
+        .rounded(tokens.radius_md)
         .px(px(18.0))
         .py(px(10.0))
         .font_family(FONT_FAMILY)
@@ -373,7 +363,7 @@ impl RenderOnce for NavigationMenuContent {
             .flex()
             .flex_col()
             .min_w(px(220.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .bg(tokens.popover)
             .p(px(10.0))
             .pr(px(12.0))
@@ -601,7 +591,7 @@ impl RenderOnce for NavigationMenuLink {
             .flex()
             .items_start()
             .gap(px(8.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .p(px(12.0))
             .font_family(FONT_FAMILY)
             .text_sm()
@@ -702,7 +692,7 @@ impl RenderOnce for NavigationMenuIndicator {
                 div()
                     .h(px(4.0))
                     .w(px(12.0))
-                    .rounded(PresetRadius::NONE)
+                    .rounded(tokens.radius_sm)
                     .bg(tokens.border),
             )
             .refine_style(&self.style)

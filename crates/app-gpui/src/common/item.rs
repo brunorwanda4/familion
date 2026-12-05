@@ -16,9 +16,9 @@ use gpui_kit::{
 };
 
 use crate::common::separator::Separator;
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt, to_preset_uppercase};
+use crate::common::utils::{PresetTokens, StyleComposeExt, to_preset_uppercase};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Visual border/fill variants matching `itemVariants.variant` in `item.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -48,16 +48,7 @@ pub enum ItemMediaVariant {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Vertical list of [`Item`] rows (`ItemGroup` in `item.tsx`).
@@ -241,7 +232,7 @@ impl RenderOnce for Item {
             .gap(gap)
             .px(pad_x)
             .py(pad_y)
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .border_1()
             .border_color(border)
             .bg(bg)
@@ -341,6 +332,7 @@ impl ParentElement for ItemMedia {
 impl RenderOnce for ItemMedia {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = resolve_theme(self.theme.as_ref(), cx);
+        let tokens = PresetTokens::from_theme(&theme);
         let img_dim = match self.parent_size {
             ItemSize::Default => px(40.0), // size-10
             ItemSize::Sm => px(32.0),      // size-8
@@ -353,7 +345,7 @@ impl RenderOnce for ItemMedia {
             .items_center()
             .justify_center()
             .gap(px(8.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .cx_when(matches!(self.variant, ItemMediaVariant::Image), |d| {
                 d.size(img_dim).overflow_hidden()
             })

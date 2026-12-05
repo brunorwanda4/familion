@@ -24,7 +24,7 @@ use gpui_kit::{
 };
 
 use crate::common::utils::{PresetRadius, PresetTokens, to_preset_uppercase};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Horizontal alignment matching `align` (`"start" | "end"`) in `message.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -35,16 +35,7 @@ pub enum MessageAlign {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Vertical stack of consecutive messages from the same turn (`data-slot="message-group"`).

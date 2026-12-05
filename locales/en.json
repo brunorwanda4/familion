@@ -716,7 +716,19 @@
     "this_device": "This device",
     "revoke_device": "Revoke",
     "device_revoked": "Device session revoked.",
-    "devices_error_invalid": "A valid device identifier is required."
+    "devices_error_invalid": "A valid device identifier is required.",
+    "corner_radius": "Corner Roundness",
+    "corner_radius_desc": "Choose how rounded cards, buttons, and inputs appear",
+    "radius_sharp": "Sharp",
+    "radius_sharp_desc": "Crisp square corners (0px)",
+    "radius_subtle": "Subtle",
+    "radius_subtle_desc": "Lightly softened corners (6px)",
+    "radius_default": "Default",
+    "radius_default_desc": "Balanced preset corners (10px)",
+    "radius_rounded": "Rounded",
+    "radius_rounded_desc": "Softly curved containers (14px)",
+    "radius_pill": "Extra Rounded",
+    "radius_pill_desc": "Generous pill-like curves (18px)"
   },
   "notifications": {
     "title": "Notifications",

@@ -19,9 +19,9 @@ use gpui_kit::{
     StyleRefinement, Styled, Window, div, px,
 };
 
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt};
+use crate::common::utils::{PresetTokens, StyleComposeExt};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Expansion behavior for [`Accordion`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -32,16 +32,7 @@ pub enum AccordionMode {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Vertically stacked disclosure group (`Accordion` in `web/src/components/ui/accordion.tsx`).
@@ -381,7 +372,7 @@ impl RenderOnce for AccordionTrigger {
             .justify_between()
             .gap(px(24.0)) // gap-6
             .py(px(16.0)) // py-4
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .font_family(FONT_FAMILY)
             .text_sm()
             .font_weight(FontWeight::SEMIBOLD)

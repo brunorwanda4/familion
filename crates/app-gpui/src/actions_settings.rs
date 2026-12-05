@@ -17,7 +17,7 @@ use crate::actions_auth_oauth::{
     normalize_registration_gender, normalize_rw_phone_input, validate_birth_date,
 };
 use crate::common::sanitize_phone_digits;
-use crate::state::{Screen, SettingsSubpage, ThemePreferenceMode};
+use crate::state::{CornerRadiusPreset, Screen, SettingsSubpage, ThemePreferenceMode};
 use crate::theme::ThemeMode;
 
 pub(crate) fn is_window_dark(window: &Window) -> bool {
@@ -162,6 +162,17 @@ impl RootView {
         };
         let db_lock = self.db.as_ref().and_then(|d| d.lock().ok());
         self.state.set_theme_mode(target_mode, db_lock.as_deref());
+        if let Some(ref locked) = db_lock {
+            self.state.save_settings_to_db(locked);
+        }
+        drop(db_lock);
+        self.state.theme.apply_to_kit(cx);
+        cx.notify();
+    }
+
+    pub fn set_radius_preset(&mut self, preset: CornerRadiusPreset, cx: &mut Context<Self>) {
+        self.state.set_radius_preset(preset);
+        let db_lock = self.db.as_ref().and_then(|d| d.lock().ok());
         if let Some(ref locked) = db_lock {
             self.state.save_settings_to_db(locked);
         }

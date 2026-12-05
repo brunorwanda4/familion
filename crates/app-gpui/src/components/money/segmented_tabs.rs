@@ -6,7 +6,6 @@ use gpui_kit::{
 };
 
 use crate::RootView;
-use crate::common::PresetRadius;
 use crate::theme::SemanticTheme;
 
 pub struct SegmentedTabBar;
@@ -29,7 +28,7 @@ impl SegmentedTabBar {
             .id(id)
             .w_full()
             .p(px(3.0))
-            .rounded(PresetRadius::LG)
+            .rounded(theme.radius_lg())
             .bg(theme.bg_surface)
             .border_1()
             .border_color(theme.border_subtle)
@@ -44,7 +43,7 @@ impl SegmentedTabBar {
                     .min_w_0()
                     .py(px(7.0))
                     .px(px(6.0))
-                    .rounded(PresetRadius::MD)
+                    .rounded(theme.radius_md())
                     .bg(if is_active {
                         theme.primary
                     } else {

@@ -21,23 +21,14 @@ use gpui_kit::{
 
 use crate::common::button::{Button, ButtonSize, ButtonVariant};
 use crate::common::utils::{
-    PresetRadius, PresetTokens, StyleComposeExt, overlay_surface_shadow, to_preset_uppercase,
+    PresetTokens, StyleComposeExt, overlay_surface_shadow, to_preset_uppercase,
 };
 use crate::components::icon::AppIcon;
 use crate::hooks::use_mobile::is_mobile;
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Trigger slot (`DialogTrigger` in `dialog.tsx`).
@@ -376,7 +367,7 @@ impl RenderOnce for DialogContent {
             .w(dialog_w)
             .max_w(dialog_w)
             .gap(px(24.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_xl)
             .border_1()
             .border_color(tokens.border)
             .bg(tokens.popover)

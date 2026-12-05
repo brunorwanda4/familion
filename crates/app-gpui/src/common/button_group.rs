@@ -13,9 +13,9 @@ use gpui_kit::{
 };
 
 use crate::common::separator::{Separator, SeparatorOrientation};
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt, to_preset_uppercase};
+use crate::common::utils::{PresetTokens, StyleComposeExt, to_preset_uppercase};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Layout axis matching `buttonGroupVariants.orientation` in `button-group.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -75,7 +75,9 @@ impl ParentElement for ButtonGroup {
 }
 
 impl RenderOnce for ButtonGroup {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = crate::common::utils::resolve_theme(None, cx);
+        let tokens = PresetTokens::from_theme(&theme);
         div()
             .flex()
             .cx_when(
@@ -87,7 +89,7 @@ impl RenderOnce for ButtonGroup {
                 |d| d.flex_col(),
             )
             .items_stretch()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .refine_style(&self.style)
             .children(self.children)
     }
@@ -147,15 +149,8 @@ impl ParentElement for ButtonGroupText {
 
 impl RenderOnce for ButtonGroupText {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let fallback_theme = SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        );
-        let theme = self.theme.as_ref().unwrap_or(&fallback_theme);
+        let resolved_theme = crate::common::utils::resolve_theme(self.theme.as_ref(), cx);
+        let theme = &resolved_theme;
         let tokens = PresetTokens::from_theme(theme);
 
         let mut base = div()
@@ -164,7 +159,7 @@ impl RenderOnce for ButtonGroupText {
             .items_center()
             .gap(px(8.0))
             .px(px(10.0)) // px-2.5
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .font_family(FONT_FAMILY)
             .text_xs()
             .font_weight(FontWeight::SEMIBOLD)

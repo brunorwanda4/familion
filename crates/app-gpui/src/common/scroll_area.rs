@@ -17,8 +17,8 @@ use gpui_kit::{
     transparent_black,
 };
 
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt, focus_ring_shadow};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::common::utils::{PresetTokens, StyleComposeExt, focus_ring_shadow};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Scroll axis orientation matching `orientation = "vertical" | "horizontal"` in `scroll-area.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -30,16 +30,7 @@ pub enum ScrollBarOrientation {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Custom sharp zero-radius scrollbar (`ScrollBar` in `scroll-area.tsx`).
@@ -104,6 +95,7 @@ fn build_kit_scrollbar(
     mode: ScrollbarMode,
     tokens: &PresetTokens,
 ) -> KitScrollbar {
+    let thumb_radius = tokens.radius_sm;
     let border = tokens.border;
     let hover_color = tokens.muted_foreground;
     let active_color = tokens.ring;
@@ -117,19 +109,19 @@ fn build_kit_scrollbar(
         styles
             .track(|s| s.bg(transparent_black()).width(px(10.0)))
             .thumb(move |s| {
-                s.radius(PresetRadius::NONE)
+                s.radius(thumb_radius)
                     .inset(px(1.0))
                     .width(px(8.0))
                     .bg(border)
             })
             .thumb_hover(move |s| {
-                s.radius(PresetRadius::NONE)
+                s.radius(thumb_radius)
                     .inset(px(1.0))
                     .width(px(8.0))
                     .bg(hover_color)
             })
             .thumb_active(move |s| {
-                s.radius(PresetRadius::NONE)
+                s.radius(thumb_radius)
                     .inset(px(1.0))
                     .width(px(8.0))
                     .bg(active_color)
@@ -290,7 +282,7 @@ impl RenderOnce for ScrollArea {
         let mut viewport = div()
             .id(ElementId::Name(format!("{}-viewport", self.id).into()))
             .size_full()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .font_family(FONT_FAMILY)
             .track_scroll(&handle)
             .cx_when(is_focused, |d| d.shadow(focus_ring));
@@ -313,7 +305,7 @@ impl RenderOnce for ScrollArea {
             .id(self.id)
             .relative()
             .overflow_hidden()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .refine_style(&self.style)
             .child(viewport);
 

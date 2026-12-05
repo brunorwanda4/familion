@@ -16,7 +16,7 @@ use crate::common::field::Field;
 use crate::common::input::{Input, InputContentType, InputState};
 use crate::common::label::Label;
 use crate::components::icon::locale_flag;
-use crate::theme::{SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{SemanticTheme, ThemeMode};
 
 pub const DEFAULT_PHONE_COUNTRY_CODE: &str = "+250";
 pub const PHONE_CONTROL_HEIGHT_PX: f32 = 48.0;
@@ -140,15 +140,8 @@ impl Styled for PhoneInput {
 
 impl RenderOnce for PhoneInput {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let fallback_theme = SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        );
-        let theme = self.theme.as_ref().unwrap_or(&fallback_theme);
+        let resolved_theme = crate::common::utils::resolve_theme(self.theme.as_ref(), cx);
+        let theme = &resolved_theme;
         let is_dark = theme.mode == ThemeMode::Dark;
         let is_focused = !self.disabled && self.state.read(cx).focus_handle(cx).is_focused(window);
 

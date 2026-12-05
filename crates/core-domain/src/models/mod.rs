@@ -19,8 +19,8 @@ pub use plan::FuturePlan;
 pub use project::{Project, ProjectStatus};
 pub use recurring::{RecurringFrequency, RecurringRule};
 pub use settings::{
-    NotificationPreferences, RegisterDeviceRequest, ThemePreferenceMode, UpdateFamilyRequest,
-    UpdateProfileRequest, UserDeviceView,
+    CornerRadiusPreset, NotificationPreferences, RegisterDeviceRequest, ThemePreferenceMode,
+    UpdateFamilyRequest, UpdateProfileRequest, UserDeviceView,
 };
 pub use transaction::{Transaction, TransactionType};
 pub use user::User;

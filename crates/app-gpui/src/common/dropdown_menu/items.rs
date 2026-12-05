@@ -13,7 +13,7 @@ use gpui_kit::{
 use super::resolve_theme;
 use crate::common::popover::{PopoverAlign, PopoverSide, apply_anchored_position};
 use crate::common::utils::{
-    PresetRadius, PresetTokens, StyleComposeExt, overlay_surface_shadow, to_preset_uppercase,
+    PresetTokens, StyleComposeExt, overlay_surface_shadow, to_preset_uppercase,
 };
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::theme::{FONT_FAMILY, SemanticTheme};
@@ -343,7 +343,7 @@ impl RenderOnce for DropdownMenuItem {
             .w_full()
             .items_center()
             .gap(px(10.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_sm)
             .py(px(8.0))
             .pl(px(if self.inset { 38.0 } else { 12.0 }))
             .pr(px(12.0))
@@ -480,7 +480,7 @@ impl RenderOnce for DropdownMenuCheckboxItem {
             .w_full()
             .items_center()
             .gap(px(10.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_sm)
             .py(px(8.0))
             .pl(px(pl_val))
             .pr(px(pr_val))
@@ -596,7 +596,7 @@ impl RenderOnce for DropdownMenuSubTrigger {
             .w_full()
             .items_center()
             .gap(px(8.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_sm)
             .py(px(8.0))
             .pl(px(if self.inset { 38.0 } else { 12.0 }))
             .pr(px(12.0))
@@ -675,7 +675,7 @@ impl RenderOnce for DropdownMenuSubContent {
             .flex()
             .flex_col()
             .min_w(px(144.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .bg(tokens.popover)
             .p(px(6.0))
             .font_family(FONT_FAMILY)

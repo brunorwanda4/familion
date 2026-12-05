@@ -1,13 +1,13 @@
 //! Skeleton loading placeholder ported from `web/src/components/ui/skeleton.tsx`.
 //!
-//! Matches `--preset b1oaDsAa`: `animate-pulse bg-muted` with sharp zero-radius
-//! corners (`PresetRadius::NONE`). Built on `gpui_kit::component::skeleton::Skeleton`.
+//! Matches `--preset b4Fywy`: `animate-pulse bg-muted` with dynamic rounded
+//! corners (`tokens.radius_md`). Built on `gpui_kit::component::skeleton::Skeleton`.
 
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::skeleton::Skeleton as KitSkeleton;
 use gpui_kit::{App, Hsla, IntoElement, RenderOnce, StyleRefinement, Styled, Window};
 
-use crate::common::utils::{PresetRadius, PresetTokens};
+use crate::common::utils::{PresetTokens, resolve_theme};
 use crate::theme::SemanticTheme;
 
 /// Animated pulse loading placeholder matching `Skeleton` in `skeleton.tsx`.
@@ -57,8 +57,10 @@ impl Styled for Skeleton {
 }
 
 impl RenderOnce for Skeleton {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let mut inner = KitSkeleton::new().rounded(PresetRadius::NONE);
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = resolve_theme(None, cx);
+        let tokens = PresetTokens::from_theme(&theme);
+        let mut inner = KitSkeleton::new().rounded(tokens.radius_md);
         if self.secondary {
             inner = inner.secondary();
         }
@@ -69,7 +71,7 @@ impl RenderOnce for Skeleton {
     }
 }
 
-/// Convenience constructor for a themed sharp-cornered skeleton block.
+/// Convenience constructor for a themed rounded skeleton block.
 pub fn skeleton(theme: &SemanticTheme) -> Skeleton {
     Skeleton::new().theme(theme)
 }

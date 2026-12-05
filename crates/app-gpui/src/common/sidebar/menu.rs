@@ -14,7 +14,7 @@ use gpui_kit::{
 use super::resolve_theme;
 use crate::common::skeleton::Skeleton;
 use crate::common::tooltip::{TooltipContent, TooltipSide};
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt, focus_ring_shadow};
+use crate::common::utils::{PresetTokens, StyleComposeExt, focus_ring_shadow};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::hooks::use_mobile::is_mobile;
 use crate::theme::{FONT_FAMILY, SemanticTheme};
@@ -285,7 +285,7 @@ impl RenderOnce for SidebarMenuButton {
             .items_center()
             .gap(px(8.0))
             .overflow_hidden()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .bg(base_bg)
             .text_color(base_fg)
             .font_family(FONT_FAMILY)
@@ -482,7 +482,7 @@ impl RenderOnce for SidebarMenuAction {
             .size(px(20.0))
             .items_center()
             .justify_center()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_sm)
             .text_color(tokens.card_foreground)
             .cursor_pointer()
             .when(
@@ -582,7 +582,7 @@ impl RenderOnce for SidebarMenuBadge {
             .min_w(px(20.0))
             .items_center()
             .justify_center()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_sm)
             .px(px(4.0))
             .font_family(FONT_FAMILY)
             .text_size(px(12.0))
@@ -650,13 +650,14 @@ impl Styled for SidebarMenuSkeleton {
 impl RenderOnce for SidebarMenuSkeleton {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = resolve_theme(self.theme.as_ref(), cx);
+        let tokens = PresetTokens::from_theme(&theme);
 
         div()
             .flex()
             .h(px(32.0))
             .items_center()
             .gap(px(8.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .px(px(8.0))
             .when(self.show_icon, |d| {
                 d.child(Skeleton::new().theme(&theme).size(px(14.0)))

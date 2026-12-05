@@ -716,7 +716,19 @@
     "this_device": "Iki gikoresho",
     "revoke_device": "Hagarika",
     "device_revoked": "Uburenganzira bw'igikoresho bwahagaritswe.",
-    "devices_error_invalid": "Ikiranga igikoresho cyemewe kirakenewe."
+    "devices_error_invalid": "Ikiranga igikoresho cyemewe kirakenewe.",
+    "corner_radius": "Imfuruka z'Imigaragarire",
+    "corner_radius_desc": "Hitamo uko amakarita, ibibanza n'aho kwandikira bihinduka mu makona",
+    "radius_sharp": "Zityaye",
+    "radius_sharp_desc": "Amakona agororotse adahinnye (0px)",
+    "radius_subtle": "Ntoya",
+    "radius_subtle_desc": "Amakona ahinnye buhoro (6px)",
+    "radius_default": "Isanzwe",
+    "radius_default_desc": "Amakona aringaniye neza (10px)",
+    "radius_rounded": "Zizingiye",
+    "radius_rounded_desc": "Amakona ahinnye bigaragara (14px)",
+    "radius_pill": "Zizingiye Cyane",
+    "radius_pill_desc": "Amakona abumbabumbye cyane (18px)"
   },
   "notifications": {
     "title": "Integuza",

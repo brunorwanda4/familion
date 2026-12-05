@@ -21,9 +21,9 @@ use gpui_kit::{
 };
 
 use crate::common::collapsible::{Collapsible, CollapsibleContent, CollapsibleTrigger};
-use crate::common::utils::{PresetRadius, PresetTokens, focus_ring_shadow};
+use crate::common::utils::{PresetTokens, focus_ring_shadow};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Execution status of a [`TraceLine`] or [`TraceCollapsibleTrigger`] (`status` in `trace.tsx`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,16 +34,7 @@ pub enum TraceStatus {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Vertical stack of execution or audit trace rows (`data-slot="trace"`).
@@ -198,7 +189,7 @@ impl RenderOnce for TraceLine {
             .min_w_0()
             .items_center()
             .gap(px(8.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .font_family(FONT_FAMILY)
             .text_size(px(14.0))
             .text_color(base_color)
@@ -601,7 +592,7 @@ impl TraceCollapsibleTrigger {
             .disabled(self.disabled)
             .max_w_full()
             .min_w_0()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .when(is_focused, |t| t.shadow(focus_ring_shadow(&theme)));
 
         if let Some(ref fh) = self.focus_handle {

@@ -21,21 +21,12 @@ use gpui_kit::{
     RenderOnce, SharedString, StyleRefinement, Styled, Window, div, px,
 };
 
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt, overlay_surface_shadow};
+use crate::common::utils::{PresetTokens, StyleComposeExt, overlay_surface_shadow};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeMode};
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Resolves `--chart-1` through `--chart-5` from [`SemanticTheme::chart_colors`] (red preserved as chart-1).
@@ -190,7 +181,7 @@ impl RenderOnce for ChartContainer {
             .w_full()
             .min_h(px(self.min_height))
             .justify_center()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .font_family(FONT_FAMILY)
             .text_xs()
             .text_color(tokens.muted_foreground)
@@ -310,7 +301,7 @@ impl RenderOnce for ChartTooltipContent {
             .flex_col()
             .min_w(px(128.0))
             .gap(px(6.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .bg(tokens.popover)
             .px(px(10.0))
             .py(px(6.0))
@@ -347,13 +338,13 @@ impl RenderOnce for ChartTooltipContent {
                         .flex_shrink_0()
                         .w(px(10.0))
                         .h(px(10.0))
-                        .rounded(PresetRadius::NONE)
+                        .rounded(tokens.radius_sm)
                         .bg(swatch_color),
                     ChartTooltipIndicator::Line => div()
                         .flex_shrink_0()
                         .w(px(4.0))
                         .h(px(12.0))
-                        .rounded(PresetRadius::NONE)
+                        .rounded(tokens.radius_sm)
                         .bg(swatch_color),
                     ChartTooltipIndicator::Dashed => div()
                         .flex_shrink_0()
@@ -479,7 +470,7 @@ impl RenderOnce for ChartLegendContent {
                         .flex_shrink_0()
                         .w(px(8.0))
                         .h(px(8.0))
-                        .rounded(PresetRadius::NONE)
+                        .rounded(tokens.radius_sm)
                         .bg(color),
                 );
             }

@@ -9,7 +9,7 @@ use umuryango_i18n::{Locale, t};
 use crate::RootView;
 use crate::common::{
     DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger,
-    PopoverAlign, PopoverSide, PresetRadius,
+    PopoverAlign, PopoverSide,
 };
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::screens::dashboard::formatters::DashboardPeriod;
@@ -45,7 +45,7 @@ impl PeriodDropdown {
         let mut trigger_pill = div()
             .h(px(34.0))
             .px(px(10.0))
-            .rounded(PresetRadius::MD)
+            .rounded(theme.radius_md())
             .flex()
             .flex_row()
             .items_center()

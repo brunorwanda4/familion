@@ -23,10 +23,10 @@ use crate::common::button::{Button, ButtonSize, ButtonVariant};
 use crate::common::dialog::{
     DialogDescription, DialogOverlay, DialogPortal, DialogTitle, DialogTrigger,
 };
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt, overlay_surface_shadow};
+use crate::common::utils::{PresetTokens, StyleComposeExt, overlay_surface_shadow};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::hooks::use_mobile::is_mobile;
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Width preset matching `size = "default" | "sm"` in `alert-dialog.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -37,16 +37,7 @@ pub enum AlertDialogSize {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Trigger slot (`AlertDialogTrigger` in `alert-dialog.tsx`).
@@ -140,7 +131,7 @@ impl RenderOnce for AlertDialogContent {
             .w(dialog_w)
             .max_w(dialog_w)
             .gap(px(20.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_xl)
             .border_1()
             .border_color(tokens.border)
             .bg(tokens.popover)
@@ -235,7 +226,7 @@ impl RenderOnce for AlertDialogMedia {
             .h(px(64.0))
             .items_center()
             .justify_center()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .bg(tokens.muted);
 
         if let Some(icon) = self.icon {

@@ -11,7 +11,7 @@ use umuryango_core_domain::models::{
     RecurringRule, Transaction, TransactionType, Wallet, WalletChannel,
 };
 pub use umuryango_core_domain::models::{
-    NotificationPreferences, ThemePreferenceMode, UserDeviceView,
+    CornerRadiusPreset, NotificationPreferences, ThemePreferenceMode, UserDeviceView,
 };
 use umuryango_core_domain::realtime::RealtimeEvent;
 use umuryango_core_domain::scope::LedgerScope;
@@ -43,6 +43,8 @@ pub(crate) const SESSION_KEY_LOCALE: &str = "session.locale";
 pub(crate) const SESSION_KEY_FAMILY_ID: &str = "session.active_family_id";
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) const SETTINGS_KEY_THEME_PREFERENCE: &str = "settings.theme_preference";
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const SETTINGS_KEY_RADIUS_PRESET: &str = "settings.radius_preset";
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) const SETTINGS_KEY_NOTIFICATION_PREFS: &str = "settings.notification_prefs";
 #[cfg(not(target_arch = "wasm32"))]
@@ -309,6 +311,7 @@ pub struct AppState {
 
     pub locale: Locale,
     pub theme_preference: ThemePreferenceMode,
+    pub radius_preset: CornerRadiusPreset,
     pub theme_mode: ThemeMode,
     pub theme_config: ThemeConfig,
     pub theme: SemanticTheme,
@@ -407,7 +410,12 @@ impl Default for AppState {
         let user_id = Uuid::nil();
         let theme_config = ThemeConfig::default();
         let theme_mode = ThemeMode::Light;
-        let theme = SemanticTheme::from_config(&theme_config, theme_mode);
+        let radius_preset = CornerRadiusPreset::Default;
+        let theme = SemanticTheme::from_config_with_radius(
+            &theme_config,
+            theme_mode,
+            radius_preset.base_px(),
+        );
         let safe_area = crate::safe_area::platform::query_system_window_insets();
         let (api_base_url, _) = resolve_api_urls();
 
@@ -453,6 +461,7 @@ impl Default for AppState {
 
             locale: Locale::Rw,
             theme_preference: ThemePreferenceMode::System,
+            radius_preset,
             theme_mode,
             theme_config,
             theme,
@@ -734,9 +743,22 @@ impl AppState {
         self.set_theme_mode(new_mode, db);
     }
 
+    pub fn set_radius_preset(&mut self, preset: CornerRadiusPreset) {
+        self.radius_preset = preset;
+        self.theme = SemanticTheme::from_config_with_radius(
+            &self.theme_config,
+            self.theme_mode,
+            self.radius_preset.base_px(),
+        );
+    }
+
     pub fn set_theme_mode(&mut self, mode: ThemeMode, db: Option<&LocalDatabase>) {
         self.theme_mode = mode;
-        self.theme = SemanticTheme::from_config(&self.theme_config, self.theme_mode);
+        self.theme = SemanticTheme::from_config_with_radius(
+            &self.theme_config,
+            self.theme_mode,
+            self.radius_preset.base_px(),
+        );
         crate::safe_area::platform::set_system_bars_contrast(self.theme_mode != ThemeMode::Dark);
 
         #[cfg(not(target_arch = "wasm32"))]
@@ -754,7 +776,11 @@ impl AppState {
 
     pub fn set_theme_config(&mut self, config: ThemeConfig, db: Option<&LocalDatabase>) {
         self.theme_config = config;
-        self.theme = SemanticTheme::from_config(&self.theme_config, self.theme_mode);
+        self.theme = SemanticTheme::from_config_with_radius(
+            &self.theme_config,
+            self.theme_mode,
+            self.radius_preset.base_px(),
+        );
         crate::safe_area::platform::set_system_bars_contrast(self.theme_mode != ThemeMode::Dark);
 
         #[cfg(not(target_arch = "wasm32"))]

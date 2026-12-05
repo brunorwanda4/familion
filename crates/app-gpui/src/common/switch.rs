@@ -15,8 +15,8 @@ use gpui_kit::{
 };
 
 use crate::common::label::{Label, LabelMode};
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt};
-use crate::theme::{SemanticTheme, ThemeConfig, ThemeMode};
+use crate::common::utils::{PresetTokens, StyleComposeExt};
+use crate::theme::SemanticTheme;
 
 /// Dimensions matching `size = "default" | "sm"` in `web/src/components/ui/switch.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -126,15 +126,8 @@ impl Styled for Switch {
 
 impl RenderOnce for Switch {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let fallback_theme = SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        );
-        let theme = self.theme.as_ref().unwrap_or(&fallback_theme);
+        let resolved_theme = crate::common::utils::resolve_theme(self.theme.as_ref(), cx);
+        let theme = &resolved_theme;
         let tokens = PresetTokens::from_theme(theme);
 
         let is_focused = self
@@ -174,7 +167,7 @@ impl RenderOnce for Switch {
         let thumb = div()
             .flex_shrink_0()
             .size(px(thumb_sz))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .bg(thumb_bg);
 
         let track = div()
@@ -187,7 +180,7 @@ impl RenderOnce for Switch {
             .w(px(track_w))
             .h(px(track_h))
             .px(px(1.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .border_1()
             .border_color(track_border)
             .bg(track_bg)

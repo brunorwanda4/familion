@@ -13,9 +13,9 @@ use gpui_kit::{
     StyleRefinement, Styled, Window, div, px,
 };
 
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt};
+use crate::common::utils::{PresetTokens, StyleComposeExt};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Visual intent matching `alertVariants.variant` in `web/src/components/ui/alert.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -26,16 +26,7 @@ pub enum AlertVariant {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Inline status banner matching `Alert` in `web/src/components/ui/alert.tsx`.
@@ -139,7 +130,7 @@ impl RenderOnce for Alert {
             .w_full()
             .px(px(16.0)) // px-4
             .py(px(12.0)) // py-3
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .border_1()
             .border_color(tokens.border)
             .bg(tokens.card)

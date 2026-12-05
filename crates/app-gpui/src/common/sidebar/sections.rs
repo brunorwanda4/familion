@@ -15,7 +15,7 @@ use gpui_kit::{
 use super::resolve_theme;
 use crate::common::input::{Input, InputState};
 use crate::common::separator::Separator;
-use crate::common::utils::{PresetRadius, PresetTokens, focus_ring_shadow, to_preset_uppercase};
+use crate::common::utils::{PresetTokens, focus_ring_shadow, to_preset_uppercase};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::theme::{FONT_FAMILY, SemanticTheme};
 
@@ -112,13 +112,15 @@ impl ParentElement for SidebarHeader {
 }
 
 impl RenderOnce for SidebarHeader {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = resolve_theme(None, cx);
+        let tokens = PresetTokens::from_theme(&theme);
         div()
             .flex()
             .flex_col()
             .gap(px(8.0))
             .p(px(8.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .refine_style(&self.style)
             .children(self.children)
     }
@@ -251,7 +253,9 @@ impl ParentElement for SidebarContent {
 }
 
 impl RenderOnce for SidebarContent {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = resolve_theme(None, cx);
+        let tokens = PresetTokens::from_theme(&theme);
         div()
             .id(self.id)
             .flex()
@@ -259,7 +263,7 @@ impl RenderOnce for SidebarContent {
             .flex_1()
             .min_h_0()
             .gap(px(8.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .when_else(
                 self.icon_collapsed,
                 |d| d.overflow_hidden(),
@@ -377,7 +381,7 @@ impl RenderOnce for SidebarGroupLabel {
             .flex_shrink_0()
             .items_center()
             .gap(px(6.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .px(px(12.0))
             .font_family(FONT_FAMILY)
             .text_size(px(12.0))
@@ -486,7 +490,7 @@ impl RenderOnce for SidebarGroupAction {
             .size(px(20.0))
             .items_center()
             .justify_center()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .text_color(tokens.card_foreground)
             .cursor_pointer()
             .hover(move |s| s.bg(hover_bg).text_color(hover_fg))

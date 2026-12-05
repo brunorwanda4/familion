@@ -16,11 +16,9 @@ use gpui_kit::{
     StyleRefinement, Styled, Window, div, px,
 };
 
-use crate::common::utils::{
-    PresetRadius, PresetSpacing, PresetTokens, StyleComposeExt, to_preset_uppercase,
-};
+use crate::common::utils::{PresetSpacing, PresetTokens, StyleComposeExt, to_preset_uppercase};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Layout orientation matching `orientation = "horizontal" | "vertical"` in `tabs.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -39,16 +37,7 @@ pub enum TabsListVariant {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Tabbed navigation container (`Tabs` in `web/src/components/ui/tabs.tsx`).
@@ -296,10 +285,9 @@ impl RenderOnce for TabsList {
 
         div()
             .flex()
-            .rounded(PresetRadius::NONE)
             .bg(bg)
             .text_color(tokens.muted_foreground)
-            .cx_when(!is_line, |d| d.p(px(4.0)))
+            .cx_when(!is_line, |d| d.rounded(tokens.radius_md).p(px(4.0)))
             .cx_when(is_line && is_horizontal, |d| {
                 d.w_full()
                     .flex_row()
@@ -480,8 +468,9 @@ impl RenderOnce for TabsTrigger {
             .gap(px(8.0))
             .px(px(16.0))
             .py(if is_line { px(10.0) } else { px(6.0) })
-            .rounded(PresetRadius::NONE)
-            .cx_when(!is_line, |d| d.border_1().border_color(border))
+            .cx_when(!is_line, |d| {
+                d.rounded(tokens.radius_sm).border_1().border_color(border)
+            })
             .bg(bg)
             .font_family(FONT_FAMILY)
             .text_xs()

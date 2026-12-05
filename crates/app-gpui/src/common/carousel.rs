@@ -23,9 +23,9 @@ use gpui_kit::{
 };
 
 use crate::common::button::{Button, ButtonSize, ButtonVariant};
-use crate::common::utils::{PresetRadius, StyleComposeExt};
+use crate::common::utils::StyleComposeExt;
 use crate::components::icon::AppIcon;
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Slide axis matching `orientation = "horizontal" | "vertical"` in `carousel.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -36,16 +36,7 @@ pub enum CarouselOrientation {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Slide viewport (`CarouselContent` in `carousel.tsx`).
@@ -145,12 +136,14 @@ impl ParentElement for CarouselItem {
 }
 
 impl RenderOnce for CarouselItem {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = crate::common::utils::resolve_theme(None, cx);
+        let tokens = crate::common::utils::PresetTokens::from_theme(&theme);
         div()
             .min_w_0()
             .flex_shrink_0()
             .w_full()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .refine_style(&self.style)
             .children(self.children)
     }

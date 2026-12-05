@@ -2,7 +2,6 @@
 
 use gpui_kit::{FontWeight, IntoElement, ParentElement, Styled, div, px};
 
-use crate::common::PresetRadius;
 use crate::theme::SemanticTheme;
 
 pub struct SummaryHighlightBanner;
@@ -20,7 +19,7 @@ impl SummaryHighlightBanner {
         div()
             .w_full()
             .p(px(pad))
-            .rounded(PresetRadius::XL)
+            .rounded(theme.radius_xl())
             .bg(theme.warning_color.opacity(0.08))
             .border_1()
             .border_color(theme.warning_color.opacity(0.75))
@@ -58,7 +57,7 @@ impl SummaryHighlightBanner {
                     .flex_shrink_0()
                     .px(px(10.0))
                     .py(px(5.0))
-                    .rounded(PresetRadius::MD)
+                    .rounded(theme.radius_md())
                     .bg(theme.warning_color.opacity(0.06))
                     .border_1()
                     .border_color(theme.warning_color.opacity(0.65))

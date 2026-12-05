@@ -25,8 +25,8 @@ use gpui_kit::{
     Window, div, px, relative, transparent_black,
 };
 
-use crate::common::utils::{PresetRadius, PresetTokens, focus_ring_shadow};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::common::utils::{PresetTokens, focus_ring_shadow};
+use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeMode};
 
 /// Visual tone matching `bubbleVariants.variant` in `bubble.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -58,16 +58,7 @@ pub enum BubbleReactionSide {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Vertical stack of related bubbles (`data-slot="bubble-group"`).
@@ -377,7 +368,7 @@ impl RenderOnce for BubbleContent {
             .max_w_full()
             .min_w_0()
             .overflow_hidden()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .bg(bg)
             .text_color(fg)
             .font_family(FONT_FAMILY)
@@ -486,7 +477,7 @@ impl RenderOnce for BubbleReactions {
             .items_center()
             .justify_center()
             .gap(px(4.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .bg(tokens.muted)
             .text_color(tokens.foreground)
             .font_family(FONT_FAMILY)

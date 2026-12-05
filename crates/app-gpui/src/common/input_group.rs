@@ -16,9 +16,9 @@ use gpui_kit::{
 use crate::common::button::{Button, ButtonSize, ButtonVariant};
 use crate::common::input::{Input, InputState};
 use crate::common::textarea::{Textarea, TextareaState};
-use crate::common::utils::{PresetRadius, PresetSpacing, PresetTokens, StyleComposeExt};
+use crate::common::utils::{PresetSpacing, PresetTokens, StyleComposeExt};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Placement of an [`InputGroupAddon`] matching `inputGroupAddonVariants.align`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -41,16 +41,7 @@ pub enum InputGroupButtonSize {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Compound underline frame grouping inputs, addons, and inline actions (`InputGroup`).
@@ -140,7 +131,7 @@ impl RenderOnce for InputGroup {
             .flex()
             .w_full()
             .min_w_0()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .border_b_1()
             .border_color(border_bottom)
             .cx_when(!self.stacked, |d| {

@@ -1,4 +1,4 @@
-use gpui_kit::{Hsla, Rgba, hsla, px, rgb, rgba};
+use gpui_kit::{Hsla, Pixels, Rgba, hsla, px, rgb, rgba};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use umuryango_core_domain::UserThemePrefs;
@@ -109,6 +109,7 @@ impl ThemeConfig {
 pub struct SemanticTheme {
     pub mode: ThemeMode,
     pub font_family: &'static str,
+    pub radius_base: f32,
 
     // Backgrounds
     pub bg_canvas: Hsla,
@@ -154,6 +155,15 @@ pub struct SemanticTheme {
 
 impl SemanticTheme {
     pub fn from_config(config: &ThemeConfig, mode: ThemeMode) -> Self {
+        Self::from_config_with_radius(config, mode, RADIUS_LG)
+    }
+
+    pub fn from_config_with_radius(
+        config: &ThemeConfig,
+        mode: ThemeMode,
+        radius_base: f32,
+    ) -> Self {
+        let radius_base = radius_base.max(0.0);
         let chart_colors = [
             hex_to_hsla(&config.primary),
             hex_to_hsla("#737373"),
@@ -172,6 +182,7 @@ impl SemanticTheme {
                 Self {
                     mode,
                     font_family: FONT_FAMILY,
+                    radius_base,
                     bg_canvas: hex_to_hsla(&config.light_canvas),
                     bg_surface: hex_to_hsla(&config.light_surface),
                     bg_elevated: hex_to_hsla("#f5f5f5"),
@@ -213,6 +224,7 @@ impl SemanticTheme {
                 Self {
                     mode,
                     font_family: FONT_FAMILY,
+                    radius_base,
                     bg_canvas: hex_to_hsla(&config.dark_canvas),
                     bg_surface: hex_to_hsla(&config.dark_surface),
                     bg_elevated: hex_to_hsla("#262626"),
@@ -247,6 +259,44 @@ impl SemanticTheme {
             }
         }
     }
+
+    pub fn with_radius_base(mut self, radius_base: f32) -> Self {
+        self.radius_base = radius_base.max(0.0);
+        self
+    }
+
+    #[inline]
+    pub fn radius_sm(&self) -> Pixels {
+        px((self.radius_base - 4.0).max(0.0))
+    }
+
+    #[inline]
+    pub fn radius_md(&self) -> Pixels {
+        px((self.radius_base - 2.0).max(0.0))
+    }
+
+    #[inline]
+    pub fn radius_lg(&self) -> Pixels {
+        px(self.radius_base.max(0.0))
+    }
+
+    #[inline]
+    pub fn radius_xl(&self) -> Pixels {
+        if self.radius_base <= 0.0 {
+            px(0.0)
+        } else {
+            px(self.radius_base + 4.0)
+        }
+    }
+
+    #[inline]
+    pub fn radius_2xl(&self) -> Pixels {
+        if self.radius_base <= 0.0 {
+            px(0.0)
+        } else {
+            px(self.radius_base + 8.0)
+        }
+    }
 }
 
 /// Helper converting a hex string into `gpui::Hsla` with explicit alpha.
@@ -266,9 +316,9 @@ impl SemanticTheme {
             ThemeMode::Light => gpui_kit::component::ThemeMode::Light,
             ThemeMode::Dark => gpui_kit::component::ThemeMode::Dark,
         };
-        kit.radius = px(RADIUS_MD);
-        kit.radius_lg = px(RADIUS_LG);
-        kit.window_radius = px(RADIUS_XL);
+        kit.radius = self.radius_md();
+        kit.radius_lg = self.radius_lg();
+        kit.window_radius = self.radius_xl();
         kit.primary = self.primary;
         kit.primary_hover = self.primary_hover;
         kit.primary_active = self.primary_pressed;

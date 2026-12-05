@@ -18,21 +18,12 @@ use gpui_kit::{
 };
 
 use crate::common::popover::{PopoverAlign, PopoverSide, apply_anchored_position};
-use crate::common::utils::{PresetRadius, PresetTokens, overlay_surface_shadow};
+use crate::common::utils::{PresetTokens, overlay_surface_shadow};
 use crate::hooks::use_mobile::is_mobile;
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -168,7 +159,7 @@ impl RenderOnce for HoverCardContent {
             .flex()
             .flex_col()
             .w(px(288.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .bg(tokens.popover)
             .p(px(16.0))
             .font_family(FONT_FAMILY)

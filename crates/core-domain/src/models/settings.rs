@@ -66,6 +66,59 @@ pub enum ThemePreferenceMode {
     Dark,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CornerRadiusPreset {
+    Sharp,
+    Subtle,
+    #[default]
+    Default,
+    Rounded,
+    Pill,
+}
+
+impl CornerRadiusPreset {
+    pub const fn all() -> [Self; 5] {
+        [
+            Self::Sharp,
+            Self::Subtle,
+            Self::Default,
+            Self::Rounded,
+            Self::Pill,
+        ]
+    }
+
+    pub const fn base_px(self) -> f32 {
+        match self {
+            Self::Sharp => 0.0,
+            Self::Subtle => 6.0,
+            Self::Default => 10.0,
+            Self::Rounded => 14.0,
+            Self::Pill => 18.0,
+        }
+    }
+
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::Sharp => "sharp",
+            Self::Subtle => "subtle",
+            Self::Default => "default",
+            Self::Rounded => "rounded",
+            Self::Pill => "pill",
+        }
+    }
+
+    pub fn from_slug(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "sharp" | "none" | "0" => Self::Sharp,
+            "subtle" | "sm" | "6" => Self::Subtle,
+            "rounded" | "xl" | "14" => Self::Rounded,
+            "pill" | "2xl" | "18" => Self::Pill,
+            _ => Self::Default,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NotificationPreferences {
     pub transaction_alerts: bool,

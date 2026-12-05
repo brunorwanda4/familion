@@ -45,10 +45,10 @@ pub use submenu::{
 
 use crate::common::button::{Button, ButtonSize, ButtonVariant};
 use crate::common::sheet::{Sheet, SheetContent, SheetSide};
-use crate::common::utils::{PresetRadius, PresetTokens, card_surface_shadow};
+use crate::common::utils::{PresetTokens, card_surface_shadow};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::hooks::use_mobile::is_mobile;
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Desktop expanded sidebar width (`16rem` = `256px`).
 pub const SIDEBAR_WIDTH: f32 = 256.0;
@@ -94,16 +94,7 @@ pub enum SidebarCollapsible {
 }
 
 pub(crate) fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Reactive sidebar expansion state shared across [`SidebarProvider`], [`Sidebar`],
@@ -450,7 +441,7 @@ impl RenderOnce for Sidebar {
             .size_full()
             .bg(tokens.card)
             .text_color(tokens.card_foreground)
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .when(self.variant == SidebarVariant::Floating, |d| {
                 d.border_1()
                     .border_color(tokens.border)
@@ -726,7 +717,7 @@ impl RenderOnce for SidebarInset {
             .w_full()
             .min_w_0()
             .bg(tokens.background)
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .when(desktop_inset, |d| {
                 d.m(px(8.0))
                     .when(!self.sidebar_collapsed, |open_d| open_d.ml_0())

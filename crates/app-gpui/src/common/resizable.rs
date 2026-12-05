@@ -24,8 +24,8 @@ use gpui_kit::{
     ParentElement, Pixels, RenderOnce, StyleRefinement, Styled, Window, deferred, div, px,
 };
 
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt, focus_ring_shadow};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::common::utils::{PresetTokens, StyleComposeExt, focus_ring_shadow};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Split orientation matching `orientation = "horizontal" | "vertical"` in `resizable.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -45,16 +45,7 @@ impl ResizableOrientation {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Builds a `--preset b1oaDsAa` sharp resize handle renderer (`w-px bg-border` + `h-6 w-1 rounded-none`).
@@ -86,14 +77,14 @@ pub fn preset_resize_handle_appearance(
                 let grip = match axis {
                     Axis::Horizontal => div()
                         .flex_none()
-                        .rounded(PresetRadius::NONE)
+                        .rounded(tokens.radius_sm)
                         .bg(grip_color)
                         .w(px(4.0))
                         .h(px(24.0))
                         .ml(px(-1.5)),
                     Axis::Vertical => div()
                         .flex_none()
-                        .rounded(PresetRadius::NONE)
+                        .rounded(tokens.radius_sm)
                         .bg(grip_color)
                         .h(px(4.0))
                         .w(px(24.0))
@@ -383,7 +374,7 @@ impl RenderOnce for ResizableHandle {
         if self.with_handle {
             let grip = div()
                 .flex_shrink_0()
-                .rounded(PresetRadius::NONE)
+                .rounded(tokens.radius_sm)
                 .bg(tokens.border)
                 .cx_when(!is_vertical_split, |d| d.h(px(24.0)).w(px(4.0)))
                 .cx_when(is_vertical_split, |d| d.w(px(24.0)).h(px(4.0)));

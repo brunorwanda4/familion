@@ -2,10 +2,10 @@
 //! visual tokens mapped through [`SemanticTheme`].
 
 use gpui_kit::base::box_shadow;
-use gpui_kit::{BoxShadow, FontWeight, Hsla, Pixels, Styled, hsla, px};
+use gpui_kit::{App, BoxShadow, FontWeight, Hsla, Pixels, Styled, hsla, px};
 
 use crate::theme::{
-    FONT_FAMILY, RADIUS_LG, RADIUS_MD, RADIUS_SM, RADIUS_XL, SemanticTheme, ThemeMode,
+    FONT_FAMILY, RADIUS_LG, RADIUS_MD, RADIUS_SM, RADIUS_XL, SemanticTheme, ThemeConfig, ThemeMode,
 };
 
 /// Border radius scale matching `--preset b4Fywy` (`--radius: 0.625rem` / `10px`).
@@ -22,6 +22,21 @@ impl PresetRadius {
     pub const FULL: Pixels = px(9999.0);
 }
 
+/// Resolves either the explicitly supplied [`SemanticTheme`] or builds one from
+/// `gpui_kit::component::Theme::global(cx)` preserving mode and user-chosen `radius_lg`.
+pub fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
+    if let Some(theme) = explicit {
+        return theme.clone();
+    }
+    let kit = gpui_kit::component::Theme::global(cx);
+    let mode = if kit.mode.is_dark() {
+        ThemeMode::Dark
+    } else {
+        ThemeMode::Light
+    };
+    SemanticTheme::from_config_with_radius(&ThemeConfig::default(), mode, f32::from(kit.radius_lg))
+}
+
 /// Control heights and container spacing scale.
 pub struct PresetSpacing;
 
@@ -36,7 +51,7 @@ impl PresetSpacing {
     pub const CONTROL_DEFAULT: Pixels = px(40.0);
     /// `h-11` (`44px`) — large `Button`
     pub const CONTROL_LG: Pixels = px(44.0);
-    /// `--card-spacing: --spacing(8)` (`32px`)
+    /// `--card-spacing: --spacing(8)` (`32px` )
     pub const CARD_DEFAULT: Pixels = px(32.0);
     /// `data-[size=sm]:[--card-spacing:--spacing(5)]` (`20px`)
     pub const CARD_SM: Pixels = px(20.0);
@@ -74,6 +89,11 @@ pub struct PresetTokens {
     pub success: Hsla,
     pub warning: Hsla,
     pub info: Hsla,
+    pub radius_sm: Pixels,
+    pub radius_md: Pixels,
+    pub radius_lg: Pixels,
+    pub radius_xl: Pixels,
+    pub radius_2xl: Pixels,
 }
 
 impl PresetTokens {
@@ -121,6 +141,11 @@ impl PresetTokens {
             success: theme.income_color,
             warning: theme.warning_color,
             info: theme.text_muted,
+            radius_sm: theme.radius_sm(),
+            radius_md: theme.radius_md(),
+            radius_lg: theme.radius_lg(),
+            radius_xl: theme.radius_xl(),
+            radius_2xl: theme.radius_2xl(),
         }
     }
 }
@@ -186,10 +211,10 @@ pub trait StyleComposeExt: Styled + Sized {
         }
     }
 
-    /// Applies sharp zero-radius corners and `FONT_FAMILY`.
+    /// Applies `b4Fywy` default rounded corners (`PresetRadius::LG`) and `FONT_FAMILY`.
     #[inline]
     fn preset_surface(self) -> Self {
-        self.rounded(PresetRadius::NONE).font_family(FONT_FAMILY)
+        self.rounded(PresetRadius::LG).font_family(FONT_FAMILY)
     }
 
     /// Applies editorial uppercase micro-typography (`text-xs font-semibold`).
@@ -266,7 +291,18 @@ mod tests {
         assert_eq!(dt.primary, dark.primary);
         assert_eq!(lt.ring, light.ring);
         assert_eq!(dt.ring, dark.ring);
+        assert_eq!(lt.radius_sm, px(6.0));
+        assert_eq!(lt.radius_md, px(8.0));
+        assert_eq!(lt.radius_lg, px(10.0));
+        assert_eq!(lt.radius_xl, px(14.0));
         assert_eq!(focus_ring_shadow(&light).len(), 1);
         assert_eq!(overlay_surface_shadow(&dark).len(), 2);
+
+        let sharp = SemanticTheme::from_config_with_radius(&cfg, ThemeMode::Light, 0.0);
+        let st = PresetTokens::from_theme(&sharp);
+        assert_eq!(st.radius_sm, px(0.0));
+        assert_eq!(st.radius_lg, px(0.0));
+        assert_eq!(st.radius_xl, px(0.0));
+        assert_eq!(st.radius_2xl, px(0.0));
     }
 }

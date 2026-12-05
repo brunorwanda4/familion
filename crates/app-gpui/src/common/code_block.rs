@@ -18,9 +18,9 @@ use gpui_kit::{
 };
 
 use crate::common::button::{Button, ButtonSize, ButtonVariant};
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt};
+use crate::common::utils::{PresetTokens, StyleComposeExt};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Visual tone matching `codeBlockVariants.variant` in `code-block.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -49,16 +49,7 @@ pub enum CodeBlockLineVariant {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Root code block container (`CodeBlock` in `code-block.tsx`).
@@ -150,7 +141,7 @@ impl RenderOnce for CodeBlock {
             .min_w_0()
             .flex_col()
             .overflow_hidden()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .border_1()
             .border_color(border_c)
             .cx_when(!is_destr && tokens.is_dark, |d| {

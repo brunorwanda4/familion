@@ -17,11 +17,11 @@ use crate::state::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::state::{
-    NotificationPreferences, SESSION_KEY_FAMILY_ID, SESSION_KEY_LOCALE, SESSION_KEY_TOKEN,
-    SESSION_KEY_USER_AVATAR, SESSION_KEY_USER_BIRTH_DATE, SESSION_KEY_USER_EMAIL,
-    SESSION_KEY_USER_GENDER, SESSION_KEY_USER_ID, SESSION_KEY_USER_NAME, SESSION_KEY_USER_PHONE,
-    SETTINGS_KEY_DEVICE_FINGERPRINT, SETTINGS_KEY_NOTIFICATION_PREFS,
-    SETTINGS_KEY_THEME_PREFERENCE, ThemePreferenceMode,
+    CornerRadiusPreset, NotificationPreferences, SESSION_KEY_FAMILY_ID, SESSION_KEY_LOCALE,
+    SESSION_KEY_TOKEN, SESSION_KEY_USER_AVATAR, SESSION_KEY_USER_BIRTH_DATE,
+    SESSION_KEY_USER_EMAIL, SESSION_KEY_USER_GENDER, SESSION_KEY_USER_ID, SESSION_KEY_USER_NAME,
+    SESSION_KEY_USER_PHONE, SETTINGS_KEY_DEVICE_FINGERPRINT, SETTINGS_KEY_NOTIFICATION_PREFS,
+    SETTINGS_KEY_RADIUS_PRESET, SETTINGS_KEY_THEME_PREFERENCE, ThemePreferenceMode,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::theme::{SemanticTheme, ThemeConfig, ThemeMode};
@@ -48,7 +48,11 @@ impl AppState {
             } else {
                 ThemeMode::Light
             };
-            self.theme = SemanticTheme::from_config(&self.theme_config, self.theme_mode);
+            self.theme = SemanticTheme::from_config_with_radius(
+                &self.theme_config,
+                self.theme_mode,
+                self.radius_preset.base_px(),
+            );
             crate::safe_area::platform::set_system_bars_contrast(
                 self.theme_mode != ThemeMode::Dark,
             );
@@ -530,6 +534,7 @@ impl AppState {
             ThemePreferenceMode::Dark => "dark",
         };
         let _ = db.set_config(SETTINGS_KEY_THEME_PREFERENCE, pref_str);
+        let _ = db.set_config(SETTINGS_KEY_RADIUS_PRESET, self.radius_preset.slug());
         if let Ok(notif_json) = serde_json::to_string(&self.notification_prefs) {
             let _ = db.set_config(SETTINGS_KEY_NOTIFICATION_PREFS, &notif_json);
         }
@@ -541,6 +546,9 @@ impl AppState {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn restore_settings_from_db(&mut self, db: &LocalDatabase) {
         let _ = self.ensure_device_fingerprint(Some(db));
+        if let Ok(Some(raw_radius)) = db.get_config(SETTINGS_KEY_RADIUS_PRESET) {
+            self.radius_preset = CornerRadiusPreset::from_slug(&raw_radius);
+        }
         if let Ok(Some(pref)) = db.get_config(SETTINGS_KEY_THEME_PREFERENCE) {
             self.theme_preference = match pref.trim().to_ascii_lowercase().as_str() {
                 "light" => ThemePreferenceMode::Light,
@@ -550,15 +558,18 @@ impl AppState {
             match self.theme_preference {
                 ThemePreferenceMode::Light => {
                     self.theme_mode = ThemeMode::Light;
-                    self.theme = SemanticTheme::from_config(&self.theme_config, self.theme_mode);
                 }
                 ThemePreferenceMode::Dark => {
                     self.theme_mode = ThemeMode::Dark;
-                    self.theme = SemanticTheme::from_config(&self.theme_config, self.theme_mode);
                 }
                 ThemePreferenceMode::System => {}
             }
         }
+        self.theme = SemanticTheme::from_config_with_radius(
+            &self.theme_config,
+            self.theme_mode,
+            self.radius_preset.base_px(),
+        );
         if let Ok(Some(raw)) = db.get_config(SETTINGS_KEY_NOTIFICATION_PREFS)
             && let Ok(parsed) = serde_json::from_str::<NotificationPreferences>(&raw)
         {

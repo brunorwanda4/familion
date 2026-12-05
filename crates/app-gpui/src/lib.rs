@@ -761,7 +761,11 @@ impl Render for RootView {
 
         let theme = self.state.theme.clone();
         let titlebar_theme = if self.is_startup_loading {
-            SemanticTheme::from_config(&self.state.theme_config, ThemeMode::Dark)
+            SemanticTheme::from_config_with_radius(
+                &self.state.theme_config,
+                ThemeMode::Dark,
+                self.state.radius_preset.base_px(),
+            )
         } else {
             theme.clone()
         };

@@ -20,9 +20,9 @@ use gpui_kit::{
 };
 
 use crate::common::utils::{
-    PresetRadius, PresetTokens, StyleComposeExt, overlay_surface_shadow, to_preset_uppercase,
+    PresetTokens, StyleComposeExt, overlay_surface_shadow, to_preset_uppercase,
 };
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Placement side matching `side = "bottom" | "top" | "left" | "right"` in `popover.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -44,16 +44,7 @@ pub enum PopoverAlign {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Interactive trigger slot (`PopoverTrigger` in `popover.tsx`).
@@ -202,7 +193,7 @@ impl RenderOnce for PopoverContent {
             .flex_col()
             .w(px(288.0))
             .gap(px(16.0))
-            .rounded(PresetRadius::MD)
+            .rounded(tokens.radius_lg)
             .bg(tokens.popover)
             .p(px(16.0))
             .font_family(FONT_FAMILY)

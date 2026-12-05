@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 
 use super::resolve_theme;
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt, to_preset_uppercase};
+use crate::common::utils::{PresetTokens, StyleComposeExt, to_preset_uppercase};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::theme::{FONT_FAMILY, SemanticTheme};
 
@@ -192,7 +192,7 @@ impl RenderOnce for SelectItem {
         let tokens = PresetTokens::from_theme(&theme);
         let hover_bg = tokens.accent;
         let hover_fg = tokens.accent_foreground;
-        let radius = self.radius.unwrap_or(PresetRadius::NONE);
+        let radius = self.radius.unwrap_or(tokens.radius_sm);
 
         let mut row = div()
             .id(self.id)

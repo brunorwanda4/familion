@@ -79,7 +79,7 @@ pub(super) fn render(
                 .px(px(14.0))
                 .py(px(12.0))
                 .mb(px(4.0))
-                .rounded(px(12.0))
+                .rounded(theme.radius_lg())
                 .bg(theme.bg_surface)
                 .border_1()
                 .border_color(theme.border_subtle.opacity(0.6))

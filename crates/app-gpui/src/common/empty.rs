@@ -12,9 +12,9 @@ use gpui_kit::{
     StyleRefinement, Styled, Window, div, px, relative,
 };
 
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt, to_preset_uppercase};
+use crate::common::utils::{PresetTokens, StyleComposeExt, to_preset_uppercase};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Visual container style for [`EmptyMedia`] matching `emptyMediaVariants.variant` in `empty.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -25,16 +25,7 @@ pub enum EmptyMediaVariant {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Centered zero-data placeholder container (`Empty` in `web/src/components/ui/empty.tsx`).
@@ -100,7 +91,7 @@ impl RenderOnce for Empty {
             .justify_center()
             .gap(px(16.0)) // gap-4
             .p(px(48.0)) // p-12
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .text_center()
             .cx_when(self.bordered, |d| {
                 d.border_1().border_dashed().border_color(tokens.border)
@@ -233,7 +224,7 @@ impl RenderOnce for EmptyMedia {
             .flex_shrink_0()
             .items_center()
             .justify_center()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .cx_when(matches!(self.variant, EmptyMediaVariant::Icon), |d| {
                 d.size(px(40.0)).bg(box_bg)
             })

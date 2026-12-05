@@ -16,9 +16,9 @@ use gpui_kit::{
 use crate::common::button::{Button, ButtonSize};
 use crate::common::field::Field;
 use crate::common::label::Label;
-use crate::common::utils::{PresetRadius, PresetSpacing, PresetTokens, StyleComposeExt};
+use crate::common::utils::{PresetSpacing, PresetTokens, StyleComposeExt};
 use crate::components::icon::AppIcon;
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Underline text input matching `Input` in `web/src/components/ui/input.tsx`.
 #[derive(IntoElement)]
@@ -101,15 +101,8 @@ impl Styled for Input {
 
 impl RenderOnce for Input {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let fallback_theme = SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        );
-        let theme = self.theme.as_ref().unwrap_or(&fallback_theme);
+        let resolved_theme = crate::common::utils::resolve_theme(self.theme.as_ref(), cx);
+        let theme = &resolved_theme;
         let tokens = PresetTokens::from_theme(theme);
 
         let is_focused = self.state.read(cx).focus_handle(cx).is_focused(window);
@@ -153,7 +146,7 @@ impl RenderOnce for Input {
             .h(PresetSpacing::CONTROL_DEFAULT) // h-10 (40px)
             .w_full()
             .min_w_0()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .cx_when(!self.borderless, |d| {
                 d.border_b_1().border_color(border_bottom)
             })

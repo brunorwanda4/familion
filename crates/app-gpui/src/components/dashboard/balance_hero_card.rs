@@ -1,6 +1,5 @@
 use gpui_kit::{FontWeight, Hsla, IntoElement, ParentElement, Styled, div, px};
 
-use crate::common::PresetRadius;
 use crate::theme::SemanticTheme;
 
 /// Immutable view-model for [`BalanceHeroCard`].
@@ -65,7 +64,7 @@ impl BalanceHeroCard {
         div()
             .w_full()
             .p(px(pad))
-            .rounded(PresetRadius::XL)
+            .rounded(theme.radius_xl())
             .bg(theme.bg_surface)
             .border_1()
             .border_color(theme.border_subtle)
@@ -217,7 +216,7 @@ fn render_stat_tile(
     let mut tile = div()
         .min_w_0()
         .p(px(if is_mobile { 10.0 } else { 12.0 }))
-        .rounded(PresetRadius::LG)
+        .rounded(theme.radius_lg())
         .bg(theme.bg_canvas)
         .border_1()
         .border_color(theme.border_subtle.opacity(0.85))

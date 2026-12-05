@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 
 use super::resolve_theme;
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt, focus_ring_shadow};
+use crate::common::utils::{PresetTokens, StyleComposeExt, focus_ring_shadow};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::theme::{FONT_FAMILY, SemanticTheme};
 
@@ -262,7 +262,7 @@ impl RenderOnce for SidebarMenuSubButton {
             .items_center()
             .gap(px(8.0))
             .overflow_hidden()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_sm)
             .px(px(12.0))
             .bg(if self.is_active {
                 tokens.accent

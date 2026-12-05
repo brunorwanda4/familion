@@ -12,7 +12,7 @@ use gpui_kit::{
     StyleRefinement, Styled, Window, div, px,
 };
 
-use crate::common::utils::{PresetRadius, PresetTokens};
+use crate::common::utils::PresetTokens;
 use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Single keyboard key cap matching `Kbd` in `web/src/components/ui/kbd.tsx`.
@@ -85,6 +85,7 @@ impl ParentElement for Kbd {
 
 impl RenderOnce for Kbd {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let radius_sm = crate::common::utils::resolve_theme(self.theme.as_ref(), cx).radius_sm();
         let (bg, fg) = if let Some(ref theme) = self.theme {
             let tokens = PresetTokens::from_theme(theme);
             if self.on_tooltip {
@@ -119,7 +120,7 @@ impl RenderOnce for Kbd {
             .gap(px(4.0)) // gap-1
             .items_center()
             .justify_center()
-            .rounded(PresetRadius::NONE)
+            .rounded(radius_sm)
             .bg(bg)
             .font_family(FONT_FAMILY)
             .text_xs()

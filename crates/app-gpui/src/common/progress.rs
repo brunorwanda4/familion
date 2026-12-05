@@ -14,20 +14,11 @@ use gpui_kit::{
     StyleRefinement, Styled, Window, div, px, relative,
 };
 
-use crate::common::utils::{PresetRadius, PresetTokens, to_preset_uppercase};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::common::utils::{PresetTokens, to_preset_uppercase};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Determinate progress bar matching `Progress` in `web/src/components/ui/progress.tsx`.
@@ -191,7 +182,7 @@ impl RenderOnce for ProgressTrack {
             .h(px(2.0)) // h-0.5
             .w_full()
             .overflow_hidden()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .bg(track_bg)
             .refine_style(&self.style)
             .children(self.children)

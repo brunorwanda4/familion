@@ -16,9 +16,9 @@ use gpui_kit::{
 };
 
 use crate::common::spinner::Spinner;
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt, to_preset_uppercase};
+use crate::common::utils::{PresetTokens, StyleComposeExt, to_preset_uppercase};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Visual variants matching `buttonVariants.variant` in `web/src/components/ui/button.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -218,15 +218,8 @@ impl ParentElement for Button {
 
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let fallback_theme = SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        );
-        let theme = self.theme.as_ref().unwrap_or(&fallback_theme);
+        let resolved_theme = crate::common::utils::resolve_theme(self.theme.as_ref(), cx);
+        let theme = &resolved_theme;
         let tokens = PresetTokens::from_theme(theme);
 
         let is_focused = self
@@ -305,7 +298,7 @@ impl RenderOnce for Button {
             .flex_shrink_0()
             .items_center()
             .justify_center()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .border_1()
             .border_color(border)
             .bg(bg)

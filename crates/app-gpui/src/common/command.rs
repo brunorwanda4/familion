@@ -30,21 +30,12 @@ use crate::common::input::InputState;
 use crate::common::input_group::{
     InputGroup, InputGroupAddon, InputGroupAddonAlign, input_group_input,
 };
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt, to_preset_uppercase};
+use crate::common::utils::{PresetTokens, StyleComposeExt, to_preset_uppercase};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Thin divider (`CommandSeparator` in `command.tsx`).
@@ -101,7 +92,7 @@ impl RenderOnce for Command {
             .size_full()
             .flex_col()
             .overflow_hidden()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .bg(tokens.popover)
             .font_family(FONT_FAMILY)
             .text_color(tokens.popover_foreground)
@@ -546,7 +537,7 @@ impl RenderOnce for CommandItem {
             .w_full()
             .items_center()
             .gap(px(8.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .px(px(12.0))
             .py(px(8.0))
             .font_family(FONT_FAMILY)

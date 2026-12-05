@@ -29,21 +29,12 @@ use crate::common::input_group::{
 };
 use crate::common::popover::{PopoverAlign, PopoverSide, apply_anchored_position};
 use crate::common::select::{SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectValue};
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt, overlay_surface_shadow};
+use crate::common::utils::{PresetTokens, StyleComposeExt, overlay_surface_shadow};
 use crate::components::icon::AppIcon;
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Selected value display (`ComboboxValue` in `combobox.tsx`).
@@ -369,7 +360,7 @@ impl RenderOnce for ComboboxContent {
             .flex_col()
             .min_w(px(180.0))
             .overflow_hidden()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .bg(tokens.popover)
             .font_family(FONT_FAMILY)
             .text_color(tokens.popover_foreground)
@@ -543,7 +534,7 @@ impl RenderOnce for ComboboxChips {
             .flex_wrap()
             .items_center()
             .gap(px(6.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .border_b_1()
             .border_color(border_c)
             .py(px(6.0))
@@ -620,7 +611,7 @@ impl RenderOnce for ComboboxChip {
             .h(px(22.0))
             .items_center()
             .gap(px(4.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_sm)
             .bg(tokens.muted)
             .pl(px(8.0))
             .pr(px(if self.show_remove { 0.0 } else { 8.0 }))

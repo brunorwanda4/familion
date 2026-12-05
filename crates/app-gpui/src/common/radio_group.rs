@@ -16,7 +16,7 @@ use gpui_kit::{
 
 use crate::common::label::{Label, LabelMode};
 use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt};
-use crate::theme::{SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::SemanticTheme;
 
 /// Layout axis for [`RadioGroup`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -115,15 +115,8 @@ impl Styled for RadioGroup {
 
 impl RenderOnce for RadioGroup {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let fallback_theme = SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        );
-        let theme = self.theme.as_ref().unwrap_or(&fallback_theme);
+        let resolved_theme = crate::common::utils::resolve_theme(self.theme.as_ref(), cx);
+        let theme = &resolved_theme;
         let count = self.items.len();
         let current = self.selected_index;
         let on_change = self.on_change.clone();
@@ -268,15 +261,8 @@ impl Styled for RadioGroupItem {
 
 impl RenderOnce for RadioGroupItem {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let fallback_theme = SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        );
-        let theme = self.theme.as_ref().unwrap_or(&fallback_theme);
+        let resolved_theme = crate::common::utils::resolve_theme(self.theme.as_ref(), cx);
+        let theme = &resolved_theme;
         let tokens = PresetTokens::from_theme(theme);
 
         let is_focused = self

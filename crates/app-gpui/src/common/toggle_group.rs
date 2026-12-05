@@ -14,9 +14,9 @@ use gpui_kit::{
 };
 
 use crate::common::toggle::{Toggle, ToggleSize, ToggleVariant};
-use crate::common::utils::{PresetRadius, StyleComposeExt};
+use crate::common::utils::StyleComposeExt;
 use crate::components::icon::AppIcon;
-use crate::theme::{SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::SemanticTheme;
 
 /// Layout axis matching `orientation?: "horizontal" | "vertical"` in `toggle-group.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -198,15 +198,9 @@ impl Styled for ToggleGroup {
 
 impl RenderOnce for ToggleGroup {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let fallback_theme = SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        );
-        let theme = self.theme.as_ref().unwrap_or(&fallback_theme);
+        let resolved_theme = crate::common::utils::resolve_theme(self.theme.as_ref(), cx);
+        let theme = &resolved_theme;
+        let tokens = crate::common::utils::PresetTokens::from_theme(theme);
         let is_horizontal = matches!(self.orientation, ToggleGroupOrientation::Horizontal);
         let is_joined_outline =
             self.spacing_px == 0.0 && matches!(self.variant, ToggleVariant::Outline);
@@ -214,7 +208,7 @@ impl RenderOnce for ToggleGroup {
         let mut container = div()
             .flex()
             .gap(px(self.spacing_px))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .cx_when(is_horizontal, |d| d.flex_row().items_center())
             .cx_when(!is_horizontal, |d| d.flex_col().items_stretch())
             .refine_style(&self.style);

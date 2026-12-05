@@ -12,7 +12,6 @@ use gpui_kit::{
 use umuryango_i18n::Locale;
 
 use crate::common::button::{Button, ButtonSize, ButtonVariant};
-use crate::common::utils::PresetRadius;
 use crate::components::icon::AppIcon;
 use crate::theme::SemanticTheme;
 
@@ -307,7 +306,7 @@ impl RenderOnce for ActionButton {
         let mut btn = Button::new(self.id)
             .variant(variant)
             .size(size)
-            .rounded(PresetRadius::LG)
+            .rounded(self.theme.radius_lg())
             .disabled(self.disabled)
             .loading(self.loading)
             .theme(&self.theme);

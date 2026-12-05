@@ -6,7 +6,7 @@ use umuryango_i18n::{Locale, t};
 use uuid::Uuid;
 
 use crate::RootView;
-use crate::common::{Avatar, AvatarSize, Button, ButtonSize, ButtonVariant, PresetRadius};
+use crate::common::{Avatar, AvatarSize, Button, ButtonSize, ButtonVariant};
 use crate::components::icon::AppIcon;
 use crate::screens::dashboard::formatters::DashboardLayoutTier;
 use crate::state::{ActiveModal, Screen};
@@ -83,7 +83,7 @@ impl WalletStrip {
             div()
                 .w_full()
                 .p(px(16.0))
-                .rounded(PresetRadius::XL)
+                .rounded(theme.radius_xl())
                 .bg(theme.bg_surface)
                 .border_1()
                 .border_color(theme.border_subtle)
@@ -161,7 +161,7 @@ fn render_wallet_tile(
     let mut card = div()
         .id(format!("dash-wallet-{}", item.id))
         .p(px(12.0))
-        .rounded(PresetRadius::XL)
+        .rounded(theme.radius_xl())
         .bg(theme.bg_surface)
         .border_1()
         .border_color(theme.border_subtle)

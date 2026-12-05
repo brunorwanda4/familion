@@ -318,7 +318,7 @@ pub fn render_categories_tab(
 
     let breakdown_card = div()
         .w_full()
-        .rounded(PresetRadius::XL)
+        .rounded(theme.radius_xl())
         .overflow_hidden()
         .bg(theme.bg_surface)
         .border_1()
@@ -359,7 +359,7 @@ fn render_share_kind_toggle(
     div()
         .w_full()
         .p(px(3.0))
-        .rounded(PresetRadius::LG)
+        .rounded(theme.radius_lg())
         .bg(theme.bg_surface)
         .border_1()
         .border_color(theme.border_subtle)
@@ -372,7 +372,7 @@ fn render_share_kind_toggle(
                 .id(id)
                 .py(px(6.0))
                 .px(px(8.0))
-                .rounded(PresetRadius::MD)
+                .rounded(theme.radius_md())
                 .bg(if is_sel {
                     theme.primary
                 } else {
@@ -591,7 +591,7 @@ fn render_category_breakdown_row(
             div()
                 .px(px(6.0))
                 .py(px(2.0))
-                .rounded(PresetRadius::SM)
+                .rounded(theme.radius_sm())
                 .bg(theme.bg_canvas)
                 .border_1()
                 .border_color(theme.border_subtle)
@@ -634,7 +634,7 @@ fn render_category_breakdown_row(
                     div()
                         .px(px(8.0))
                         .py(px(3.0))
-                        .rounded(PresetRadius::SM)
+                        .rounded(theme.radius_sm())
                         .bg(badge_bg)
                         .border_1()
                         .border_color(badge_border)

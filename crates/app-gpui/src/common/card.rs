@@ -13,10 +13,9 @@ use gpui_kit::{
 };
 
 use crate::common::utils::{
-    PresetRadius, PresetSpacing, PresetTokens, StyleComposeExt, card_surface_shadow,
-    to_preset_uppercase,
+    PresetSpacing, PresetTokens, StyleComposeExt, card_surface_shadow, to_preset_uppercase,
 };
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Spacing density matching `data-size="default" | "sm"` in `card.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -36,16 +35,7 @@ impl CardSize {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Elevated surface container matching `Card` in `web/src/components/ui/card.tsx`.
@@ -112,7 +102,7 @@ impl RenderOnce for Card {
             .flex_shrink_0()
             .gap(pad)
             .py(pad)
-            .rounded(PresetRadius::LG)
+            .rounded(tokens.radius_lg)
             .overflow_hidden()
             .bg(tokens.card)
             .font_family(FONT_FAMILY)
@@ -207,7 +197,6 @@ impl RenderOnce for CardHeader {
             .justify_between()
             .gap(px(12.0))
             .px(pad)
-            .rounded(PresetRadius::NONE)
             .cx_when(self.bordered, |d| {
                 d.pb(pad).border_b_1().border_color(tokens.border)
             })

@@ -29,11 +29,11 @@ use gpui_kit::{
 use crate::common::button::{Button, ButtonSize, ButtonVariant};
 use crate::common::dialog::DialogPortal;
 use crate::common::spinner::Spinner;
-use crate::common::utils::{PresetRadius, PresetTokens, overlay_surface_shadow};
+use crate::common::utils::{PresetTokens, overlay_surface_shadow};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::hooks::use_mobile::{Breakpoint, is_mobile};
 use crate::safe_area::SafeAreaInsets;
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Default visible lifetime (`10s`) before a toast automatically dismisses.
 pub const TOAST_DURATION: Duration = Duration::from_secs(10);
@@ -51,16 +51,7 @@ pub enum ToastType {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Data model for a queued toast item inside [`ToastManager`].
@@ -445,7 +436,7 @@ impl RenderOnce for Toast {
             .id(self.id)
             .occlude()
             .w_full()
-            .rounded(PresetRadius::MD)
+            .rounded(tokens.radius_lg)
             .border_1()
             .border_color(tokens.border)
             .bg(tokens.popover)

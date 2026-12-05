@@ -386,6 +386,7 @@ fn settings_preferences_and_device_fingerprint_persist_to_sqlite() {
     let db = crate::db_facade::LocalDatabase::open_in_memory().unwrap();
     let mut state = AppState::default();
     state.theme_preference = crate::state::ThemePreferenceMode::Dark;
+    state.set_radius_preset(crate::state::CornerRadiusPreset::Rounded);
     state.notification_prefs = crate::state::NotificationPreferences {
         transaction_alerts: false,
         loan_and_handover_reminders: true,
@@ -403,6 +404,11 @@ fn settings_preferences_and_device_fingerprint_persist_to_sqlite() {
         crate::state::ThemePreferenceMode::Dark
     );
     assert_eq!(restored.theme_mode, ThemeMode::Dark);
+    assert_eq!(
+        restored.radius_preset,
+        crate::state::CornerRadiusPreset::Rounded
+    );
+    assert_eq!(restored.theme.radius_lg(), gpui_kit::px(14.0));
     assert_eq!(restored.device_fingerprint, fp);
     assert!(!restored.notification_prefs.transaction_alerts);
     assert!(restored.notification_prefs.loan_and_handover_reminders);

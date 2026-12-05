@@ -25,10 +25,10 @@ use crate::common::button::{Button, ButtonSize, ButtonVariant};
 use crate::common::dialog::{
     DialogClose, DialogDescription, DialogPortal, DialogTitle, DialogTrigger,
 };
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt, overlay_surface_shadow};
+use crate::common::utils::{PresetTokens, StyleComposeExt, overlay_surface_shadow};
 use crate::components::icon::AppIcon;
 use crate::hooks::use_mobile::is_mobile;
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Edge side matching `side = "top" | "right" | "bottom" | "left"` in `sheet.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -41,16 +41,7 @@ pub enum SheetSide {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Trigger slot (`SheetTrigger` in `sheet.tsx`).
@@ -220,7 +211,7 @@ impl RenderOnce for SheetContent {
             .relative()
             .flex()
             .flex_col()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_xl)
             .bg(tokens.popover)
             .font_family(FONT_FAMILY)
             .text_sm()

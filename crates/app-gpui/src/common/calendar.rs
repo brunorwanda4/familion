@@ -27,9 +27,9 @@ use gpui_kit::{
 };
 
 use crate::common::button::{Button, ButtonSize, ButtonVariant};
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt};
+use crate::common::utils::{PresetTokens, StyleComposeExt};
 use crate::components::icon::AppIcon;
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 const CELL_SIZE_PX: f32 = 32.0;
 
@@ -62,16 +62,7 @@ pub enum CalendarSelection {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 fn shift_month(year: i32, month: u32, delta: i32) -> (i32, u32) {
@@ -199,7 +190,7 @@ impl RenderOnce for CalendarDayButton {
             .h(px(CELL_SIZE_PX))
             .items_center()
             .justify_center()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .font_family(FONT_FAMILY)
             .text_xs()
             .font_weight(FontWeight::NORMAL)
@@ -565,7 +556,7 @@ impl RenderOnce for Calendar {
             .flex()
             .flex_col()
             .gap(px(12.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .cx_when(!self.transparent_surface, |d| d.bg(tokens.background))
             .p(px(12.0))
             .font_family(FONT_FAMILY)

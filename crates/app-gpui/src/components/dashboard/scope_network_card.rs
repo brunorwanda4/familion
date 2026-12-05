@@ -7,7 +7,7 @@ use umuryango_i18n::{Locale, t};
 use uuid::Uuid;
 
 use crate::RootView;
-use crate::common::{Avatar, AvatarSize, Button, ButtonSize, ButtonVariant, PresetRadius};
+use crate::common::{Avatar, AvatarSize, Button, ButtonSize, ButtonVariant};
 use crate::components::icon::AppIcon;
 use crate::state::Screen;
 use crate::theme::SemanticTheme;
@@ -114,7 +114,7 @@ fn render_members_card(
         .w_full()
         .h_full()
         .p(px(pad))
-        .rounded(PresetRadius::XL)
+        .rounded(theme.radius_xl())
         .bg(theme.bg_surface)
         .border_1()
         .border_color(theme.border_subtle)
@@ -157,7 +157,7 @@ fn render_members_card(
                     .id(format!("dash-member-role-{member_id}"))
                     .px(px(10.0))
                     .py(px(4.0))
-                    .rounded(PresetRadius::MD)
+                    .rounded(theme.radius_md())
                     .bg(role_color.opacity(0.16))
                     .border_1()
                     .border_color(role_color.opacity(0.45))
@@ -179,7 +179,7 @@ fn render_members_card(
                     div()
                         .px(px(9.0))
                         .py(px(4.0))
-                        .rounded(PresetRadius::MD)
+                        .rounded(theme.radius_md())
                         .bg(theme.primary_deep.opacity(0.55))
                         .border_1()
                         .border_color(theme.primary.opacity(0.45))
@@ -193,7 +193,7 @@ fn render_members_card(
                     .w_full()
                     .px(px(12.0))
                     .py(px(10.0))
-                    .rounded(PresetRadius::LG)
+                    .rounded(theme.radius_lg())
                     .bg(theme.bg_canvas)
                     .border_1()
                     .border_color(theme.border_subtle.opacity(0.85))
@@ -292,7 +292,7 @@ fn render_families_card(
         .w_full()
         .h_full()
         .p(px(pad))
-        .rounded(PresetRadius::XL)
+        .rounded(theme.radius_xl())
         .bg(theme.bg_surface)
         .border_1()
         .border_color(theme.border_subtle)
@@ -351,7 +351,7 @@ fn render_families_card(
                 .w_full()
                 .px(px(14.0))
                 .py(px(12.0))
-                .rounded(PresetRadius::LG)
+                .rounded(theme.radius_lg())
                 .bg(theme.bg_canvas)
                 .border_1()
                 .border_color(theme.primary.opacity(0.45))
@@ -391,7 +391,7 @@ fn render_families_card(
                         .flex_shrink_0()
                         .px(px(16.0))
                         .py(px(7.0))
-                        .rounded(PresetRadius::MD)
+                        .rounded(theme.radius_md())
                         .bg(theme.primary)
                         .cursor_pointer()
                         .text_xs()
@@ -413,7 +413,7 @@ fn render_families_card(
                 .w_full()
                 .px(px(14.0))
                 .py(px(12.0))
-                .rounded(PresetRadius::LG)
+                .rounded(theme.radius_lg())
                 .bg(theme.bg_canvas)
                 .border_1()
                 .border_color(theme.border_subtle.opacity(0.85))
@@ -453,7 +453,7 @@ fn render_families_card(
                         .flex_shrink_0()
                         .px(px(16.0))
                         .py(px(7.0))
-                        .rounded(PresetRadius::MD)
+                        .rounded(theme.radius_md())
                         .bg(theme.text_primary)
                         .cursor_pointer()
                         .text_xs()

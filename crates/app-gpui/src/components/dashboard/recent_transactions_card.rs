@@ -6,7 +6,7 @@ use umuryango_core_domain::models::TransactionType;
 use umuryango_i18n::{Locale, t};
 
 use crate::RootView;
-use crate::common::{Avatar, AvatarSize, Button, ButtonSize, ButtonVariant, PresetRadius};
+use crate::common::{Avatar, AvatarSize, Button, ButtonSize, ButtonVariant};
 use crate::components::icon::AppIcon;
 use crate::state::{DashboardTxFilter, MoneyTab, Screen};
 use crate::theme::SemanticTheme;
@@ -82,7 +82,7 @@ impl RecentTransactionsCard {
             .w_full()
             .h_full()
             .p(px(pad))
-            .rounded(PresetRadius::XL)
+            .rounded(theme.radius_xl())
             .bg(theme.bg_surface)
             .border_1()
             .border_color(theme.border_subtle)
@@ -218,7 +218,7 @@ fn render_filter_pills(
     div()
         .flex_shrink_0()
         .p(px(2.0))
-        .rounded(PresetRadius::MD)
+        .rounded(theme.radius_md())
         .bg(theme.bg_canvas)
         .border_1()
         .border_color(theme.border_subtle)
@@ -232,7 +232,7 @@ fn render_filter_pills(
                 .id(id)
                 .px(px(10.0))
                 .py(px(4.0))
-                .rounded(PresetRadius::SM)
+                .rounded(theme.radius_sm())
                 .bg(if is_active {
                     theme.primary
                 } else {

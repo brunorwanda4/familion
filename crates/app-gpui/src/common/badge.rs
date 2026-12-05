@@ -12,7 +12,7 @@ use gpui_kit::{
     RenderOnce, SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Window, div, px,
 };
 
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt, to_preset_uppercase};
+use crate::common::utils::{PresetTokens, StyleComposeExt, to_preset_uppercase};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::theme::{FONT_FAMILY, SemanticTheme};
 
@@ -192,7 +192,7 @@ impl RenderOnce for Badge {
             .gap(px(6.0)) // gap-1.5
             .px(px(0.0))
             .py(px(0.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .overflow_hidden()
             .font_family(FONT_FAMILY)
             .text_size(px(10.0)) // text-[0.625rem]

@@ -82,7 +82,7 @@ pub(super) fn render(
                                     .id(format!("settings-device-row-{dev_id}"))
                                     .w_full()
                                     .p(px(12.0))
-                                    .rounded(px(10.0))
+                                    .rounded(theme.radius_lg())
                                     .bg(theme.bg_canvas)
                                     .border_1()
                                     .border_color(if dev.is_current {

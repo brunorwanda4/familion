@@ -1,6 +1,5 @@
 use gpui_kit::{FontWeight, Hsla, IntoElement, ParentElement, Styled, div, px};
 
-use crate::common::PresetRadius;
 use crate::theme::SemanticTheme;
 
 /// Single weekly inflow vs. outflow bar pair for [`WeeklyCashflowCard`].
@@ -37,7 +36,7 @@ impl WeeklyCashflowCard {
             .w_full()
             .h_full()
             .p(px(pad))
-            .rounded(PresetRadius::XL)
+            .rounded(theme.radius_xl())
             .bg(theme.bg_surface)
             .border_1()
             .border_color(theme.border_subtle)
@@ -93,7 +92,7 @@ impl WeeklyCashflowCard {
                 div()
                     .w_full()
                     .p(px(12.0))
-                    .rounded(PresetRadius::LG)
+                    .rounded(theme.radius_lg())
                     .bg(theme.bg_canvas)
                     .border_1()
                     .border_color(theme.border_subtle.opacity(0.65))

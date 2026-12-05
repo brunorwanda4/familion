@@ -15,9 +15,9 @@ use gpui_kit::{
 };
 
 use crate::common::label::{Label, LabelMode};
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt};
+use crate::common::utils::{PresetTokens, StyleComposeExt};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::theme::{SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::SemanticTheme;
 
 /// Tri-state check status for [`Checkbox`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -133,15 +133,8 @@ impl Styled for Checkbox {
 
 impl RenderOnce for Checkbox {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let fallback_theme = SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        );
-        let theme = self.theme.as_ref().unwrap_or(&fallback_theme);
+        let resolved_theme = crate::common::utils::resolve_theme(self.theme.as_ref(), cx);
+        let theme = &resolved_theme;
         let tokens = PresetTokens::from_theme(theme);
 
         let is_focused = self
@@ -169,7 +162,7 @@ impl RenderOnce for Checkbox {
             .items_center()
             .justify_center()
             .size(px(18.0)) // size-4.5
-            .rounded(self.box_radius.unwrap_or(PresetRadius::NONE))
+            .rounded(self.box_radius.unwrap_or(tokens.radius_sm))
             .border_1()
             .border_color(border)
             .bg(bg)

@@ -1,7 +1,7 @@
 //! Aspect ratio container ported from `web/src/components/ui/aspect-ratio.tsx`.
 //!
-//! Matches `--preset b1oaDsAa`: `relative aspect-(--ratio)` with sharp zero-radius
-//! corners (`PresetRadius::NONE`) backed directly by GPUI's native Taffy
+//! Matches `--preset b4Fywy`: `relative aspect-(--ratio)` with dynamic rounded
+//! corners (`tokens.radius_lg`) backed directly by GPUI's native Taffy
 //! `Styled::aspect_ratio(f32)` layout constraint.
 
 use gpui_kit::component::StyledExt as _;
@@ -9,7 +9,7 @@ use gpui_kit::{
     AnyElement, App, IntoElement, ParentElement, RenderOnce, StyleRefinement, Styled, Window, div,
 };
 
-use crate::common::utils::PresetRadius;
+use crate::common::utils::{PresetTokens, resolve_theme};
 
 /// Proportional box container matching `AspectRatio` in `aspect-ratio.tsx`.
 #[derive(IntoElement)]
@@ -76,11 +76,13 @@ impl ParentElement for AspectRatio {
 }
 
 impl RenderOnce for AspectRatio {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = resolve_theme(None, cx);
+        let tokens = PresetTokens::from_theme(&theme);
         div()
             .relative()
             .w_full()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .overflow_hidden()
             .aspect_ratio(self.ratio)
             .refine_style(&self.style)

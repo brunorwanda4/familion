@@ -196,7 +196,7 @@ pub(super) fn settings_list_row(
         .min_h(px(54.0))
         .px(px(14.0))
         .py(px(10.0))
-        .rounded(px(10.0))
+        .rounded(theme.radius_lg())
         .cursor_pointer()
         .hover(move |s| s.bg(hover_bg))
         .flex()

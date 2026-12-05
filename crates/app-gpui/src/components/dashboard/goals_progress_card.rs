@@ -143,7 +143,7 @@ impl GoalsProgressCard {
             .w_full()
             .h_full()
             .p(px(pad))
-            .rounded(PresetRadius::XL)
+            .rounded(theme.radius_xl())
             .bg(theme.bg_surface)
             .border_1()
             .border_color(theme.border_subtle)

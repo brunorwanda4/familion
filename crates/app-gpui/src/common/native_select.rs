@@ -17,8 +17,7 @@ use gpui_kit::{
 };
 
 use crate::common::utils::{
-    PresetRadius, PresetSpacing, PresetTokens, StyleComposeExt, overlay_surface_shadow,
-    to_preset_uppercase,
+    PresetSpacing, PresetTokens, StyleComposeExt, overlay_surface_shadow, to_preset_uppercase,
 };
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
@@ -271,7 +270,7 @@ impl RenderOnce for NativeSelect {
             .min_w_0()
             .py(px(8.0))
             .gap(px(8.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .cx_when(self.boxed, |d| {
                 d.px(px(12.0))
                     .border_1()
@@ -370,7 +369,7 @@ impl RenderOnce for NativeSelect {
                 .id(menu_id)
                 .overflow_y_scroll()
                 .py(px(4.0))
-                .rounded(PresetRadius::NONE)
+                .rounded(tokens.radius_lg)
                 .border_1()
                 .border_color(tokens.border)
                 .bg(tokens.popover)

@@ -24,9 +24,9 @@ use gpui_kit::{
 };
 
 use crate::common::button::{Button, ButtonSize, ButtonVariant};
-use crate::common::utils::{PresetRadius, PresetTokens};
+use crate::common::utils::PresetTokens;
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Jump direction matching `direction` (`"end" | "start"`) in `message-scroller.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -37,16 +37,7 @@ pub enum MessageScrollerDirection {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Returns `true` when the viewport has scrollable overflow (`useMessageScrollerScrollable`).
@@ -450,7 +441,7 @@ impl RenderOnce for MessageScrollerButton {
             .variant(self.variant)
             .size(self.size)
             .theme(&theme)
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .border_1()
             .border_color(tokens.border)
             .bg(tokens.background)

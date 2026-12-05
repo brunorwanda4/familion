@@ -23,9 +23,9 @@ use crate::common::dialog::{
     DialogClose, DialogDescription, DialogPortal, DialogTitle, DialogTrigger,
 };
 use crate::common::sheet::{SheetOverlay, SheetSide};
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt, overlay_surface_shadow};
+use crate::common::utils::{PresetTokens, StyleComposeExt, overlay_surface_shadow};
 use crate::hooks::use_mobile::is_mobile;
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Swipe/dock direction matching `swipeDirection = "down" | "up" | "left" | "right"` in `drawer.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -53,16 +53,7 @@ impl DrawerDirection {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Deferred GPUI overlay layer (`DrawerPortal` in `drawer.tsx`).
@@ -131,7 +122,7 @@ impl RenderOnce for DrawerSwipeHandle {
 
         let bar = div()
             .flex_shrink_0()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .bg(tokens.muted)
             .cx_when(is_y, |d| d.h(px(6.0)).w(px(100.0)))
             .cx_when(!is_y, |d| d.h(px(100.0)).w(px(6.0)));
@@ -249,7 +240,7 @@ impl RenderOnce for DrawerContent {
             .flex()
             .cx_when(is_y, |d| d.flex_col())
             .cx_when(!is_y, |d| d.flex_row())
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_xl)
             .bg(tokens.popover)
             .font_family(FONT_FAMILY)
             .text_sm()

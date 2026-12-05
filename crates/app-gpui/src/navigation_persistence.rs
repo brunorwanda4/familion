@@ -187,7 +187,11 @@ impl AppState {
                 } else {
                     ThemeMode::Light
                 };
-                self.theme = SemanticTheme::from_config(&self.theme_config, self.theme_mode);
+                self.theme = SemanticTheme::from_config_with_radius(
+                    &self.theme_config,
+                    self.theme_mode,
+                    self.radius_preset.base_px(),
+                );
                 crate::safe_area::platform::set_system_bars_contrast(
                     self.theme_mode != ThemeMode::Dark,
                 );

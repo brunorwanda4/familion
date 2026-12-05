@@ -22,8 +22,8 @@ use gpui_kit::{
 };
 
 use crate::common::input::{Input, InputState, mask_toggle};
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::common::utils::{PresetTokens, StyleComposeExt};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 const LABEL_TOP_RESERVE: f32 = 8.0;
 const RESTING_LABEL_FONT_PX: f32 = 14.0;
@@ -218,15 +218,8 @@ impl Styled for FloatingInput {
 
 impl RenderOnce for FloatingInput {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let fallback_theme = SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        );
-        let theme = self.theme.as_ref().unwrap_or(&fallback_theme);
+        let resolved_theme = crate::common::utils::resolve_theme(self.theme.as_ref(), cx);
+        let theme = &resolved_theme;
         let tokens = PresetTokens::from_theme(theme);
 
         let is_focused = self.state.read(cx).focus_handle(cx).is_focused(window);
@@ -237,7 +230,7 @@ impl RenderOnce for FloatingInput {
         let h_padding = self
             .horizontal_padding_px
             .unwrap_or(OUTLINE_HORIZONTAL_PADDING_PX);
-        let radius = self.radius.unwrap_or(PresetRadius::NONE);
+        let radius = self.radius.unwrap_or(tokens.radius_lg);
 
         let input_id = ElementId::Name(format!("{}-input", self.id).into());
         let spring_id = ElementId::Name(format!("{}-label-spring", self.id).into());
@@ -474,6 +467,7 @@ fn lerp_hsla(from: Hsla, to: Hsla, t: f32) -> Hsla {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme::{ThemeConfig, ThemeMode};
 
     #[test]
     fn label_metrics_match_resting_and_floated_endpoints() {

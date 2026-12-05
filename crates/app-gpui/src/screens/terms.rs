@@ -4,7 +4,6 @@ use gpui_kit::{
 };
 
 use crate::RootView;
-use crate::common::utils::PresetRadius;
 use crate::common::{ActionButton, ButtonSize, Card, CardContent, CardHeader, CardSize};
 use crate::components::LangToggle;
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
@@ -192,7 +191,7 @@ fn render_rule_card(
                         div()
                             .flex_shrink_0()
                             .size(px(32.0))
-                            .rounded(PresetRadius::MD)
+                            .rounded(theme.radius_md())
                             .bg(theme.primary.opacity(0.12))
                             .border_1()
                             .border_color(theme.primary.opacity(0.24))
@@ -214,7 +213,7 @@ fn render_rule_card(
                                     .flex_shrink_0()
                                     .px(px(6.0))
                                     .py(px(2.0))
-                                    .rounded(PresetRadius::SM)
+                                    .rounded(theme.radius_sm())
                                     .bg(theme.bg_elevated)
                                     .border_1()
                                     .border_color(theme.border_subtle)

@@ -17,24 +17,15 @@ use gpui_kit::{
     Window, div, px,
 };
 
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt};
+use crate::common::utils::{PresetTokens, StyleComposeExt};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeMode};
 
 type OtpChangeHandler = Rc<dyn Fn(&String, &mut Window, &mut App) + 'static>;
 type OtpSubmitHandler = Rc<dyn Fn(&String, &mut Window, &mut App) + 'static>;
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Strips non-alphanumeric characters, uppercases all ASCII letters, and truncates to `max_len`.
@@ -411,14 +402,16 @@ impl ParentElement for InputOTPGroup {
 }
 
 impl RenderOnce for InputOTPGroup {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = resolve_theme(None, cx);
+        let tokens = PresetTokens::from_theme(&theme);
         let gap_px = if self.boxed { 10.0 } else { 4.0 };
         div()
             .flex()
             .flex_row()
             .items_center()
             .gap(px(gap_px))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .refine_style(&self.style)
             .children(self.children)
     }
@@ -563,7 +556,7 @@ impl RenderOnce for InputOTPSlot {
             .items_center()
             .justify_center()
             .size(px(44.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .border_color(border_bottom)
             .font_family(FONT_FAMILY)
             .text_base()

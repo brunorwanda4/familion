@@ -16,8 +16,8 @@ use gpui_kit::{
 };
 
 use crate::common::kbd::Kbd;
-use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt, overlay_surface_shadow};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::common::utils::{PresetTokens, StyleComposeExt, overlay_surface_shadow};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Placement side matching `side = "top" | "bottom" | "left" | "right"` in `tooltip.tsx`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -39,16 +39,7 @@ pub enum TooltipAlign {
 }
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Group-level tooltip configuration wrapper (`TooltipProvider` in `tooltip.tsx`).
@@ -170,7 +161,7 @@ impl TooltipContent {
             .max_w(px(320.0))
             .items_center()
             .gap(px(6.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_md)
             .bg(tokens.foreground)
             .pl(px(12.0))
             .pr(px(if has_kbd { 6.0 } else { 12.0 }))

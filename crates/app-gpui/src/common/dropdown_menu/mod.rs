@@ -25,20 +25,11 @@ use gpui_kit::{
 
 use crate::common::dialog::DialogPortal;
 use crate::common::popover::{PopoverAlign, PopoverSide, PopoverTrigger, apply_anchored_position};
-use crate::common::utils::{PresetRadius, PresetTokens, overlay_surface_shadow};
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::common::utils::{PresetTokens, overlay_surface_shadow};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 pub(super) fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Deferred GPUI overlay layer (`DropdownMenuPortal` in `dropdown-menu.tsx`).
@@ -128,7 +119,7 @@ impl RenderOnce for DropdownMenuContent {
             .min_w(px(192.0))
             .max_h(px(360.0))
             .overflow_y_scroll()
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_lg)
             .bg(tokens.popover)
             .p(px(6.0))
             .font_family(FONT_FAMILY)

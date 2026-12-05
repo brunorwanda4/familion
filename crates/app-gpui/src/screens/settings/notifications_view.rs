@@ -82,7 +82,7 @@ pub(super) fn render(
                                 div()
                                     .w_full()
                                     .p(px(12.0))
-                                    .rounded(px(10.0))
+                                    .rounded(theme.radius_lg())
                                     .bg(theme.bg_canvas)
                                     .border_1()
                                     .border_color(theme.border_subtle.opacity(0.65))
@@ -178,7 +178,7 @@ pub(super) fn render(
                                     div()
                                         .w_full()
                                         .p(px(10.0))
-                                        .rounded(px(8.0))
+                                        .rounded(theme.radius_md())
                                         .bg(theme.bg_canvas)
                                         .border_1()
                                         .border_color(if item.is_read {

@@ -20,24 +20,13 @@ use gpui_kit::{
     StyleRefinement, Styled, Window, div, px,
 };
 
-use crate::common::utils::{
-    PresetRadius, PresetTokens, StyleComposeExt, focus_ring_shadow, to_preset_uppercase,
-};
+use crate::common::utils::{PresetTokens, StyleComposeExt, focus_ring_shadow, to_preset_uppercase};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::hooks::use_mobile::is_mobile;
-use crate::theme::{FONT_FAMILY, SemanticTheme, ThemeConfig, ThemeMode};
+use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
-    explicit.cloned().unwrap_or_else(|| {
-        SemanticTheme::from_config(
-            &ThemeConfig::default(),
-            if gpui_kit::component::Theme::global(cx).mode.is_dark() {
-                ThemeMode::Dark
-            } else {
-                ThemeMode::Light
-            },
-        )
-    })
+    crate::common::utils::resolve_theme(explicit, cx)
 }
 
 /// Outer breadcrumb navigation container (`Breadcrumb` in `breadcrumb.tsx`).
@@ -272,7 +261,7 @@ impl RenderOnce for BreadcrumbLink {
             .flex()
             .items_center()
             .gap(px(4.0))
-            .rounded(PresetRadius::NONE)
+            .rounded(tokens.radius_sm)
             .font_family(FONT_FAMILY)
             .text_xs()
             .text_color(tokens.muted_foreground)
