@@ -57,6 +57,7 @@ impl RootView {
 
     pub fn close_modal(&mut self, cx: &mut Context<Self>) {
         self.state.active_modal = None;
+        self.state.entity_form.project_date_picker_open = false;
         cx.notify();
     }
 

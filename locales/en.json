@@ -549,7 +549,10 @@
     "no_wallet_linked": "No specific wallet (track overall)",
     "organizer_label": "Organizer / Assigned To",
     "unassigned_member": "Anyone in family",
-    "target_date_label": "Target Date (YYYY-MM-DD)",
+    "target_date_label": "Target Date",
+    "pick_date_placeholder": "Select date", "clear_date": "Clear date",
+    "task_time_label": "Time (Optional)", "hour_label": "Hour", "minute_label": "Min", "hour_placeholder": "09", "minute_placeholder": "30",
+    "wk_sun": "Su", "wk_mon": "Mo", "wk_tue": "Tu", "wk_wed": "We", "wk_thu": "Th", "wk_fri": "Fr", "wk_sat": "Sa",
     "date_placeholder": "e.g. 2027-06-15",
     "preset_today": "Today", "preset_friday": "This Friday", "preset_next_month": "Next Month", "preset_6_months": "In 6 Months",
     "allocate_modal_title": "Allocate Savings: {title}",
@@ -827,7 +830,8 @@
     "target_amount_positive": "Target amount must be greater than zero.",
     "allocation_amount_positive": "Allocation amount must be greater than zero.",
     "invalid_linked_wallet": "Linked wallet does not belong to this workspace.",
-    "invalid_date_format": "Enter a valid date as YYYY-MM-DD."
+    "invalid_date_format": "Enter a valid date as YYYY-MM-DD.",
+    "invalid_time_format": "Enter a valid time (hour 00-23, minute 00-59)."
   },
   "landing": {
     "title": "Family & Personal Financial Accountability",

@@ -342,6 +342,7 @@ fn test_mothers_report_calculation_accuracy() {
         status: ProjectStatus::InProgress,
         start_date: None,
         target_end_date: None,
+        target_time: None,
         created_by: bruno_id,
         created_at: now,
         updated_at: now,

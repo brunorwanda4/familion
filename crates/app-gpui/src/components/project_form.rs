@@ -1,17 +1,20 @@
 //! Dedicated creation form for Projects, Events & Birthdays, and Household To-Do Tasks.
 
-use chrono::{Datelike, Duration, Months, Utc};
-use gpui_kit::{Context, FontWeight, IntoElement, ParentElement, Styled, div, px};
+use chrono::{Datelike, Duration, Months, NaiveDate, Utc};
+use gpui_kit::{Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, px};
 use umuryango_core_domain::models::ProjectItemKind;
 use umuryango_i18n::{Locale, t};
 use uuid::Uuid;
 
 use crate::RootView;
 use crate::common::{
-    Button, ButtonGroup, ButtonSize, ButtonVariant, Field, Label, NativeSelect, NativeSelectOption,
+    Button, ButtonGroup, ButtonSize, ButtonVariant, Calendar, CalendarSelection, Field, Input,
+    Label, NativeSelect, NativeSelectOption, Popover, PopoverAlign, PopoverContent, PopoverSide,
     Switch, text_field,
 };
 use crate::components::entity_modal_inputs::EntityModalInputs;
+use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
+use crate::screens::dashboard::formatters::{month_full_name, month_short_name};
 use crate::state::AppState;
 use crate::theme::SemanticTheme;
 
@@ -64,7 +67,11 @@ impl ProjectForm {
                     ))
                     .child(Self::render_wallet_picker(state, locale, theme, cx))
             }))
-            .child(Self::render_date_section(state, inputs, locale, theme, cx))
+            .child(Self::render_date_section(state, locale, theme, cx))
+            .children(
+                (kind == ProjectItemKind::Task)
+                    .then(|| Self::render_task_time_section(inputs, locale, theme)),
+            )
             .children(is_family.then(|| Self::render_organizer_picker(state, locale, theme, cx)))
             .child(text_field(
                 "modal-project-desc",
@@ -161,12 +168,6 @@ impl ProjectForm {
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme.text_primary)
                             .child(t(locale, "projects.connect_savings_label")),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.0))
-                            .text_color(theme.text_muted)
-                            .child(t(locale, "projects.connect_savings_hint")),
                     ),
             )
             .child(
@@ -227,7 +228,6 @@ impl ProjectForm {
 
     fn render_date_section(
         state: &AppState,
-        inputs: &EntityModalInputs,
         locale: Locale,
         theme: &SemanticTheme,
         cx: &Context<RootView>,
@@ -261,18 +261,153 @@ impl ProjectForm {
             ),
         ];
         let current_date = state.entity_form.date_text.trim();
+        let parsed_date = NaiveDate::parse_from_str(current_date, "%Y-%m-%d").ok();
+        let is_open = state.entity_form.project_date_picker_open;
 
-        div()
+        let display_label = match parsed_date {
+            Some(d) => format!(
+                "{} {}, {}",
+                month_short_name(locale, d.month()),
+                d.day(),
+                d.year()
+            ),
+            None => t(locale, "projects.pick_date_placeholder"),
+        };
+
+        let month_names: [SharedString; 12] =
+            std::array::from_fn(|i| SharedString::from(month_full_name(locale, (i + 1) as u32)));
+        let weekday_labels: [SharedString; 7] = [
+            t(locale, "projects.wk_sun").into(),
+            t(locale, "projects.wk_mon").into(),
+            t(locale, "projects.wk_tue").into(),
+            t(locale, "projects.wk_wed").into(),
+            t(locale, "projects.wk_thu").into(),
+            t(locale, "projects.wk_fri").into(),
+            t(locale, "projects.wk_sat").into(),
+        ];
+
+        let view_cal = cx.entity().clone();
+        let calendar = Calendar::new("modal-project-calendar")
+            .selected_date(parsed_date)
+            .month_names(month_names)
+            .weekday_labels(weekday_labels)
+            .transparent_surface(true)
+            .theme(theme)
+            .on_select(move |sel, _window, cx| {
+                if let CalendarSelection::Single(date) = sel {
+                    let iso = date.format("%Y-%m-%d").to_string();
+                    view_cal.update(cx, |this, cx| {
+                        this.set_project_modal_date(&iso, cx);
+                    });
+                }
+            });
+
+        let view_open = cx.entity().clone();
+        let border_color = if is_open {
+            theme.primary_hover
+        } else {
+            theme.border_subtle
+        };
+
+        let trigger = div()
             .w_full()
+            .h(px(38.0))
+            .px(px(12.0))
             .flex()
-            .flex_col()
-            .gap(px(6.0))
-            .child(text_field(
-                "modal-project-date",
-                t(locale, "projects.target_date_label"),
-                &inputs.target_date,
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(app_icon(
+                        AppIcon::Calendar,
+                        IconSize::Sm,
+                        if parsed_date.is_some() {
+                            IconTone::AccentPrimary
+                        } else {
+                            IconTone::Muted
+                        },
+                        theme,
+                    ))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_sm()
+                            .text_color(if parsed_date.is_some() {
+                                theme.text_primary
+                            } else {
+                                theme.text_muted
+                            })
+                            .child(display_label),
+                    ),
+            )
+            .child(app_icon(
+                AppIcon::ChevronDown,
+                IconSize::Sm,
+                IconTone::Muted,
                 theme,
-            ))
+            ));
+
+        let date_popover = Popover::new("modal-project-date-popover")
+            .w_full()
+            .open(is_open)
+            .on_open_change(move |open, _window, cx| {
+                let next = *open;
+                view_open.update(cx, |this, cx| {
+                    this.state.entity_form.project_date_picker_open = next;
+                    cx.notify();
+                });
+            })
+            .trigger(trigger)
+            .content(
+                PopoverContent::new()
+                    .side(PopoverSide::Top)
+                    .align(PopoverAlign::Start)
+                    .w(px(276.0))
+                    .p(px(6.0))
+                    .gap(px(4.0))
+                    .theme(theme)
+                    .child(calendar),
+            );
+
+        let date_box = div()
+            .w_full()
+            .h(px(40.0))
+            .rounded(theme.radius_md())
+            .bg(theme.bg_canvas)
+            .border_1()
+            .border_color(border_color)
+            .flex()
+            .flex_row()
+            .items_center()
+            .child(div().flex_1().min_w_0().child(date_popover))
+            .children(parsed_date.map(|_| {
+                div().pr(px(6.0)).flex().items_center().child(
+                    Button::new("modal-project-date-clear")
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::IconXs)
+                        .icon(AppIcon::Close)
+                        .theme(theme)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.set_project_modal_date("", cx);
+                        })),
+                )
+            }));
+
+        Field::new()
+            .gap(px(6.0))
+            .theme(theme)
+            .child(Label::new(t(locale, "projects.target_date_label")).theme(theme))
+            .child(date_box)
             .child(
                 div()
                     .w_full()
@@ -291,10 +426,80 @@ impl ProjectForm {
                             .size(ButtonSize::Xs)
                             .label(label)
                             .theme(theme)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.set_project_modal_date(&iso, window, cx);
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.set_project_modal_date(&iso, cx);
                             }))
                     })),
+            )
+    }
+
+    fn render_task_time_section(
+        inputs: &EntityModalInputs,
+        locale: Locale,
+        theme: &SemanticTheme,
+    ) -> impl IntoElement {
+        let time_box = |label_text: String, child_input: Input| {
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme.text_muted)
+                        .child(label_text),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .px(px(12.0))
+                        .rounded(theme.radius_md())
+                        .bg(theme.bg_canvas)
+                        .border_1()
+                        .border_color(theme.border_subtle)
+                        .child(child_input),
+                )
+        };
+
+        Field::new()
+            .gap(px(6.0))
+            .theme(theme)
+            .child(Label::new(t(locale, "projects.task_time_label")).theme(theme))
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_row()
+                    .items_end()
+                    .gap(px(8.0))
+                    .child(time_box(
+                        t(locale, "projects.hour_label"),
+                        Input::new(&inputs.task_hour)
+                            .id("modal-project-task-hour")
+                            .borderless(true)
+                            .theme(theme),
+                    ))
+                    .child(
+                        div()
+                            .h(px(40.0))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_sm()
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(theme.text_muted)
+                            .child(":"),
+                    )
+                    .child(time_box(
+                        t(locale, "projects.minute_label"),
+                        Input::new(&inputs.task_minute)
+                            .id("modal-project-task-minute")
+                            .borderless(true)
+                            .theme(theme),
+                    )),
             )
     }
 

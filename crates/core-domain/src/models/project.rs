@@ -11,6 +11,70 @@ fn default_true() -> bool {
     true
 }
 
+/// Error returned when a `HH:MM` target time string or hour/minute input is out of range or malformed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InvalidTimeError;
+
+impl std::fmt::Display for InvalidTimeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("invalid HH:MM 24-hour time")
+    }
+}
+
+impl std::error::Error for InvalidTimeError {}
+
+/// Validates and normalizes an `"HH:MM"` 24-hour time string into canonical zero-padded `"HH:MM"`.
+/// Returns `Ok(None)` when `raw` is empty/whitespace.
+pub fn normalize_target_time(raw: &str) -> Result<Option<String>, InvalidTimeError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let Some((h_str, m_str)) = trimmed.split_once(':') else {
+        return Err(InvalidTimeError);
+    };
+    if m_str.contains(':') || h_str.is_empty() || m_str.is_empty() {
+        return Err(InvalidTimeError);
+    }
+    let hour: u8 = h_str.parse().map_err(|_| InvalidTimeError)?;
+    let minute: u8 = m_str.parse().map_err(|_| InvalidTimeError)?;
+    if hour > 23 || minute > 59 {
+        return Err(InvalidTimeError);
+    }
+    Ok(Some(format!("{hour:02}:{minute:02}")))
+}
+
+/// Parses separate hour (`0..=23`) and minute (`0..=59`) text fields into canonical `"HH:MM"`.
+/// - Both blank -> `Ok(None)`
+/// - Hour blank while minute non-blank -> `Err(InvalidTimeError)`
+/// - Valid hour with blank minute defaults minute to `00`
+pub fn parse_hour_minute_inputs(
+    hour_raw: &str,
+    minute_raw: &str,
+) -> Result<Option<String>, InvalidTimeError> {
+    let h_trim = hour_raw.trim();
+    let m_trim = minute_raw.trim();
+    if h_trim.is_empty() && m_trim.is_empty() {
+        return Ok(None);
+    }
+    if h_trim.is_empty() {
+        return Err(InvalidTimeError);
+    }
+    let hour: u8 = h_trim.parse().map_err(|_| InvalidTimeError)?;
+    if hour > 23 {
+        return Err(InvalidTimeError);
+    }
+    let minute: u8 = if m_trim.is_empty() {
+        0
+    } else {
+        m_trim.parse().map_err(|_| InvalidTimeError)?
+    };
+    if minute > 59 {
+        return Err(InvalidTimeError);
+    }
+    Ok(Some(format!("{hour:02}:{minute:02}")))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(example = "savings")]
@@ -101,6 +165,9 @@ pub struct Project {
     pub start_date: Option<NaiveDate>,
     #[schema(example = "2026-12-31")]
     pub target_end_date: Option<NaiveDate>,
+    #[serde(default)]
+    #[schema(example = "09:30")]
+    pub target_time: Option<String>,
     #[schema(example = "415d18d4-5487-432a-bb3b-31d7f6b96e47")]
     pub created_by: Uuid,
     pub created_at: DateTime<Utc>,
@@ -125,5 +192,44 @@ impl Project {
             .to_i32()
             .unwrap_or(0)
             .clamp(0, 100)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_and_validates_target_time() {
+        assert_eq!(normalize_target_time(""), Ok(None));
+        assert_eq!(normalize_target_time("   "), Ok(None));
+        assert_eq!(normalize_target_time("9:5"), Ok(Some("09:05".to_string())));
+        assert_eq!(
+            normalize_target_time("23:59"),
+            Ok(Some("23:59".to_string()))
+        );
+        assert_eq!(normalize_target_time("24:00"), Err(InvalidTimeError));
+        assert_eq!(normalize_target_time("12:60"), Err(InvalidTimeError));
+        assert_eq!(normalize_target_time("1230"), Err(InvalidTimeError));
+    }
+
+    #[test]
+    fn parses_hour_and_minute_fields_correctly() {
+        assert_eq!(parse_hour_minute_inputs("", ""), Ok(None));
+        assert_eq!(
+            parse_hour_minute_inputs("9", ""),
+            Ok(Some("09:00".to_string()))
+        );
+        assert_eq!(
+            parse_hour_minute_inputs("14", "30"),
+            Ok(Some("14:30".to_string()))
+        );
+        assert_eq!(
+            parse_hour_minute_inputs("0", "5"),
+            Ok(Some("00:05".to_string()))
+        );
+        assert_eq!(parse_hour_minute_inputs("", "30"), Err(InvalidTimeError));
+        assert_eq!(parse_hour_minute_inputs("24", "00"), Err(InvalidTimeError));
+        assert_eq!(parse_hour_minute_inputs("10", "65"), Err(InvalidTimeError));
     }
 }

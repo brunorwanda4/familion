@@ -170,6 +170,7 @@ fn family_snapshot_computes_weekly_bars_categories_loans_goals_and_members() {
         status: ProjectStatus::InProgress,
         start_date: None,
         target_end_date: NaiveDate::from_ymd_opt(2027, 3, 1),
+        target_time: None,
         assigned_to: None,
         is_completed: false,
         created_by: actor_id,

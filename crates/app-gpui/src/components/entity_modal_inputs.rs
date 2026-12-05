@@ -8,11 +8,22 @@ use umuryango_i18n::Locale;
 use crate::RootView;
 use crate::common::phone_input_state;
 
+fn two_digit_ascii_state(
+    placeholder: String,
+    window: &mut Window,
+    cx: &mut Context<InputState>,
+) -> InputState {
+    InputState::new(window, cx)
+        .placeholder(placeholder)
+        .validate(|text, _| text.len() <= 2 && text.bytes().all(|b| b.is_ascii_digit()))
+}
+
 pub struct EntityModalInputs {
     pub primary: Entity<InputState>,
     pub secondary: Entity<InputState>,
     pub amount: Entity<InputState>,
-    pub target_date: Entity<InputState>,
+    pub task_hour: Entity<InputState>,
+    pub task_minute: Entity<InputState>,
     pub invite_phone: Entity<InputState>,
     _subscriptions: Vec<Subscription>,
 }
@@ -22,8 +33,10 @@ impl EntityModalInputs {
         let primary = cx.new(|cx| InputState::new(window, cx));
         let secondary = cx.new(|cx| InputState::new(window, cx));
         let amount = cx.new(|cx| InputState::new(window, cx).placeholder("0"));
-        let date_ph = umuryango_i18n::t(locale, "projects.date_placeholder");
-        let target_date = cx.new(|cx| InputState::new(window, cx).placeholder(date_ph));
+        let hour_ph = umuryango_i18n::t(locale, "projects.hour_placeholder");
+        let minute_ph = umuryango_i18n::t(locale, "projects.minute_placeholder");
+        let task_hour = cx.new(|cx| two_digit_ascii_state(hour_ph, window, cx));
+        let task_minute = cx.new(|cx| two_digit_ascii_state(minute_ph, window, cx));
         let phone_ph = umuryango_i18n::t(locale, "onboarding.phone_placeholder");
         let invite_phone = cx.new(|cx| phone_input_state(phone_ph, window, cx));
 
@@ -56,10 +69,21 @@ impl EntityModalInputs {
                 InputEvent::Focus | InputEvent::Blur => cx.notify(),
             }),
             cx.subscribe(
-                &target_date,
+                &task_hour,
                 |this, input, event: &InputEvent, cx| match event {
                     InputEvent::Change => {
-                        this.state.entity_form.date_text = input.read(cx).value().to_string();
+                        this.state.entity_form.task_hour_text = input.read(cx).value().to_string();
+                    }
+                    InputEvent::PressEnter { .. } => this.submit_entity_modal(cx),
+                    InputEvent::Focus | InputEvent::Blur => cx.notify(),
+                },
+            ),
+            cx.subscribe(
+                &task_minute,
+                |this, input, event: &InputEvent, cx| match event {
+                    InputEvent::Change => {
+                        this.state.entity_form.task_minute_text =
+                            input.read(cx).value().to_string();
                     }
                     InputEvent::PressEnter { .. } => this.submit_entity_modal(cx),
                     InputEvent::Focus | InputEvent::Blur => cx.notify(),
@@ -81,7 +105,8 @@ impl EntityModalInputs {
             primary,
             secondary,
             amount,
-            target_date,
+            task_hour,
+            task_minute,
             invite_phone,
             _subscriptions: subscriptions,
         }
@@ -94,7 +119,9 @@ impl EntityModalInputs {
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.amount
             .update(cx, |input, cx| input.set_value("", window, cx));
-        self.target_date
+        self.task_hour
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.task_minute
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.invite_phone
             .update(cx, |input, cx| input.set_value("", window, cx));

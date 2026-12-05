@@ -172,6 +172,7 @@ mod tests {
             status: ProjectStatus::InProgress,
             start_date: Some(NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()),
             target_end_date: Some(NaiveDate::from_ymd_opt(2026, 6, 30).unwrap()),
+            target_time: None,
             created_by: user_id,
             created_at: Utc::now(),
             updated_at: Utc::now(),
@@ -201,6 +202,7 @@ mod tests {
             status: ProjectStatus::Planning,
             start_date: None,
             target_end_date: Some(NaiveDate::from_ymd_opt(2026, 12, 11).unwrap()),
+            target_time: Some("14:30".to_string()),
             created_by: user_id,
             created_at: Utc::now(),
             updated_at: Utc::now(),
@@ -217,6 +219,7 @@ mod tests {
         assert_eq!(personal_projects.len(), 1);
         assert!(personal_projects[0].is_completed);
         assert_eq!(personal_projects[0].item_kind, ProjectItemKind::Task);
+        assert_eq!(personal_projects[0].target_time.as_deref(), Some("14:30"));
 
         let loan = Loan {
             id: Uuid::new_v4(),

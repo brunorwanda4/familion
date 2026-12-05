@@ -2,7 +2,9 @@ use actix_web::{HttpResponse, web};
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::Deserialize;
-use umuryango_core_domain::models::{Project, ProjectItemKind, ProjectStatus};
+use umuryango_core_domain::models::{
+    Project, ProjectItemKind, ProjectStatus, normalize_target_time,
+};
 use umuryango_core_domain::scope::LedgerScope;
 use umuryango_i18n::t;
 use utoipa::{IntoParams, ToSchema};
@@ -50,6 +52,9 @@ pub struct CreateProjectRequest {
     pub target_amount: Decimal,
     pub start_date: Option<NaiveDate>,
     pub target_end_date: Option<NaiveDate>,
+    #[serde(default)]
+    #[schema(example = "09:30")]
+    pub target_time: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -81,6 +86,7 @@ struct ProjectRow {
     status: String,
     start_date: Option<NaiveDate>,
     target_end_date: Option<NaiveDate>,
+    target_time: Option<String>,
     created_by: Uuid,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
@@ -112,6 +118,7 @@ impl ProjectRow {
             status: ProjectStatus::from_str_lossy(&self.status),
             start_date: self.start_date,
             target_end_date: self.target_end_date,
+            target_time: self.target_time,
             created_by: self.created_by,
             created_at: self.created_at,
             updated_at: self.updated_at,
@@ -123,7 +130,7 @@ const PROJECT_SELECT_COLS: &str = r#"
     id, scope::TEXT as scope, family_id, user_id, name, description,
     item_kind::TEXT as item_kind, connect_to_savings, linked_wallet_id,
     assigned_to, is_completed, target_amount, allocated_amount,
-    status::TEXT as status, start_date, target_end_date, created_by,
+    status::TEXT as status, start_date, target_end_date, target_time, created_by,
     created_at, updated_at
 "#;
 
@@ -173,7 +180,7 @@ pub async fn list_projects(
         FROM projects
         WHERE ($1 = TRUE AND scope = 'family' AND family_id = $2)
            OR ($1 = FALSE AND scope = 'personal' AND user_id = $3)
-        ORDER BY is_completed ASC, target_end_date ASC NULLS LAST, created_at DESC
+        ORDER BY is_completed ASC, target_end_date ASC NULLS LAST, target_time ASC NULLS LAST, created_at DESC
         "#
     );
 
@@ -266,6 +273,17 @@ pub async fn create_project(
         }
     };
 
+    let target_time = if payload.item_kind == ProjectItemKind::Task {
+        match payload.target_time.as_deref() {
+            Some(raw) => normalize_target_time(raw).map_err(|_| {
+                ApiError::validation(t(user.locale, "errors.invalid_time_format"), user.locale)
+            })?,
+            None => None,
+        }
+    } else {
+        None
+    };
+
     if let Some(wid) = linked_wallet_id {
         let valid_wallet = sqlx::query_scalar::<_, bool>(
             r#"
@@ -302,14 +320,14 @@ pub async fn create_project(
         INSERT INTO projects (
             id, scope, family_id, user_id, name, description,
             item_kind, connect_to_savings, linked_wallet_id, assigned_to, is_completed,
-            target_amount, allocated_amount, status, start_date, target_end_date,
+            target_amount, allocated_amount, status, start_date, target_end_date, target_time,
             created_by, created_at, updated_at
         )
         VALUES (
             $1, $2::financial_scope, $3, $4, $5, $6,
             $7::project_item_kind, $8, $9, $10, FALSE,
-            $11, 0.0000, 'planning', $12, $13,
-            $4, $14, $14
+            $11, 0.0000, 'planning', $12, $13, $14,
+            $4, $15, $15
         )
         "#,
     )
@@ -326,6 +344,7 @@ pub async fn create_project(
     .bind(target_amount)
     .bind(payload.start_date)
     .bind(payload.target_end_date)
+    .bind(&target_time)
     .bind(now)
     .execute(&data.db)
     .await
@@ -363,6 +382,7 @@ pub async fn create_project(
         status: ProjectStatus::Planning,
         start_date: payload.start_date,
         target_end_date: payload.target_end_date,
+        target_time,
         created_by: user.user_id,
         created_at: now,
         updated_at: now,

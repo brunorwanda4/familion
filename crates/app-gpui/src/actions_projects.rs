@@ -7,7 +7,7 @@ use std::str::FromStr;
 use chrono::NaiveDate;
 use gpui_kit::{Context, Window};
 use rust_decimal::Decimal;
-use umuryango_core_domain::models::{ProjectItemKind, ProjectStatus};
+use umuryango_core_domain::models::{ProjectItemKind, ProjectStatus, parse_hour_minute_inputs};
 use uuid::Uuid;
 
 use crate::RootView;
@@ -34,19 +34,13 @@ impl RootView {
     ) {
         self.state.entity_form.project_kind = kind;
         self.state.entity_form.project_connect_savings = matches!(kind, ProjectItemKind::Savings);
+        self.state.entity_form.project_date_picker_open = false;
         cx.notify();
     }
 
-    pub fn set_project_modal_date(
-        &mut self,
-        iso_date: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn set_project_modal_date(&mut self, iso_date: &str, cx: &mut Context<Self>) {
         self.state.entity_form.date_text = iso_date.to_string();
-        self.entity_modal_inputs
-            .target_date
-            .update(cx, |input, cx| input.set_value(iso_date, window, cx));
+        self.state.entity_form.project_date_picker_open = false;
         cx.notify();
     }
 
@@ -163,6 +157,22 @@ impl RootView {
         };
 
         let item_kind = form.project_kind;
+        let target_time = if item_kind == ProjectItemKind::Task {
+            match parse_hour_minute_inputs(&form.task_hour_text, &form.task_minute_text) {
+                Ok(t_opt) => t_opt,
+                Err(_) => {
+                    self.state.set_toast(
+                        umuryango_i18n::t(locale, "errors.invalid_time_format"),
+                        true,
+                    );
+                    cx.notify();
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+
         let connect_to_savings = match item_kind {
             ProjectItemKind::Savings => true,
             ProjectItemKind::Event => form.project_connect_savings,
@@ -220,6 +230,7 @@ impl RootView {
                 target_amount,
                 start_date: None,
                 target_end_date,
+                target_time,
             };
             let client = self.api.client.clone();
             self.state.is_busy = true;
@@ -270,6 +281,7 @@ impl RootView {
         {
             let _ = (
                 target_end_date,
+                target_time,
                 target_amount,
                 linked_wallet_id,
                 assigned_to,

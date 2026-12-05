@@ -211,6 +211,8 @@ pub struct CreateProjectRequest {
     pub target_amount: Decimal,
     pub start_date: Option<chrono::NaiveDate>,
     pub target_end_date: Option<chrono::NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_time: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

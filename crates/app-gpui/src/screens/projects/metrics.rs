@@ -235,6 +235,7 @@ impl ProjectsBoardSnapshot {
             (
                 p.is_completed || p.status == ProjectStatus::Completed,
                 p.target_end_date.unwrap_or(NaiveDate::MAX),
+                p.target_time.as_deref().unwrap_or("99:99").to_string(),
                 std::cmp::Reverse(p.created_at),
             )
         });
@@ -246,7 +247,12 @@ impl ProjectsBoardSnapshot {
                     .assigned_to
                     .and_then(|uid| state.actor_name(uid))
                     .map(|name| t(locale, "projects.assigned_to_prefix").replace("{name}", &name));
-                let due_label = format_task_due_label(locale, p.target_end_date, today);
+                let due_label = format_task_due_datetime(
+                    locale,
+                    p.target_end_date,
+                    p.target_time.as_deref(),
+                    today,
+                );
                 let is_completed = p.is_completed || p.status == ProjectStatus::Completed;
 
                 TaskRowItem {
@@ -361,6 +367,19 @@ pub fn format_task_due_label(locale: Locale, date: Option<NaiveDate>, today: Nai
     format_short_month_day(locale, d)
 }
 
+pub fn format_task_due_datetime(
+    locale: Locale,
+    date: Option<NaiveDate>,
+    time: Option<&str>,
+    today: NaiveDate,
+) -> String {
+    let base = format_task_due_label(locale, date, today);
+    match time.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(t_str) => format!("{base} · {t_str}"),
+        None => base,
+    }
+}
+
 fn weekday_name(locale: Locale, day: Weekday) -> String {
     let key = match day {
         Weekday::Mon => "projects.weekday_mon",
@@ -412,6 +431,7 @@ mod tests {
             },
             start_date: None,
             target_end_date: due,
+            target_time: None,
             created_by: Uuid::new_v4(),
             created_at: now,
             updated_at: now,
@@ -453,7 +473,7 @@ mod tests {
             NaiveDate::from_ymd_opt(2026, 12, 25),
             false,
         ));
-        state.projects.push(sample_project(
+        let mut friday_task = sample_project(
             "Clean compound",
             ProjectItemKind::Task,
             false,
@@ -461,7 +481,9 @@ mod tests {
             0,
             NaiveDate::from_ymd_opt(2026, 12, 4),
             false,
-        ));
+        );
+        friday_task.target_time = Some("14:30".to_string());
+        state.projects.push(friday_task);
         state.projects.push(sample_project(
             "Verify wallets",
             ProjectItemKind::Task,
@@ -494,15 +516,15 @@ mod tests {
                 .iter()
                 .any(|e| e.is_linked && e.status_text == "Linked: 75% Funded")
         );
-        // Tasks section includes both tasks with relative weekday label
+        // Tasks section includes both tasks with relative weekday + HH:MM label
         assert_eq!(snap.task_rows.len(), 2);
         assert_eq!(snap.task_rows[0].title, "Clean compound");
-        assert_eq!(snap.task_rows[0].due_label, "This Friday");
+        assert_eq!(snap.task_rows[0].due_label, "This Friday · 14:30");
         assert!(snap.task_rows[1].is_completed);
     }
 
     #[test]
-    fn bilingual_relative_countdown_supports_kinyarwanda() {
+    fn bilingual_relative_countdown_and_time_formatting() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
         let tomorrow = NaiveDate::from_ymd_opt(2026, 12, 2).unwrap();
         let friday = NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
@@ -518,6 +540,14 @@ mod tests {
         assert_eq!(
             format_task_due_label(Locale::Rw, Some(friday), today),
             "Kuwa Gatanu iki cyumweru"
+        );
+        assert_eq!(
+            format_task_due_datetime(Locale::En, Some(today), Some("09:00"), today),
+            "Today · 09:00"
+        );
+        assert_eq!(
+            format_task_due_datetime(Locale::Rw, None, Some("18:45"), today),
+            "Biri gukorwa · 18:45"
         );
     }
 }

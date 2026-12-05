@@ -480,7 +480,12 @@ impl RenderOnce for Popover {
         let state_toggle = state.clone();
         let trigger_id = ElementId::Name(format!("{}-popover-trigger", self.id).into());
 
-        let mut trigger_slot = div().id(trigger_id).flex().items_center();
+        let mut trigger_slot = div()
+            .id(trigger_id)
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center();
         if let Some(trig) = self.trigger {
             trigger_slot = trigger_slot.child(trig);
         }
@@ -564,7 +569,7 @@ impl RenderOnce for Popover {
                 });
             }
 
-            root = root.child(deferred(popup_box).with_priority(3));
+            root = root.child(deferred(popup_box).with_priority(30));
         }
 
         root

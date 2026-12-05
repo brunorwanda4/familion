@@ -549,7 +549,10 @@
     "no_wallet_linked": "Nta konti yihariye (muri rusange)",
     "organizer_label": "Ubushinzwe / Ukora Igikorwa",
     "unassigned_member": "Umunyamuryango wese",
-    "target_date_label": "Itariki Intego (YYYY-MM-DD)",
+    "target_date_label": "Itariki Intego",
+    "pick_date_placeholder": "Hitamo itariki", "clear_date": "Siba itariki",
+    "task_time_label": "Isaha (Si itegeko)", "hour_label": "Isaha", "minute_label": "Iminota", "hour_placeholder": "09", "minute_placeholder": "30",
+    "wk_sun": "Cy", "wk_mon": "Mb", "wk_tue": "Kb", "wk_wed": "Gt", "wk_thu": "Kn", "wk_fri": "Gn", "wk_sat": "Gd",
     "date_placeholder": "urugero: 2027-06-15",
     "preset_today": "Uyu munsi", "preset_friday": "Kuwa Gatanu", "preset_next_month": "Ukwezi gutaha", "preset_6_months": "Mu mezi 6",
     "allocate_modal_title": "Shyira Amafaranga kuri: {title}",
@@ -827,7 +830,8 @@
     "target_amount_positive": "Amafaranga ateganyijwe agomba kurenga zeru.",
     "allocation_amount_positive": "Amafaranga ashyirwaho agomba kurenga zeru.",
     "invalid_linked_wallet": "Konti yahujwe ntiboneka muri iki cyiciro.",
-    "invalid_date_format": "Andika itariki yemewe mu buryo bwa YYYY-MM-DD."
+    "invalid_date_format": "Andika itariki yemewe mu buryo bwa YYYY-MM-DD.",
+    "invalid_time_format": "Andika isaha n'iminota yemewe (isaha 00-23, iminota 00-59)."
   },
   "landing": {
     "title": "Imicungire n'Ibaruramari ry'Umuryango n'Umuntu ku Giti Cye",

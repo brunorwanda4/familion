@@ -16,7 +16,10 @@ pub use family::{
 };
 pub use loan::{Loan, LoanDirection, LoanStatus};
 pub use plan::FuturePlan;
-pub use project::{Project, ProjectItemKind, ProjectStatus};
+pub use project::{
+    InvalidTimeError, Project, ProjectItemKind, ProjectStatus, normalize_target_time,
+    parse_hour_minute_inputs,
+};
 pub use recurring::{RecurringFrequency, RecurringRule};
 pub use settings::{
     CornerRadiusPreset, NotificationPreferences, RegisterDeviceRequest, ThemePreferenceMode,

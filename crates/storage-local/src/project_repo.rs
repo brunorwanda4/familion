@@ -32,14 +32,14 @@ impl<'a> ProjectRepository<'a> {
             INSERT INTO projects (
                 id, scope_type, family_id, user_id, name, description,
                 item_kind, connect_to_savings, linked_wallet_id, assigned_to, is_completed,
-                target_amount, allocated_amount, status, start_date, target_end_date,
+                target_amount, allocated_amount, status, start_date, target_end_date, target_time,
                 created_by, created_at, updated_at
             )
             VALUES (
                 ?1, ?2, ?3, ?4, ?5, ?6,
                 ?7, ?8, ?9, ?10, ?11,
-                ?12, ?13, ?14, ?15, ?16,
-                ?17, ?18, ?19
+                ?12, ?13, ?14, ?15, ?16, ?17,
+                ?18, ?19, ?20
             )
             ON CONFLICT(id) DO UPDATE SET
                 scope_type = excluded.scope_type,
@@ -57,6 +57,7 @@ impl<'a> ProjectRepository<'a> {
                 status = excluded.status,
                 start_date = excluded.start_date,
                 target_end_date = excluded.target_end_date,
+                target_time = excluded.target_time,
                 updated_at = excluded.updated_at
             "#,
             params![
@@ -76,6 +77,7 @@ impl<'a> ProjectRepository<'a> {
                 project.status.as_str(),
                 project.start_date.map(|d| d.to_string()),
                 project.target_end_date.map(|d| d.to_string()),
+                project.target_time,
                 project.created_by.to_string(),
                 project.created_at.to_rfc3339(),
                 project.updated_at.to_rfc3339(),
@@ -95,13 +97,13 @@ impl<'a> ProjectRepository<'a> {
             r#"
             SELECT id, scope_type, family_id, user_id, name, description,
                    item_kind, connect_to_savings, linked_wallet_id, assigned_to, is_completed,
-                   target_amount, allocated_amount, status, start_date, target_end_date,
+                   target_amount, allocated_amount, status, start_date, target_end_date, target_time,
                    created_by, created_at, updated_at
             FROM projects
             WHERE scope_type = ?1
               AND (?2 IS NULL OR family_id = ?2)
               AND (?3 IS NULL OR user_id = ?3)
-            ORDER BY is_completed ASC, COALESCE(target_end_date, '9999-12-31') ASC, created_at DESC
+            ORDER BY is_completed ASC, COALESCE(target_end_date, '9999-12-31') ASC, COALESCE(target_time, '99:99') ASC, created_at DESC
             "#,
         )?;
 
@@ -122,9 +124,10 @@ impl<'a> ProjectRepository<'a> {
             let status_str: String = row.get(13)?;
             let start_date_str: Option<String> = row.get(14)?;
             let target_end_str: Option<String> = row.get(15)?;
-            let created_by: String = row.get(16)?;
-            let created_at_str: String = row.get(17)?;
-            let updated_at_str: String = row.get(18)?;
+            let target_time: Option<String> = row.get(16)?;
+            let created_by: String = row.get(17)?;
+            let created_at_str: String = row.get(18)?;
+            let updated_at_str: String = row.get(19)?;
 
             let scope = if row_scope_type == "family" {
                 LedgerScope::Family {
@@ -155,6 +158,7 @@ impl<'a> ProjectRepository<'a> {
                     .and_then(|s| NaiveDate::parse_from_str(&s, "%Y-%m-%d").ok()),
                 target_end_date: target_end_str
                     .and_then(|s| NaiveDate::parse_from_str(&s, "%Y-%m-%d").ok()),
+                target_time,
                 created_by: Uuid::from_str(&created_by).unwrap_or_default(),
                 created_at: DateTime::parse_from_rfc3339(&created_at_str)
                     .map(|dt| dt.with_timezone(&Utc))

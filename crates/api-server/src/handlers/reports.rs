@@ -406,6 +406,7 @@ async fn fetch_and_generate_report(
         status: String,
         start_date: Option<NaiveDate>,
         target_end_date: Option<NaiveDate>,
+        target_time: Option<String>,
         created_by: Uuid,
         created_at: DateTime<Utc>,
         updated_at: DateTime<Utc>,
@@ -416,7 +417,7 @@ async fn fetch_and_generate_report(
         SELECT id, name, description, item_kind::TEXT as item_kind,
                connect_to_savings, linked_wallet_id, assigned_to, is_completed,
                target_amount, allocated_amount, status::TEXT as status,
-               start_date, target_end_date, created_by, created_at, updated_at
+               start_date, target_end_date, target_time, created_by, created_at, updated_at
         FROM projects
         WHERE ($1 = TRUE AND scope = 'family' AND family_id = $2)
            OR ($1 = FALSE AND scope = 'personal' AND user_id = $3)
@@ -446,6 +447,7 @@ async fn fetch_and_generate_report(
             status: ProjectStatus::from_str_lossy(&r.status),
             start_date: r.start_date,
             target_end_date: r.target_end_date,
+            target_time: r.target_time,
             created_by: r.created_by,
             created_at: r.created_at,
             updated_at: r.updated_at,

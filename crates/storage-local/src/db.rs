@@ -148,6 +148,7 @@ impl LocalDatabase {
                 status TEXT NOT NULL DEFAULT 'planning',
                 start_date TEXT,
                 target_end_date TEXT,
+                target_time TEXT,
                 created_by TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
@@ -285,6 +286,7 @@ impl LocalDatabase {
                     status TEXT NOT NULL DEFAULT 'planning',
                     start_date TEXT,
                     target_end_date TEXT,
+                    target_time TEXT,
                     created_by TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
@@ -306,6 +308,17 @@ impl LocalDatabase {
                 CREATE INDEX IF NOT EXISTS idx_projects_scope ON projects(scope_type, family_id, user_id);
                 "#,
             )?;
+        }
+
+        // Safe upgrade for local SQLite databases created prior to target_time on projects
+        if self
+            .conn
+            .prepare("SELECT target_time FROM projects LIMIT 1")
+            .is_err()
+        {
+            let _ = self
+                .conn
+                .execute("ALTER TABLE projects ADD COLUMN target_time TEXT", []);
         }
 
         Ok(())
