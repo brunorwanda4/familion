@@ -7,11 +7,11 @@ use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
 use umuryango_i18n::{Locale, t};
 
 use crate::RootView;
+use crate::common::{phone_input_state, sanitize_phone_digits, set_phone_input_value};
 use crate::state::AppState;
 
 pub struct SettingsScreenInputs {
     pub profile_name: Entity<InputState>,
-    pub profile_age: Entity<InputState>,
     pub profile_phone: Entity<InputState>,
     pub family_name: Entity<InputState>,
     pub family_desc: Entity<InputState>,
@@ -22,20 +22,14 @@ pub struct SettingsScreenInputs {
 
 impl SettingsScreenInputs {
     pub fn new(locale: Locale, window: &mut Window, cx: &mut Context<RootView>) -> Self {
-        let name_ph = t(locale, "auth.full_name");
-        let age_ph = t(locale, "settings.age_placeholder");
         let phone_ph = t(locale, "onboarding.phone_placeholder");
         let fam_name_ph = t(locale, "onboarding.family_placeholder");
         let fam_desc_ph = t(locale, "settings.family_desc_placeholder");
         let leader_ph = t(locale, "settings.invite_leader_placeholder");
 
-        let profile_name = cx.new(|cx| InputState::new(window, cx).placeholder(&name_ph));
-        let profile_age = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder(&age_ph)
-                .validate(|text, _| text.len() <= 3 && text.bytes().all(|b| b.is_ascii_digit()))
-        });
-        let profile_phone = cx.new(|cx| InputState::new(window, cx).placeholder(&phone_ph));
+        // `profile_name` is paired with `FloatingInput` whose animated label acts as the prompt.
+        let profile_name = cx.new(|cx| InputState::new(window, cx));
+        let profile_phone = cx.new(|cx| phone_input_state(&phone_ph, window, cx));
         let family_name = cx.new(|cx| InputState::new(window, cx).placeholder(&fam_name_ph));
         let family_desc = cx.new(|cx| InputState::new(window, cx).placeholder(&fam_desc_ph));
         let family_invite_phone = cx.new(|cx| InputState::new(window, cx).placeholder(&leader_ph));
@@ -44,12 +38,6 @@ impl SettingsScreenInputs {
             subscribe_draft(
                 &profile_name,
                 |s, v| s.settings_profile_name_draft = v,
-                |this, cx| this.save_profile_settings(cx),
-                cx,
-            ),
-            subscribe_draft(
-                &profile_age,
-                |s, v| s.settings_profile_age_draft = v,
                 |this, cx| this.save_profile_settings(cx),
                 cx,
             ),
@@ -81,7 +69,6 @@ impl SettingsScreenInputs {
 
         Self {
             profile_name,
-            profile_age,
             profile_phone,
             family_name,
             family_desc,
@@ -103,8 +90,6 @@ impl SettingsScreenInputs {
         self.last_locale.set(locale);
 
         let pairs = [
-            (&self.profile_name, t(locale, "auth.full_name")),
-            (&self.profile_age, t(locale, "settings.age_placeholder")),
             (
                 &self.profile_phone,
                 t(locale, "onboarding.phone_placeholder"),
@@ -139,18 +124,10 @@ impl SettingsScreenInputs {
             window,
             cx,
         );
-        set_input_if_diff(
-            &self.profile_age,
-            &state.settings_profile_age_draft,
-            window,
-            cx,
-        );
-        set_input_if_diff(
-            &self.profile_phone,
-            &state.settings_profile_phone_draft,
-            window,
-            cx,
-        );
+        let digits = sanitize_phone_digits(&state.settings_profile_phone_draft);
+        if self.profile_phone.read(cx).value().as_ref() != digits {
+            set_phone_input_value(&self.profile_phone, &digits, window, cx);
+        }
         set_input_if_diff(
             &self.family_name,
             &state.settings_family_name_draft,
@@ -174,7 +151,6 @@ impl SettingsScreenInputs {
     pub fn clear_all(&self, window: &mut Window, cx: &mut Context<RootView>) {
         for entity in [
             &self.profile_name,
-            &self.profile_age,
             &self.profile_phone,
             &self.family_name,
             &self.family_desc,

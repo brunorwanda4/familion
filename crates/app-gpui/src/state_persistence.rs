@@ -231,7 +231,9 @@ impl AppState {
         self.settings_subpage = SettingsSubpage::Main;
         self.settings_return_screen = None;
         self.settings_profile_name_draft.clear();
-        self.settings_profile_age_draft.clear();
+        self.settings_profile_birth_day = None;
+        self.settings_profile_birth_month = None;
+        self.settings_profile_birth_year = None;
         self.settings_profile_phone_draft.clear();
         self.settings_profile_gender_draft = "MALE".to_string();
         self.settings_profile_google_link_pending = false;

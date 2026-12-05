@@ -1,15 +1,25 @@
-//! Profile settings subpage: avatar, name, age stepper, gender, phone, and Google-only email linking.
+//! Profile settings subpage: avatar, FloatingInput name, Day/Month/Year date-of-birth Select,
+//! binary Male/Female RadioGroup, PhoneInput (+250), and Google-only email linking.
 
+use chrono::{Datelike, Utc};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, FontWeight, IntoElement, ParentElement, Styled, div, px};
+use gpui_kit::{
+    Context, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Styled, div, px,
+};
 use umuryango_i18n::t;
 
+use super::super::auth_views::{
+    CONTROL_HEIGHT_PX, CONTROL_RADIUS_PX, field_bg_color, field_border_color,
+    render_floating_text_input,
+};
 use super::inputs::SettingsScreenInputs;
 use crate::RootView;
+use crate::actions_auth_oauth::days_in_month;
 use crate::assets::AppAssets;
 use crate::common::{
     Avatar, AvatarSize, Badge, Button, ButtonSize, Card, CardContent, CardHeader, CardSize,
-    CardTitle, Input, InputContentType, Label, Spinner,
+    CardTitle, Label, PhoneInput, RadioGroupContainer, RadioGroupItem, Select, SelectItem, Spinner,
 };
 use crate::components::icon::{AppIcon, IconSize, IconTone};
 use crate::state::AppState;
@@ -90,98 +100,174 @@ pub(super) fn render(
                 })),
         );
 
+    let current_year = Utc::now().year();
+    let max_year = current_year - 13;
+    let min_year = current_year - 120;
+    let effective_year = state.settings_profile_birth_year.unwrap_or(2000);
+    let effective_month = state.settings_profile_birth_month.unwrap_or(1);
+    let max_days = days_in_month(effective_year, effective_month);
+
+    let border_col = field_border_color(theme, false);
+    let bg_col = field_bg_color(theme);
+
+    let mut day_select = Select::new("settings-dob-day-select")
+        .flex_1()
+        .min_w_0()
+        .outlined(true)
+        .radius(px(CONTROL_RADIUS_PX))
+        .height_px(CONTROL_HEIGHT_PX)
+        .trigger_bg(bg_col)
+        .border_color(border_col)
+        .focus_border_color(theme.primary_hover)
+        .max_content_height(220.0)
+        .disabled(busy)
+        .placeholder(t(loc, "auth.dob_day"))
+        .theme(theme)
+        .items((1u32..=max_days).map(|d| {
+            let s = d.to_string();
+            SelectItem::new(
+                ElementId::Name(format!("settings-dob-day-{d}").into()),
+                s.clone(),
+                s,
+            )
+        }))
+        .on_value_change(cx.listener(|this, val: &SharedString, _, cx| {
+            this.state.settings_profile_birth_day = val.parse::<u32>().ok();
+            cx.notify();
+        }));
+    if let Some(d) = state.settings_profile_birth_day {
+        day_select = day_select.value(d.to_string());
+    }
+
+    let mut month_select = Select::new("settings-dob-month-select")
+        .flex_1()
+        .min_w_0()
+        .outlined(true)
+        .radius(px(CONTROL_RADIUS_PX))
+        .height_px(CONTROL_HEIGHT_PX)
+        .trigger_bg(bg_col)
+        .border_color(border_col)
+        .focus_border_color(theme.primary_hover)
+        .max_content_height(220.0)
+        .disabled(busy)
+        .placeholder(t(loc, "auth.dob_month"))
+        .theme(theme)
+        .items((1u32..=12u32).map(|m| {
+            let label = t(loc, &format!("auth.month_{m}"));
+            SelectItem::new(
+                ElementId::Name(format!("settings-dob-month-{m}").into()),
+                m.to_string(),
+                label,
+            )
+        }))
+        .on_value_change(cx.listener(|this, val: &SharedString, _, cx| {
+            if let Ok(m) = val.parse::<u32>() {
+                this.state.settings_profile_birth_month = Some(m);
+                if let Some(day) = this.state.settings_profile_birth_day {
+                    let y = this.state.settings_profile_birth_year.unwrap_or(2000);
+                    let max_d = days_in_month(y, m);
+                    if day > max_d {
+                        this.state.settings_profile_birth_day = Some(max_d);
+                    }
+                }
+                cx.notify();
+            }
+        }));
+    if let Some(m) = state.settings_profile_birth_month {
+        month_select = month_select.value(m.to_string());
+    }
+
+    let mut year_select = Select::new("settings-dob-year-select")
+        .flex_1()
+        .min_w_0()
+        .outlined(true)
+        .radius(px(CONTROL_RADIUS_PX))
+        .height_px(CONTROL_HEIGHT_PX)
+        .trigger_bg(bg_col)
+        .border_color(border_col)
+        .focus_border_color(theme.primary_hover)
+        .max_content_height(220.0)
+        .disabled(busy)
+        .placeholder(t(loc, "auth.dob_year"))
+        .theme(theme)
+        .items((min_year..=max_year).rev().map(|y| {
+            let s = y.to_string();
+            SelectItem::new(
+                ElementId::Name(format!("settings-dob-year-{y}").into()),
+                s.clone(),
+                s,
+            )
+        }))
+        .on_value_change(cx.listener(|this, val: &SharedString, _, cx| {
+            if let Ok(y) = val.parse::<i32>() {
+                this.state.settings_profile_birth_year = Some(y);
+                if let (Some(day), Some(m)) = (
+                    this.state.settings_profile_birth_day,
+                    this.state.settings_profile_birth_month,
+                ) {
+                    let max_d = days_in_month(y, m);
+                    if day > max_d {
+                        this.state.settings_profile_birth_day = Some(max_d);
+                    }
+                }
+                cx.notify();
+            }
+        }));
+    if let Some(y) = state.settings_profile_birth_year {
+        year_select = year_select.value(y.to_string());
+    }
+
     let age_row = div()
+        .w_full()
         .flex()
         .flex_col()
         .gap(px(6.0))
-        .child(Label::new(t(loc, "settings.age_label")).theme(theme))
+        .child(Label::new(t(loc, "auth.age_label")).theme(theme))
         .child(
             div()
+                .w_full()
                 .flex()
                 .flex_row()
                 .items_center()
                 .gap(px(8.0))
-                .child(
-                    Button::new("settings-age-dec-btn")
-                        .outline()
-                        .size(ButtonSize::IconSm)
-                        .icon_start(AppIcon::Minus)
-                        .disabled(busy)
-                        .theme(theme)
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.adjust_profile_age(-1, window, cx);
-                        })),
-                )
-                .child(
-                    div().flex_1().child(
-                        Input::new(&inputs.profile_age)
-                            .id("settings-profile-age-input")
-                            .disabled(busy)
-                            .theme(theme),
-                    ),
-                )
-                .child(
-                    Button::new("settings-age-inc-btn")
-                        .outline()
-                        .size(ButtonSize::IconSm)
-                        .icon_start(AppIcon::Add)
-                        .disabled(busy)
-                        .theme(theme)
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.adjust_profile_age(1, window, cx);
-                        })),
-                ),
+                .child(day_select)
+                .child(month_select)
+                .child(year_select),
         );
 
-    let gender_options = [
-        ("MALE", "auth.gender_male"),
-        ("FEMALE", "auth.gender_female"),
-        ("OTHER", "auth.gender_other"),
-    ];
+    let selected_gender_idx = match state.settings_profile_gender_draft.as_str() {
+        "FEMALE" => Some(1),
+        "MALE" => Some(0),
+        _ => None,
+    };
+    let radio_gap = if mobile { 24.0 } else { 32.0 };
     let gender_row = div()
+        .w_full()
         .flex()
         .flex_col()
-        .gap(px(6.0))
+        .gap(px(8.0))
         .child(Label::new(t(loc, "auth.gender")).theme(theme))
         .child(
-            div()
-                .flex()
-                .flex_row()
-                .gap(px(8.0))
-                .children(gender_options.into_iter().map(|(code, key)| {
-                    let active = state.settings_profile_gender_draft == code;
-                    let mut btn = Button::new(format!("settings-gender-{code}"))
-                        .size(ButtonSize::Sm)
-                        .flex_1()
-                        .label(t(loc, key))
-                        .disabled(busy)
-                        .theme(theme)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.set_profile_gender(code, cx);
-                        }));
-                    if !active {
-                        btn = btn.outline();
-                    }
-                    btn
+            RadioGroupContainer::horizontal("settings-profile-gender-group")
+                .selected_index(selected_gender_idx)
+                .gap(px(radio_gap))
+                .disabled(busy)
+                .theme(theme)
+                .item(
+                    RadioGroupItem::new("settings-gender-male")
+                        .primary_accent(true)
+                        .label(t(loc, "auth.gender_male")),
+                )
+                .item(
+                    RadioGroupItem::new("settings-gender-female")
+                        .primary_accent(true)
+                        .label(t(loc, "auth.gender_female")),
+                )
+                .on_change(cx.listener(|this, idx: &usize, _, cx| {
+                    let code = if *idx == 1 { "FEMALE" } else { "MALE" };
+                    this.set_profile_gender(code, cx);
                 })),
         );
-
-    let age_gender_section = if mobile {
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(14.0))
-            .child(age_row)
-            .child(gender_row)
-    } else {
-        div()
-            .flex()
-            .flex_row()
-            .items_end()
-            .gap(px(16.0))
-            .child(div().w(px(190.0)).child(age_row))
-            .child(div().flex_1().child(gender_row))
-    };
 
     let google_btn_label = if link_pending {
         t(loc, "auth.google_auth_opening")
@@ -263,32 +349,23 @@ pub(super) fn render(
                         .gap(px(14.0))
                         .child(avatar_block)
                         .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap(px(6.0))
-                                .child(Label::new(t(loc, "auth.full_name")).theme(theme))
-                                .child(
-                                    Input::new(&inputs.profile_name)
-                                        .id("settings-profile-name-input")
-                                        .disabled(busy)
-                                        .theme(theme),
-                                ),
+                            render_floating_text_input(
+                                "settings-profile-name-input",
+                                t(loc, "auth.full_name"),
+                                &inputs.profile_name,
+                                busy,
+                                theme,
+                            )
+                            .on_surface()
+                            .label_bg(theme.bg_surface),
                         )
-                        .child(age_gender_section)
+                        .child(age_row)
+                        .child(gender_row)
                         .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap(px(6.0))
-                                .child(Label::new(t(loc, "auth.phone_number")).theme(theme))
-                                .child(
-                                    Input::new(&inputs.profile_phone)
-                                        .id("settings-profile-phone-input")
-                                        .content_type(InputContentType::TelephoneNumber)
-                                        .disabled(busy)
-                                        .theme(theme),
-                                ),
+                            PhoneInput::new("settings-profile-phone", &inputs.profile_phone)
+                                .label(t(loc, "auth.phone_number"))
+                                .disabled(busy)
+                                .theme(theme),
                         )
                         .child(
                             div().pt(px(4.0)).child(

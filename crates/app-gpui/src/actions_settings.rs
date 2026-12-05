@@ -4,7 +4,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
-use chrono::{Datelike, NaiveDate, Utc};
+use chrono::{Datelike, Utc};
 use gpui_kit::{Context, Window, WindowAppearance};
 #[cfg(target_arch = "wasm32")]
 use umuryango_core_domain::models::FamilyRole;
@@ -13,47 +13,31 @@ use umuryango_core_domain::models::{FamilyRole, UpdateProfileRequest};
 use uuid::Uuid;
 
 use crate::RootView;
-use crate::actions_auth_oauth::{days_in_month, normalize_rw_phone_input};
+use crate::actions_auth_oauth::{
+    normalize_registration_gender, normalize_rw_phone_input, validate_birth_date,
+};
+use crate::common::sanitize_phone_digits;
 use crate::state::{Screen, SettingsSubpage, ThemePreferenceMode};
 use crate::theme::ThemeMode;
-
-pub(crate) fn compute_age_years(birth_date: NaiveDate, today: NaiveDate) -> i32 {
-    let mut age = today.year() - birth_date.year();
-    if (today.month(), today.day()) < (birth_date.month(), birth_date.day()) {
-        age -= 1;
-    }
-    age
-}
-
-pub(crate) fn birth_date_for_age(
-    age: i32,
-    existing: Option<NaiveDate>,
-    today: NaiveDate,
-) -> Option<NaiveDate> {
-    if !(13..=120).contains(&age) {
-        return None;
-    }
-    let (month, day) = existing.map(|d| (d.month(), d.day())).unwrap_or((1, 1));
-    let mut year = today.year() - age;
-    let clamped_day = day.min(days_in_month(year, month));
-    let mut candidate = NaiveDate::from_ymd_opt(year, month, clamped_day)?;
-    if compute_age_years(candidate, today) < age {
-        year -= 1;
-        let next_day = day.min(days_in_month(year, month));
-        candidate = NaiveDate::from_ymd_opt(year, month, next_day)?;
-    }
-    if compute_age_years(candidate, today) == age {
-        Some(candidate)
-    } else {
-        None
-    }
-}
 
 pub(crate) fn is_window_dark(window: &Window) -> bool {
     matches!(
         window.appearance(),
         WindowAppearance::Dark | WindowAppearance::VibrantDark
     )
+}
+
+/// Converts a stored phone number (e.g. `+250788123456`) into local digits for `PhoneInput`.
+pub(crate) fn rw_phone_local_digits(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some(rest) = trimmed.strip_prefix("+250") {
+        return sanitize_phone_digits(rest);
+    }
+    let digits = sanitize_phone_digits(trimmed);
+    if digits.len() == 12 && digits.starts_with("250") {
+        return digits[3..].to_string();
+    }
+    digits
 }
 
 impl RootView {
@@ -82,18 +66,18 @@ impl RootView {
         cx: &mut Context<Self>,
     ) {
         self.state.settings_profile_name_draft = self.state.user_name.clone();
-        self.state.settings_profile_phone_draft = self.state.user_phone.clone();
+        self.state.settings_profile_phone_draft = rw_phone_local_digits(&self.state.user_phone);
         self.state.settings_profile_gender_draft =
-            umuryango_core_domain::models::FamilyRelationship::normalize_gender(
-                &self.state.user_gender,
-            )
-            .to_string();
-        let today = Utc::now().date_naive();
-        self.state.settings_profile_age_draft = self
-            .state
-            .user_birth_date
-            .map(|dob| compute_age_years(dob, today).clamp(13, 120).to_string())
-            .unwrap_or_default();
+            normalize_registration_gender(&self.state.user_gender);
+        if let Some(dob) = self.state.user_birth_date {
+            self.state.settings_profile_birth_day = Some(dob.day());
+            self.state.settings_profile_birth_month = Some(dob.month());
+            self.state.settings_profile_birth_year = Some(dob.year());
+        } else {
+            self.state.settings_profile_birth_day = None;
+            self.state.settings_profile_birth_month = None;
+            self.state.settings_profile_birth_year = None;
+        }
 
         let target_fid = self.default_settings_family_id();
         self.state.settings_family_id = target_fid;
@@ -186,32 +170,8 @@ impl RootView {
         cx.notify();
     }
 
-    pub fn adjust_profile_age(&mut self, delta: i32, window: &mut Window, cx: &mut Context<Self>) {
-        let today = Utc::now().date_naive();
-        let current = self
-            .state
-            .settings_profile_age_draft
-            .trim()
-            .parse::<i32>()
-            .ok()
-            .or_else(|| {
-                self.state
-                    .user_birth_date
-                    .map(|dob| compute_age_years(dob, today))
-            })
-            .unwrap_or(25);
-        let next = (current + delta).clamp(13, 120);
-        let text = next.to_string();
-        self.state.settings_profile_age_draft = text.clone();
-        self.settings_inputs
-            .profile_age
-            .update(cx, |input, cx| input.set_value(text, window, cx));
-        cx.notify();
-    }
-
     pub fn set_profile_gender(&mut self, gender: &str, cx: &mut Context<Self>) {
-        self.state.settings_profile_gender_draft =
-            umuryango_core_domain::models::FamilyRelationship::normalize_gender(gender).to_string();
+        self.state.settings_profile_gender_draft = normalize_registration_gender(gender);
         cx.notify();
     }
 
@@ -237,31 +197,23 @@ impl RootView {
             }
         };
 
-        let age_raw = self.state.settings_profile_age_draft.trim();
-        let birth_date = if age_raw.is_empty() {
-            self.state.user_birth_date
-        } else {
-            let Ok(age_num) = age_raw.parse::<i32>() else {
-                self.state
-                    .set_toast(umuryango_i18n::t(locale, "settings.invalid_age"), true);
-                cx.notify();
-                return;
-            };
-            match birth_date_for_age(age_num, self.state.user_birth_date, Utc::now().date_naive()) {
-                Some(dob) => Some(dob),
-                None => {
-                    self.state
-                        .set_toast(umuryango_i18n::t(locale, "settings.invalid_age"), true);
+        let birth_date = match (
+            self.state.settings_profile_birth_day,
+            self.state.settings_profile_birth_month,
+            self.state.settings_profile_birth_year,
+        ) {
+            (None, None, None) => self.state.user_birth_date,
+            (d, m, y) => match validate_birth_date(d, m, y, Utc::now().date_naive()) {
+                Ok(dob) => Some(dob),
+                Err(key) => {
+                    self.state.set_toast(umuryango_i18n::t(locale, key), true);
                     cx.notify();
                     return;
                 }
-            }
+            },
         };
 
-        let gender = umuryango_core_domain::models::FamilyRelationship::normalize_gender(
-            &self.state.settings_profile_gender_draft,
-        )
-        .to_string();
+        let gender = normalize_registration_gender(&self.state.settings_profile_gender_draft);
 
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -558,31 +510,45 @@ impl RootView {
         }
         cx.notify();
     }
-
-    pub fn reset_theme_palette(&mut self, cx: &mut Context<Self>) {
-        let db_lock = self.db.as_ref().and_then(|d| d.lock().ok());
-        self.state
-            .set_theme_config(crate::theme::ThemeConfig::default(), db_lock.as_deref());
-        self.state.theme.apply_to_kit(cx);
-        cx.notify();
-    }
 }
 
 #[cfg(test)]
 mod tests {
-    use chrono::{Datelike, NaiveDate};
+    use chrono::NaiveDate;
 
-    use super::{birth_date_for_age, compute_age_years};
+    use super::rw_phone_local_digits;
+    use crate::actions_auth_oauth::{
+        normalize_registration_gender, normalize_rw_phone_input, validate_birth_date,
+    };
 
     #[test]
-    fn birth_date_for_age_enforces_bounds_and_preserves_birthday() {
-        let today = NaiveDate::from_ymd_opt(2026, 6, 15).unwrap();
-        assert!(birth_date_for_age(12, None, today).is_none());
-        assert!(birth_date_for_age(121, None, today).is_none());
+    fn profile_gender_and_dob_select_validation_enforce_binary_and_age_bounds() {
+        assert_eq!(normalize_registration_gender("FEMALE"), "FEMALE");
+        assert_eq!(normalize_registration_gender("OTHER"), "MALE");
 
-        let existing = NaiveDate::from_ymd_opt(1998, 12, 20).unwrap();
-        let updated = birth_date_for_age(30, Some(existing), today).unwrap();
-        assert_eq!(compute_age_years(updated, today), 30);
-        assert_eq!((updated.month(), updated.day()), (12, 20));
+        let today = NaiveDate::from_ymd_opt(2026, 6, 15).unwrap();
+        assert_eq!(
+            validate_birth_date(Some(10), None, Some(1998), today),
+            Err("auth.dob_required")
+        );
+        assert_eq!(
+            validate_birth_date(Some(1), Some(1), Some(2020), today),
+            Err("auth.dob_invalid")
+        );
+        assert_eq!(
+            validate_birth_date(Some(20), Some(12), Some(1998), today),
+            NaiveDate::from_ymd_opt(1998, 12, 20).ok_or("auth.dob_invalid")
+        );
+    }
+
+    #[test]
+    fn profile_phone_local_digits_roundtrips_with_rw_normalization() {
+        assert_eq!(rw_phone_local_digits("+250788123456"), "788123456");
+        assert_eq!(rw_phone_local_digits("250788123456"), "788123456");
+        assert_eq!(rw_phone_local_digits("0788123456"), "0788123456");
+        assert_eq!(
+            normalize_rw_phone_input(&rw_phone_local_digits("+250788123456")),
+            Ok("+250788123456".to_string())
+        );
     }
 }

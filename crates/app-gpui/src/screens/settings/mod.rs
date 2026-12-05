@@ -57,7 +57,7 @@ impl SettingsScreen {
             }
             SettingsSubpage::Language => language_view::render(state, theme, cx).into_any_element(),
             SettingsSubpage::Appearance => {
-                appearance_view::render(state, theme, mobile, cx).into_any_element()
+                appearance_view::render(state, theme, cx).into_any_element()
             }
             SettingsSubpage::Notifications => {
                 notifications_view::render(state, theme, cx).into_any_element()
