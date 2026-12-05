@@ -181,6 +181,7 @@ This document tracks completed milestones, in-progress tasks, and upcoming roadm
 | **2026-12-05** | `2cf269c` | `fix(ci): initialize Android SDK command-line tools` | Parsed both GitHub Actions YAML files and `git diff --check`; configured Android SDK setup without deprecated `tools` package so `sdkmanager` is available |
 | **2026-12-05** | `b4f0f20` | `fix(ci): stage generated Android launcher icons` | Parsed both GitHub Actions YAML files and `git diff --check`; stage build-generated mipmap resources before APK packaging |
 | **2026-12-05** | `eeae83e` | `fix(ci): configure Android NDK cross compiler` | Parsed both GitHub Actions YAML files and `git diff --check`; configure NDK clang, archiver, and Cargo target linker |
+| **2026-12-05** | `a1747df` | `feat(projects): add calendar date picker and task hour/minute time inputs` | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --target-dir target_check -j 2` (0 new warnings in touched files), `cargo +nightly check -p umuryango-app --no-default-features --target wasm32-unknown-unknown --target-dir target_check`, workspace tests (165 passed: 1 `api-client`, 8 `core-domain --lib`, 4 `financial_tests`, 4 `i18n --lib`, 3 `locale_parity`, 7 `storage-local`, 1 `wasm-bridge`, 107 `umuryango-app --lib`, 22 `umuryango-api-server --lib`, 5 `e2e_offline_sync`, 3 `realtime_integration_test`), line-count check (< 1,000 lines across all 20 files), `web/` untouched |
 
 ---
 
