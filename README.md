@@ -103,15 +103,17 @@ bun run build
 
 Visit [http://localhost:3000/rw](http://localhost:3000/rw) for Kinyarwanda or [http://localhost:3000/en](http://localhost:3000/en) for English.
 
-### Deploy the API to Render
+### Deploy the API to Render with Neon
 
-The repository includes a Render Blueprint (`render.yaml`) and a multi-stage `Dockerfile` for the Rust API. Before deploying:
+The repository includes a Render Blueprint (`render.yaml`), a multi-stage `Dockerfile`, and a safe environment template (`.env.production.example`). Keep real secrets in Render's Environment settings, not in Git.
 
-1. Push the repository to GitHub and create a Render PostgreSQL database in the same region as the API. Copy its **internal** connection string.
-2. In Render, choose **New → Blueprint**, select this repository, and apply `render.yaml`. Provide the database connection string and the report website's origin (without a trailing slash) when prompted; update `PUBLIC_WEB_URL` later if that site is not deployed yet. Let Render generate the JWT, admin, and release secrets.
-3. After the deploy succeeds, check `https://<your-api-service>.onrender.com/health`. Interactive API docs are at `/swagger-ui/`.
+1. **Rotate the Neon password first.** The database credential shared in chat should be treated as exposed. In Neon Console, reset the role password, then use **Connect** to copy a fresh pooled connection string. Keep `sslmode=require`; remove `channel_binding=require`, which SQLx 0.8 does not recognize. Set the fresh URL as `DATABASE_URL`.
+2. **Push the repository to GitHub.** Render deploys from the connected branch.
+3. **Create the service.** In Render, choose **New → Blueprint**, select this repository and branch, then apply `render.yaml`. Set `DATABASE_URL`, `PUBLIC_WEB_URL` (the report website origin, no trailing slash), and `PUBLIC_BASE_URL` (the API's `onrender.com` URL). You do not need a Render-hosted database; the service uses Neon.
+4. **Use generated secrets.** `render.yaml` generates `JWT_SECRET`, `ADMIN_SECRET`, and `RELEASE_TOKEN`. Find or rotate them under the Render service's **Environment** page. Do not paste them into the example file or commit them.
+5. **Deploy and verify.** When the deploy is healthy, open `https://<your-api-service>.onrender.com/health`; interactive API docs are at `/swagger-ui/`.
 
-The API applies SQLx migrations during startup and will not become healthy if the database is unreachable or migrations fail. Google sign-in additionally needs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` configured in the Render service; use `https://<your-api-service>.onrender.com/api/v1/auth/google/callback` as the callback URL. Render's free web service has ephemeral local storage, so uploaded release artifacts are not durable across deploys; use a persistent disk or external object storage before relying on artifact hosting.
+Google sign-in is optional. Create an OAuth client in Google Cloud Console under **APIs & Services → Credentials**, then set its client ID and secret in Render. Add `https://<your-api-service>.onrender.com/api/v1/auth/google/callback` as an authorized redirect URI. Render provides `PORT` automatically. Its free web service has ephemeral local storage, so uploaded release artifacts are not durable across deploys; use a persistent disk or external object storage before relying on artifact hosting.
 
 ---
 
