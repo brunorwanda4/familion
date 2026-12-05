@@ -5,6 +5,8 @@ use gpui_kit::Context;
 use umuryango_api_client::JoinFamilyRequest;
 use umuryango_core_domain::models::FamilyRelationship;
 #[cfg(not(target_arch = "wasm32"))]
+use umuryango_core_domain::models::FamilyWithRole;
+#[cfg(not(target_arch = "wasm32"))]
 use umuryango_core_domain::scope::LedgerScope;
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_i18n::{Translator, terms};
@@ -12,7 +14,7 @@ use uuid::Uuid;
 
 use crate::RootView;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::state::{OnboardingStep, Screen};
+use crate::state::{OnboardingStep, Screen, SettingsSubpage};
 
 impl RootView {
     pub fn set_onboarding_invite_role(
@@ -125,6 +127,7 @@ impl RootView {
         cx: &mut Context<Self>,
     ) {
         let locale = self.state.locale;
+        let rel_role = req.relationship_role.clone();
         self.state.is_busy = true;
         cx.notify();
 
@@ -139,14 +142,25 @@ impl RootView {
                 this.state.is_busy = false;
                 match res {
                     Ok(joined) => {
+                        let from_settings = this.state.current_screen == Screen::Settings;
                         if let Some(inv_id) = accepted_invite_id {
                             this.state.pending_invites.retain(|i| i.id != inv_id);
                             this.state.onboarding_invite_roles.remove(&inv_id);
                         }
+                        this.state.onboarding_join_code.clear();
+                        this.state.onboarding_family_role = None;
+                        this.state.pending_onboarding_inputs_clear = true;
+
                         if joined.status == "requested" {
-                            this.state.onboarding_step = OnboardingStep::Choose;
-                            this.state.onboarding_join_code.clear();
-                            this.state.onboarding_family_role = None;
+                            if from_settings {
+                                this.state.current_screen = Screen::Settings;
+                                this.state.settings_subpage = SettingsSubpage::Family;
+                                if !this.state.families.is_empty() {
+                                    this.state.settings_family_setup_open = false;
+                                }
+                            } else {
+                                this.state.onboarding_step = OnboardingStep::Choose;
+                            }
                             this.persist_navigation();
                             this.state.set_toast(
                                 umuryango_i18n::t_args(
@@ -159,27 +173,54 @@ impl RootView {
                             cx.notify();
                             this.refresh_active_scope(cx);
                         } else {
+                            let fam = joined.family;
+                            if !this.state.families.iter().any(|f| f.id == joined.family_id) {
+                                this.state.families.push(FamilyWithRole {
+                                    id: fam.id,
+                                    name: fam.name.clone(),
+                                    description: fam.description.clone(),
+                                    currency: fam.currency.clone(),
+                                    role: joined.role,
+                                    relationship_role: rel_role,
+                                    invite_code: fam.invite_code.clone(),
+                                    created_by: Some(fam.created_by),
+                                    joined_at: fam.created_at,
+                                });
+                            }
                             let db_lock = this.db.as_ref().and_then(|d| d.lock().ok());
                             this.state.switch_scope(
                                 LedgerScope::Family {
                                     family_id: joined.family_id,
                                 },
                                 Some(joined.family_name),
-                                joined.family.invite_code,
+                                fam.invite_code,
                                 joined.role,
                                 db_lock.as_deref(),
                             );
                             drop(db_lock);
-                            this.state.onboarding_step = OnboardingStep::Choose;
-                            this.state.onboarding_join_code.clear();
-                            this.state.onboarding_family_role = None;
-                            this.state.current_screen = Screen::Dashboard;
+                            if from_settings {
+                                this.state.current_screen = Screen::Settings;
+                                this.state.settings_subpage = SettingsSubpage::Family;
+                                this.state.settings_family_id = Some(joined.family_id);
+                                this.state.settings_family_setup_open = false;
+                                this.state.settings_inputs_dirty = true;
+                                this.state.set_toast(
+                                    umuryango_i18n::t(locale, "onboarding.joined_family_success"),
+                                    false,
+                                );
+                            } else {
+                                this.state.onboarding_step = OnboardingStep::Choose;
+                                this.state.current_screen = Screen::Dashboard;
+                                this.state.set_toast(
+                                    Translator::t(locale, terms::CONTINUE_TO_DASHBOARD, None),
+                                    false,
+                                );
+                            }
                             this.persist_navigation();
-                            this.state.set_toast(
-                                Translator::t(locale, terms::CONTINUE_TO_DASHBOARD, None),
-                                false,
-                            );
                             cx.notify();
+                            if from_settings {
+                                this.refresh_settings_family_members(cx);
+                            }
                             this.refresh_active_scope(cx);
                         }
                     }

@@ -95,6 +95,41 @@ impl RootView {
             .sync_from_state(&self.state, window, cx);
     }
 
+    pub fn open_family_settings(&mut self, cx: &mut Context<Self>) {
+        self.select_screen(Screen::Settings, cx);
+        self.state.settings_family_setup_open = true;
+        self.open_settings_subpage(SettingsSubpage::Family, cx);
+    }
+
+    pub fn toggle_settings_family_setup(&mut self, cx: &mut Context<Self>) {
+        self.state.settings_family_setup_open = !self.state.settings_family_setup_open;
+        cx.notify();
+    }
+
+    pub fn set_settings_family_setup_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.state.settings_family_setup_open != open {
+            self.state.settings_family_setup_open = open;
+            cx.notify();
+        }
+    }
+
+    pub fn set_settings_family_setup_tab(
+        &mut self,
+        tab: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.state.is_busy {
+            return;
+        }
+        let clamped = tab.min(1);
+        self.state.settings_family_setup_tab = clamped;
+        if clamped == 1 {
+            self.onboarding_inputs.focus_join_code(window, cx);
+        }
+        cx.notify();
+    }
+
     pub fn open_settings_subpage(&mut self, subpage: SettingsSubpage, cx: &mut Context<Self>) {
         self.state.settings_subpage = subpage;
         self.state.settings_inputs_dirty = true;
@@ -111,6 +146,7 @@ impl RootView {
     pub fn settings_go_back(&mut self, cx: &mut Context<Self>) {
         if self.state.settings_subpage != SettingsSubpage::Main {
             self.state.settings_subpage = SettingsSubpage::Main;
+            self.state.settings_family_setup_open = false;
             self.state.settings_inputs_dirty = true;
             cx.notify();
             return;

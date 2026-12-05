@@ -653,6 +653,7 @@ impl RootView {
                 "screen-settings",
                 &self.state,
                 &self.settings_inputs,
+                &self.onboarding_inputs,
                 theme,
                 window,
                 cx,
@@ -763,6 +764,10 @@ impl Render for RootView {
             self.auth_inputs.clear_passwords(window, cx);
             self.state.auth_password.clear();
             self.state.auth_confirm_password.clear();
+        }
+        if self.state.pending_onboarding_inputs_clear {
+            self.state.pending_onboarding_inputs_clear = false;
+            self.onboarding_inputs.clear_all(window, cx);
         }
         if let Some(prefill_name) = self.state.pending_auth_full_name_prefill.take() {
             self.auth_inputs

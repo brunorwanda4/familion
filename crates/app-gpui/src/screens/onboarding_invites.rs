@@ -1,5 +1,5 @@
 //! Pending family invitations (with gender-filtered kinship role selection)
-//! and outgoing join requests displayed during Onboarding.
+//! and outgoing join requests displayed during Onboarding and Family Settings.
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -17,7 +17,7 @@ use crate::components::icon::AppIcon;
 use crate::state::AppState;
 use crate::theme::SemanticTheme;
 
-pub(super) fn render_pending_invites(
+pub(in crate::screens) fn render_pending_invites(
     state: &AppState,
     theme: &SemanticTheme,
     cx: &Context<RootView>,
@@ -171,7 +171,10 @@ pub(super) fn render_pending_invites(
         )
 }
 
-pub(super) fn render_my_join_requests(state: &AppState, theme: &SemanticTheme) -> impl IntoElement {
+pub(in crate::screens) fn render_my_join_requests(
+    state: &AppState,
+    theme: &SemanticTheme,
+) -> impl IntoElement {
     let locale = state.locale;
 
     Alert::new()

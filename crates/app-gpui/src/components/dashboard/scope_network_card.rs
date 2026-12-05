@@ -490,7 +490,7 @@ fn render_families_card(
                         .label(t(locale, "members.setup_family_btn"))
                         .theme(theme)
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.select_screen(Screen::Onboarding, cx);
+                            this.open_family_settings(cx);
                         })),
                 ),
         );

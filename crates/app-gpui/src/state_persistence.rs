@@ -249,6 +249,8 @@ impl AppState {
         self.settings_family_name_draft.clear();
         self.settings_family_desc_draft.clear();
         self.settings_family_invite_phone.clear();
+        self.settings_family_setup_open = false;
+        self.settings_family_setup_tab = 0;
         self.user_devices.clear();
         self.auth_token = None;
         self.is_authenticated = false;
@@ -329,6 +331,7 @@ impl AppState {
         self.onboarding_phone_draft.clear();
         self.onboarding_member_phones.clear();
         self.onboarding_join_code.clear();
+        self.pending_onboarding_inputs_clear = true;
         self.current_screen = Screen::Auth;
     }
 

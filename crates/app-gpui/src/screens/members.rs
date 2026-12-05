@@ -12,7 +12,7 @@ use crate::common::{
     ItemMedia, ItemSize,
 };
 use crate::components::icon::AppIcon;
-use crate::state::{ActiveModal, AppState, Screen};
+use crate::state::{ActiveModal, AppState};
 use crate::theme::SemanticTheme;
 
 pub struct MembersScreen;
@@ -146,7 +146,7 @@ impl MembersScreen {
                                 .label(umuryango_i18n::t(state.locale, "members.setup_family_btn"))
                                 .theme(theme)
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.select_screen(Screen::Onboarding, cx);
+                                    this.open_family_settings(cx);
                                 })),
                         ),
                     )

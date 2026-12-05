@@ -20,12 +20,42 @@ fn test_default_state_has_no_fake_seed_data() {
     assert!(state.sidebar_open);
     assert!(!state.families_menu_open);
     assert!(!state.show_command_palette);
+    assert!(!state.settings_family_setup_open);
+    assert_eq!(state.settings_family_setup_tab, 0);
+    assert!(!state.pending_onboarding_inputs_clear);
     assert!(state.active_category_dialog.is_none());
     assert_eq!(state.category_form_kind, CategoryKind::Expense);
     assert!(state.dashboard_period.is_none());
     assert_eq!(state.current_screen, Screen::Auth);
     assert_eq!(state.onboarding_step, OnboardingStep::Choose);
     assert_eq!(state.toast_id, 0);
+}
+
+#[test]
+fn settings_family_setup_state_resets_on_screen_leave_and_session_reset() {
+    let mut state = AppState {
+        is_authenticated: true,
+        current_screen: Screen::Settings,
+        settings_subpage: SettingsSubpage::Family,
+        settings_family_setup_open: true,
+        settings_family_setup_tab: 1,
+        ..Default::default()
+    };
+
+    state.select_screen(Screen::Settings);
+    assert!(state.settings_family_setup_open);
+    assert_eq!(state.settings_subpage, SettingsSubpage::Family);
+
+    state.select_screen(Screen::Dashboard);
+    assert!(!state.settings_family_setup_open);
+    assert_eq!(state.settings_subpage, SettingsSubpage::Main);
+
+    state.settings_family_setup_open = true;
+    state.settings_family_setup_tab = 1;
+    state.reset_session();
+    assert!(!state.settings_family_setup_open);
+    assert_eq!(state.settings_family_setup_tab, 0);
+    assert!(state.pending_onboarding_inputs_clear);
 }
 
 #[test]

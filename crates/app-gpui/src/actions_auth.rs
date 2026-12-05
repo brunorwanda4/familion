@@ -3,6 +3,8 @@
 use gpui_kit::{Context, Window};
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_core_domain::SyncStatus;
+#[cfg(not(target_arch = "wasm32"))]
+use umuryango_core_domain::models::FamilyWithRole;
 use umuryango_core_domain::models::{FamilyRelationship, FamilyRole};
 use umuryango_core_domain::scope::LedgerScope;
 use umuryango_i18n::Locale;
@@ -15,7 +17,7 @@ use crate::actions_auth_oauth::{
 #[cfg(not(target_arch = "wasm32"))]
 use crate::api_bridge::ApiBridge;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::state::AuthViewMode;
+use crate::state::{AuthViewMode, SettingsSubpage};
 use crate::state::{OnboardingStep, Screen};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -732,6 +734,20 @@ impl RootView {
                         Ok(created) => {
                             let fam = created.family;
                             let code = created.invite_code;
+                            let from_settings = this.state.current_screen == Screen::Settings;
+                            if !this.state.families.iter().any(|f| f.id == fam.id) {
+                                this.state.families.push(FamilyWithRole {
+                                    id: fam.id,
+                                    name: fam.name.clone(),
+                                    description: fam.description.clone(),
+                                    currency: fam.currency.clone(),
+                                    role: FamilyRole::Head,
+                                    relationship_role: Some(selected_rel.slug().to_string()),
+                                    invite_code: Some(code.clone()),
+                                    created_by: Some(fam.created_by),
+                                    joined_at: fam.created_at,
+                                });
+                            }
                             let db_lock = this.db.as_ref().and_then(|d| d.lock().ok());
                             this.state.switch_scope(
                                 LedgerScope::Family { family_id: fam.id },
@@ -741,12 +757,21 @@ impl RootView {
                                 db_lock.as_deref(),
                             );
                             drop(db_lock);
-                            this.state.onboarding_step = OnboardingStep::FamilyCreated;
                             this.state.onboarding_family_name.clear();
                             this.state.onboarding_family_role = None;
                             this.state.onboarding_phone_draft.clear();
                             this.state.onboarding_member_phones.clear();
-                            this.state.current_screen = Screen::Onboarding;
+                            this.state.pending_onboarding_inputs_clear = true;
+                            if from_settings {
+                                this.state.current_screen = Screen::Settings;
+                                this.state.settings_subpage = SettingsSubpage::Family;
+                                this.state.settings_family_id = Some(fam.id);
+                                this.state.settings_family_setup_open = false;
+                                this.state.settings_inputs_dirty = true;
+                            } else {
+                                this.state.onboarding_step = OnboardingStep::FamilyCreated;
+                                this.state.current_screen = Screen::Onboarding;
+                            }
                             this.persist_navigation();
                             this.state.set_toast(
                                 umuryango_i18n::t_args(
@@ -757,6 +782,9 @@ impl RootView {
                                 false,
                             );
                             cx.notify();
+                            if from_settings {
+                                this.refresh_settings_family_members(cx);
+                            }
                             this.refresh_active_scope(cx);
                         }
                         Err(err) => {

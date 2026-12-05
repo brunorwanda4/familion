@@ -1,24 +1,28 @@
 //! Family settings subpage: edit family metadata, invite members by phone,
-//! review join requests, manage roles, and enforce creator protection.
+//! review join requests, manage roles, create or join families, and enforce creator protection.
 
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, FontWeight, IntoElement, ParentElement, Styled, div, px};
 use umuryango_core_domain::models::{FamilyRelationship, FamilyRole};
 use umuryango_i18n::{t, t_args};
 
+use super::family_setup_card;
 use super::inputs::SettingsScreenInputs;
 use crate::RootView;
 use crate::common::{
     Avatar, AvatarSize, Badge, Button, ButtonSize, Card, CardContent, CardHeader, CardSize,
     CardTitle, Input, Label, PhoneInput,
 };
-use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::state::{AppState, Screen};
+use crate::components::icon::AppIcon;
+use crate::screens::onboarding_inputs::OnboardingInputs;
+use crate::screens::onboarding_invites::{render_my_join_requests, render_pending_invites};
+use crate::state::AppState;
 use crate::theme::SemanticTheme;
 
 pub(super) fn render(
     state: &AppState,
     inputs: &SettingsScreenInputs,
+    onboarding_inputs: &OnboardingInputs,
     theme: &SemanticTheme,
     mobile: bool,
     cx: &Context<RootView>,
@@ -26,47 +30,26 @@ pub(super) fn render(
     let loc = state.locale;
     let busy = state.is_busy;
 
+    let pending_invites_card =
+        (!state.pending_invites.is_empty()).then(|| render_pending_invites(state, theme, cx));
+    let my_join_requests_card =
+        (!state.my_join_requests.is_empty()).then(|| render_my_join_requests(state, theme));
+
     if state.families.is_empty() {
         return div()
             .id("settings-family-empty")
             .w_full()
-            .child(
-                Card::new()
-                    .size(CardSize::Sm)
-                    .py(px(24.0))
-                    .border_1()
-                    .border_color(theme.border_subtle)
-                    .theme(theme)
-                    .child(
-                        CardContent::new()
-                            .size(CardSize::Sm)
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .gap(px(12.0))
-                            .child(app_icon(
-                                AppIcon::FamilyLedger,
-                                IconSize::Lg,
-                                IconTone::Muted,
-                                theme,
-                            ))
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_center()
-                                    .text_color(theme.text_muted)
-                                    .child(t(loc, "members.no_family_selected")),
-                            )
-                            .child(
-                                Button::new("settings-setup-family-btn")
-                                    .label(t(loc, "members.setup_family_btn"))
-                                    .theme(theme)
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.select_screen(Screen::Onboarding, cx);
-                                    })),
-                            ),
-                    ),
-            )
+            .flex()
+            .flex_col()
+            .gap(px(14.0))
+            .children(pending_invites_card)
+            .children(my_join_requests_card)
+            .child(family_setup_card::render(
+                state,
+                onboarding_inputs,
+                theme,
+                cx,
+            ))
             .into_any_element();
     }
 
@@ -107,6 +90,34 @@ pub(super) fn render(
                 btn
             }))
     });
+
+    let setup_open = state.settings_family_setup_open;
+    let mut toggle_setup_btn = Button::new("settings-toggle-family-setup-btn")
+        .size(ButtonSize::Sm)
+        .icon_start(if setup_open {
+            AppIcon::Close
+        } else {
+            AppIcon::Add
+        })
+        .label(t(loc, "members.setup_family_btn"))
+        .theme(theme)
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.toggle_settings_family_setup(cx);
+        }));
+    if !setup_open {
+        toggle_setup_btn = toggle_setup_btn.outline();
+    }
+
+    let top_actions_row = div()
+        .w_full()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
+        .gap(px(8.0))
+        .child(family_switcher.unwrap_or_else(div))
+        .child(toggle_setup_btn);
 
     let admin_cards = if is_head {
         let code_banner = invite_code.map(|code| {
@@ -669,7 +680,12 @@ pub(super) fn render(
         .flex()
         .flex_col()
         .gap(px(14.0))
-        .children(family_switcher)
+        .child(top_actions_row)
+        .children(
+            setup_open.then(|| family_setup_card::render(state, onboarding_inputs, theme, cx)),
+        )
+        .children(pending_invites_card)
+        .children(my_join_requests_card)
         .children(admin_cards)
         .children(join_requests_card)
         .child(members_card)

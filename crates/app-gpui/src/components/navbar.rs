@@ -389,7 +389,7 @@ impl Navbar {
                     .icon(AppIcon::Add)
                     .theme(theme)
                     .on_select(cx.listener(|this, _, _, cx| {
-                        this.select_screen(Screen::Onboarding, cx);
+                        this.open_family_settings(cx);
                     }))
                     .into_any_element(),
             );
@@ -721,7 +721,7 @@ fn build_workspace_menu_content(
             .uppercase(false)
             .theme(theme)
             .on_click(cx.listener(|this, _, _, cx| {
-                this.select_screen(Screen::Onboarding, cx);
+                this.open_family_settings(cx);
             })),
     );
 

@@ -3,6 +3,7 @@
 mod about_view;
 mod appearance_view;
 mod devices_view;
+mod family_setup_card;
 mod family_view;
 pub mod inputs;
 mod language_view;
@@ -23,6 +24,7 @@ use crate::RootView;
 use crate::common::{Button, ButtonSize, ButtonVariant};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::hooks::use_mobile::is_mobile;
+use crate::screens::onboarding_inputs::OnboardingInputs;
 use crate::state::{AppState, SettingsSubpage};
 use crate::theme::SemanticTheme;
 
@@ -33,6 +35,7 @@ impl SettingsScreen {
         id: impl Into<ElementId>,
         state: &AppState,
         inputs: &SettingsScreenInputs,
+        onboarding_inputs: &OnboardingInputs,
         theme: &SemanticTheme,
         window: &Window,
         cx: &Context<RootView>,
@@ -53,7 +56,8 @@ impl SettingsScreen {
                 profile_view::render(state, inputs, theme, mobile, cx).into_any_element()
             }
             SettingsSubpage::Family => {
-                family_view::render(state, inputs, theme, mobile, cx).into_any_element()
+                family_view::render(state, inputs, onboarding_inputs, theme, mobile, cx)
+                    .into_any_element()
             }
             SettingsSubpage::Language => language_view::render(state, theme, cx).into_any_element(),
             SettingsSubpage::Appearance => {

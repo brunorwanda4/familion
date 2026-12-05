@@ -421,7 +421,7 @@ impl OnboardingScreen {
             .child(personal_btn)
     }
 
-    fn render_role_select(
+    pub(in crate::screens) fn render_role_select(
         select_id_prefix: &str,
         state: &AppState,
         theme: &SemanticTheme,

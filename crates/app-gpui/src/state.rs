@@ -114,6 +114,8 @@ pub struct AppState {
     pub settings_family_name_draft: String,
     pub settings_family_desc_draft: String,
     pub settings_family_invite_phone: String,
+    pub settings_family_setup_open: bool,
+    pub settings_family_setup_tab: usize,
     pub user_devices: Vec<UserDeviceView>,
     pub device_fingerprint: String,
 
@@ -184,6 +186,7 @@ pub struct AppState {
     pub onboarding_phone_draft: String,
     pub onboarding_member_phones: Vec<String>,
     pub onboarding_join_code: String,
+    pub pending_onboarding_inputs_clear: bool,
 
     // Safe Area Insets (status bar, navigation bar, cutouts, IME)
     pub safe_area: SafeAreaInsets,
@@ -271,6 +274,8 @@ impl Default for AppState {
             settings_family_name_draft: String::new(),
             settings_family_desc_draft: String::new(),
             settings_family_invite_phone: String::new(),
+            settings_family_setup_open: false,
+            settings_family_setup_tab: 0,
             user_devices: Vec::new(),
             device_fingerprint: String::new(),
 
@@ -338,6 +343,7 @@ impl Default for AppState {
             onboarding_phone_draft: String::new(),
             onboarding_member_phones: Vec::new(),
             onboarding_join_code: String::new(),
+            pending_onboarding_inputs_clear: false,
 
             safe_area,
             updater: AppUpdater::new(env!("CARGO_PKG_VERSION").to_string()),
@@ -508,6 +514,7 @@ impl AppState {
             self.settings_inputs_dirty = true;
         } else {
             self.settings_subpage = SettingsSubpage::Main;
+            self.settings_family_setup_open = false;
         }
         self.user_menu_open = false;
         self.families_menu_open = false;
