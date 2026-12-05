@@ -371,7 +371,6 @@ pub(super) fn render(
                             div().pt(px(4.0)).child(
                                 Button::new("settings-profile-save-btn")
                                     .w_full()
-                                    .icon_start(AppIcon::Check)
                                     .label(t(loc, "settings.save_profile"))
                                     .loading(busy)
                                     .disabled(busy)
