@@ -180,6 +180,7 @@ This document tracks completed milestones, in-progress tasks, and upcoming roadm
 | **2026-12-05** | `5d58343` | `fix(ci): repair Android APK release workflow` | Parsed both GitHub Actions YAML files; `cargo check --workspace`; `cargo test --workspace`; fixed Linux Fontconfig dependency, Android manifest selection/SDK setup, and manual release version/tag selection |
 | **2026-12-05** | `2cf269c` | `fix(ci): initialize Android SDK command-line tools` | Parsed both GitHub Actions YAML files and `git diff --check`; configured Android SDK setup without deprecated `tools` package so `sdkmanager` is available |
 | **2026-12-05** | `b4f0f20` | `fix(ci): stage generated Android launcher icons` | Parsed both GitHub Actions YAML files and `git diff --check`; stage build-generated mipmap resources before APK packaging |
+| **2026-12-05** | `eeae83e` | `fix(ci): configure Android NDK cross compiler` | Parsed both GitHub Actions YAML files and `git diff --check`; configure NDK clang, archiver, and Cargo target linker |
 
 ---
 
