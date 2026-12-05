@@ -122,10 +122,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
       - uses: nttld/setup-ndk@v1
         with:
           ndk-version: r26d
-      - name: Install Android NDK, Build-Tools, and cargo-apk
+      - name: Install Android SDK packages and cargo-apk
         run: |
           sdkmanager "build-tools;34.0.0" "platforms;android-34"
           cargo install --locked cargo-apk
