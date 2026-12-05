@@ -61,7 +61,8 @@ jobs:
           fi
           BUILD_NUMBER=$((BASE_BUILD + RUN_NUMBER))
           NOTES_EN="${INPUT_RELEASE_NOTES_EN:-Release ${VERSION} (build ${BUILD_NUMBER}): bug fixes and offline sync updates.}"
-          NOTES_RW="${INPUT_RELEASE_NOTES_RW:-Verisiyo ${VERSION} (build ${BUILD_NUMBER}): ibikosorwa n'imikorere myiza.}"
+          DEFAULT_NOTES_RW="Verisiyo ${VERSION} (build ${BUILD_NUMBER}): ibikosorwa n'imikorere myiza."
+          NOTES_RW="${INPUT_RELEASE_NOTES_RW:-$DEFAULT_NOTES_RW}"
           IS_MANDATORY="${INPUT_IS_MANDATORY:-false}"
           {
             echo "version_name=${VERSION#v}"
