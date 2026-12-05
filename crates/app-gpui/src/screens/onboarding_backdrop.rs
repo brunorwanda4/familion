@@ -19,8 +19,6 @@ const INNER_LINE_Y_PX: f32 = 38.0;
 const CROSSHAIR_CENTER_X_PX: f32 = 22.0;
 const CROSSHAIR_CENTER_Y_PX: f32 = 24.5;
 const CROSSHAIR_SIZE_PX: f32 = 14.0;
-const DASHED_SEGMENT_HEIGHT_PX: f32 = 128.0;
-const DASHED_SEGMENT_COUNT: usize = 10;
 
 pub struct OnboardingBackdrop;
 
@@ -116,10 +114,22 @@ impl OnboardingBackdrop {
                     .absolute()
                     .top(top_safe + px(116.0))
                     .bottom(bottom_safe + px(116.0))
-                    .left_0()
-                    .right_0()
-                    .flex()
-                    .justify_center(),
+                    .left(safe_area.left_px() + px((usable_w - rail_width) / 2.0))
+                    .w(px(1.0))
+                    .border_l_1()
+                    .border_dashed()
+                    .border_color(dashed_color),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(top_safe + px(116.0))
+                    .bottom(bottom_safe + px(116.0))
+                    .left(safe_area.left_px() + px((usable_w + rail_width) / 2.0))
+                    .w(px(1.0))
+                    .border_l_1()
+                    .border_dashed()
+                    .border_color(dashed_color),
             )
             // Top chamfer corners + connecting outer/inner horizontal rails
             .child(

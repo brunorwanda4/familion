@@ -4,12 +4,11 @@
 //! - Horizontal (`w-full`) & vertical (`h-full min-h-40`) orientations
 //! - `bg-input/50` track, `bg-primary` (`#ba181b`) active range & square `12px` thumb
 //!   with `ring-2 ring-ring/30` hover/focus ring
-//! - Built on `gpui_kit::component::slider::{Slider, SliderEvent, SliderScale, SliderState, SliderValue}`.
+//! - Built on `gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue}`.
 
+pub use gpui_kit::base::ValueMapping;
 use gpui_kit::component::StyledExt as _;
-pub use gpui_kit::component::slider::{
-    Slider as KitSlider, SliderEvent, SliderScale, SliderState, SliderValue,
-};
+pub use gpui_kit::component::slider::{Slider as KitSlider, SliderEvent, SliderState, SliderValue};
 use gpui_kit::{
     App, Entity, IntoElement, ParentElement, RenderOnce, SharedString, StyleRefinement, Styled,
     Window, div, px,

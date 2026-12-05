@@ -288,7 +288,7 @@ pub use sidebar::{
 };
 pub use skeleton::{Skeleton, skeleton};
 pub use slider::{
-    KitSlider, Slider, SliderEvent, SliderOrientation, SliderScale, SliderState, SliderValue,
+    KitSlider, Slider, SliderEvent, SliderOrientation, SliderState, SliderValue, ValueMapping,
     slider_field,
 };
 pub use spinner::{Spinner, spinner, spinner_static};

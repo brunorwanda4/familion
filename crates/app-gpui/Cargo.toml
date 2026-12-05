@@ -22,7 +22,6 @@ native = [
     "dep:umuryango-api-client",
     "dep:reqwest",
     "dep:anyhow",
-    "dep:self-replace",
     "dep:dirs",
 ]
 
@@ -47,7 +46,6 @@ umuryango-storage-local = { workspace = true, optional = true }
 umuryango-api-client = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
 anyhow = { workspace = true, optional = true }
-self-replace = { workspace = true, optional = true }
 dirs = { version = "5", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -59,6 +57,8 @@ ndk-context = "0.1.1"
 
 [build-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(target_os = "windows")'.build-dependencies]
 winres = "0.1"
 
 [dev-dependencies]
