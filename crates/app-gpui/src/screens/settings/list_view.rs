@@ -1,14 +1,15 @@
 //! Root Settings grouped vertical list matching the clean mobile-first reference design.
 
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, FontWeight, IntoElement, ParentElement, Styled, div, px};
+use gpui_kit::{Context, IntoElement, ParentElement, Styled, div, px};
 use umuryango_core_domain::models::{FamilyRole, ThemePreferenceMode};
 use umuryango_i18n::{Locale, t};
 
-use super::{settings_list_row, settings_section_label};
+use super::{settings_list_row, settings_list_row_with_leading, settings_section_label};
 use crate::RootView;
+use crate::common::avatar::normalize_avatar_url;
 use crate::common::{Avatar, AvatarSize, Button, Separator};
-use crate::components::icon::AppIcon;
+use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::state::{AppState, SettingsSubpage};
 use crate::theme::SemanticTheme;
 
@@ -59,6 +60,18 @@ pub(super) fn render(
         }
     };
 
+    let profile_leading = if normalize_avatar_url(state.user_avatar_url.as_deref()).is_some() {
+        Avatar::from_profile(
+            &state.user_name,
+            state.user_avatar_url.as_deref(),
+            AvatarSize::Sm,
+            theme,
+        )
+        .into_any_element()
+    } else {
+        app_icon(AppIcon::User, IconSize::Md, IconTone::Muted, theme).into_any_element()
+    };
+
     let unread_val = (state.unread_notifications_count > 0)
         .then(|| state.unread_notifications_count.to_string());
     let devices_val =
@@ -71,75 +84,14 @@ pub(super) fn render(
         .flex()
         .flex_col()
         .gap(px(4.0))
-        // Compact Profile Header Card
-        .child(
-            div()
-                .id("settings-profile-summary-card")
-                .w_full()
-                .px(px(14.0))
-                .py(px(12.0))
-                .mb(px(4.0))
-                .rounded(theme.radius_lg())
-                .bg(theme.bg_surface)
-                .border_1()
-                .border_color(theme.border_subtle.opacity(0.6))
-                .cursor_pointer()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(12.0))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.open_settings_subpage(SettingsSubpage::Profile, cx);
-                }))
-                .child(Avatar::from_profile(
-                    &state.user_name,
-                    state.user_avatar_url.as_deref(),
-                    AvatarSize::Lg,
-                    theme,
-                ))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.0))
-                        .child(
-                            div()
-                                .text_sm()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(theme.text_primary)
-                                .truncate()
-                                .child(if state.user_name.trim().is_empty() {
-                                    t(loc, "settings.profile_title")
-                                } else {
-                                    state.user_name.clone()
-                                }),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.text_muted)
-                                .truncate()
-                                .child(
-                                    state
-                                        .user_email
-                                        .as_deref()
-                                        .filter(|e| !e.is_empty())
-                                        .unwrap_or(&state.user_phone)
-                                        .to_string(),
-                                ),
-                        ),
-                ),
-        )
         // Account group
         .child(settings_section_label(
             t(loc, "settings.section_account"),
             theme,
         ))
-        .child(settings_list_row(
+        .child(settings_list_row_with_leading(
             "settings-row-profile",
-            AppIcon::User,
+            profile_leading,
             t(loc, "settings.profile_title"),
             profile_sub,
             None,

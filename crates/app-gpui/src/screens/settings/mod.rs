@@ -188,6 +188,26 @@ pub(super) fn settings_list_row(
     theme: &SemanticTheme,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
+    settings_list_row_with_leading(
+        id,
+        app_icon(icon, IconSize::Md, IconTone::Muted, theme).into_any_element(),
+        title,
+        subtitle,
+        right_value,
+        theme,
+        on_click,
+    )
+}
+
+pub(super) fn settings_list_row_with_leading(
+    id: impl Into<ElementId>,
+    leading: AnyElement,
+    title: String,
+    subtitle: Option<String>,
+    right_value: Option<String>,
+    theme: &SemanticTheme,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
     let hover_bg = theme.bg_surface;
 
     div()
@@ -215,12 +235,12 @@ pub(super) fn settings_list_row(
                 .gap(px(14.0))
                 .child(
                     div()
-                        .w(px(22.0))
+                        .w(px(24.0))
                         .flex()
                         .items_center()
                         .justify_center()
                         .flex_shrink_0()
-                        .child(app_icon(icon, IconSize::Md, IconTone::Muted, theme)),
+                        .child(leading),
                 )
                 .child(
                     div()
