@@ -42,8 +42,14 @@ jobs:
       - uses: actions/checkout@v4
       - id: meta
         shell: bash
+        env:
+          INPUT_VERSION_NAME: ${{ github.event.inputs.version_name }}
+          INPUT_IS_MANDATORY: ${{ github.event.inputs.is_mandatory }}
+          INPUT_RELEASE_NOTES_EN: ${{ github.event.inputs.release_notes_en }}
+          INPUT_RELEASE_NOTES_RW: ${{ github.event.inputs.release_notes_rw }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
-          VERSION="${{ github.event.inputs.version_name }}"
+          VERSION="${INPUT_VERSION_NAME}"
           if [ -z "$VERSION" ]; then
             VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
             VERSION="${VERSION:-0.1.0}"
@@ -53,15 +59,20 @@ jobs:
             RAW_BUILD="$(tr -d '[:space:]' < .build_number)"
             [[ "$RAW_BUILD" =~ ^[0-9]+$ ]] && BASE_BUILD="$RAW_BUILD"
           fi
-          BUILD_NUMBER=$((BASE_BUILD + ${{ github.run_number }}))
-          NOTES_EN="${{ github.event.inputs.release_notes_en || format('Release {0} (build {1}): bug fixes and offline sync updates.', VERSION, BUILD_NUMBER) }}"
-          NOTES_RW="${{ github.event.inputs.release_notes_rw || format('Verisiyo {0} (build {1}): ibikosorwa n'\''imikorere myiza.', VERSION, BUILD_NUMBER) }}"
+          BUILD_NUMBER=$((BASE_BUILD + RUN_NUMBER))
+          NOTES_EN="${INPUT_RELEASE_NOTES_EN:-Release ${VERSION} (build ${BUILD_NUMBER}): bug fixes and offline sync updates.}"
+          NOTES_RW="${INPUT_RELEASE_NOTES_RW:-Verisiyo ${VERSION} (build ${BUILD_NUMBER}): ibikosorwa n'imikorere myiza.}"
+          IS_MANDATORY="${INPUT_IS_MANDATORY:-false}"
           {
             echo "version_name=${VERSION#v}"
             echo "build_number=${BUILD_NUMBER}"
-            echo "is_mandatory=${{ github.event.inputs.is_mandatory || 'false' }}"
-            echo "notes_en=${NOTES_EN}"
-            echo "notes_rw=${NOTES_RW}"
+            echo "is_mandatory=${IS_MANDATORY}"
+            echo "notes_en<<__GHA_EOF__"
+            printf '%s\n' "${NOTES_EN}"
+            echo "__GHA_EOF__"
+            echo "notes_rw<<__GHA_EOF__"
+            printf '%s\n' "${NOTES_RW}"
+            echo "__GHA_EOF__"
           } >> "$GITHUB_OUTPUT"
 
   build-windows:
