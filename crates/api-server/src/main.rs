@@ -16,13 +16,25 @@ async fn main() -> std::io::Result<()> {
         .parse::<u16>()
         .unwrap_or(4433);
 
-    let database_url = env::var("DATABASE_URL").unwrap_or_else(|_| {
-        "postgres://postgres:postgres@localhost:5432/umuryango_ledger".to_string()
-    });
+    let database_url = env::var("DATABASE_URL").map_err(|_| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "DATABASE_URL must be configured",
+        )
+    })?;
 
-    let jwt_secret = env::var("JWT_SECRET").unwrap_or_else(|_| {
-        "default_super_secret_jwt_key_min_32_characters_long_for_familion".to_string()
-    });
+    let jwt_secret = env::var("JWT_SECRET").map_err(|_| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "JWT_SECRET must be configured",
+        )
+    })?;
+    if jwt_secret.trim().len() < 32 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "JWT_SECRET must be at least 32 bytes",
+        ));
+    }
 
     let public_web_url =
         env::var("PUBLIC_WEB_URL").unwrap_or_else(|_| "http://localhost:3000".to_string());
@@ -30,11 +42,14 @@ async fn main() -> std::io::Result<()> {
     let pool = PgPoolOptions::new()
         .max_connections(10)
         .connect_lazy(&database_url)
-        .expect("Failed to initialize database pool configuration");
+        .map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "DATABASE_URL is invalid")
+        })?;
 
-    if let Err(err) = run_migrations(&pool).await {
-        tracing::warn!("Database migration check failed at startup: {}", err);
-    }
+    run_migrations(&pool).await.map_err(|err| {
+        tracing::error!(error = %err, "Database migrations failed");
+        std::io::Error::other("Database migrations failed")
+    })?;
 
     let app_state = AppState::new(pool, jwt_secret, public_web_url);
 

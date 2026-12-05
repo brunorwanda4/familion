@@ -103,6 +103,16 @@ bun run build
 
 Visit [http://localhost:3000/rw](http://localhost:3000/rw) for Kinyarwanda or [http://localhost:3000/en](http://localhost:3000/en) for English.
 
+### Deploy the API to Render
+
+The repository includes a Render Blueprint (`render.yaml`) and a multi-stage `Dockerfile` for the Rust API. Before deploying:
+
+1. Push the repository to GitHub and create a Render PostgreSQL database in the same region as the API. Copy its **internal** connection string.
+2. In Render, choose **New → Blueprint**, select this repository, and apply `render.yaml`. Provide the database connection string and the report website's origin (without a trailing slash) when prompted; update `PUBLIC_WEB_URL` later if that site is not deployed yet. Let Render generate the JWT, admin, and release secrets.
+3. After the deploy succeeds, check `https://<your-api-service>.onrender.com/health`. Interactive API docs are at `/swagger-ui/`.
+
+The API applies SQLx migrations during startup and will not become healthy if the database is unreachable or migrations fail. Google sign-in additionally needs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` configured in the Render service; use `https://<your-api-service>.onrender.com/api/v1/auth/google/callback` as the callback URL. Render's free web service has ephemeral local storage, so uploaded release artifacts are not durable across deploys; use a persistent disk or external object storage before relying on artifact hosting.
+
 ---
 
 ## Localization & Domain Concepts

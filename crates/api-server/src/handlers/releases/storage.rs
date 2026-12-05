@@ -16,18 +16,10 @@ pub fn artifacts_dir() -> PathBuf {
 }
 
 pub fn verify_release_token(req: &HttpRequest) -> bool {
-    let release_token = env::var("RELEASE_TOKEN")
-        .ok()
-        .filter(|v| !v.trim().is_empty());
-    let admin_secret = env::var("ADMIN_SECRET")
-        .ok()
-        .filter(|v| !v.trim().is_empty())
-        .unwrap_or_else(|| "super_admin_secret_key_ci_cd_familion".to_string());
-
-    let expected_tokens: Vec<String> = match release_token {
-        Some(rt) => vec![rt, admin_secret],
-        None => vec![admin_secret],
-    };
+    let expected_tokens = configured_release_tokens(
+        env::var("RELEASE_TOKEN").ok(),
+        env::var("ADMIN_SECRET").ok(),
+    );
 
     if let Some(h) = req
         .headers()
@@ -58,6 +50,17 @@ pub fn verify_release_token(req: &HttpRequest) -> bool {
     }
 
     false
+}
+
+fn configured_release_tokens(
+    release_token: Option<String>,
+    admin_secret: Option<String>,
+) -> Vec<String> {
+    [release_token, admin_secret]
+        .into_iter()
+        .flatten()
+        .filter(|token| !token.trim().is_empty())
+        .collect()
 }
 
 /// Validates an artifact filename to strictly block directory traversal (`..`, `/`, `\`).
@@ -180,4 +183,25 @@ pub async fn stream_artifact_response(
         ))
         .insert_header(("Cache-Control", "public, max-age=3600"))
         .streaming(body_stream))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::configured_release_tokens;
+
+    #[test]
+    fn release_authentication_has_no_default_secret() {
+        assert!(configured_release_tokens(None, None).is_empty());
+    }
+
+    #[test]
+    fn release_authentication_uses_only_configured_secrets() {
+        assert_eq!(
+            configured_release_tokens(
+                Some("release-token".to_string()),
+                Some("admin-secret".to_string())
+            ),
+            vec!["release-token".to_string(), "admin-secret".to_string()]
+        );
+    }
 }
