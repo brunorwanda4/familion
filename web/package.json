@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "bun --bun next dev",
-    "build": "bun --bun next build",
-    "start": "bun --bun next start",
+    "dev": "node init && bun --bun next dev",
+    "build": "node init && bun --bun next build",
+    "start": "node init && bun --bun next start",
     "lint": "bun --bun next lint",
     "typecheck": "bunx tsc --noEmit",
     "test": "bun test",
