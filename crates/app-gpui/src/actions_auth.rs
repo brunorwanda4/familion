@@ -3,7 +3,7 @@
 use gpui_kit::{Context, Window};
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_core_domain::SyncStatus;
-use umuryango_core_domain::models::FamilyRole;
+use umuryango_core_domain::models::{FamilyRelationship, FamilyRole};
 use umuryango_core_domain::scope::LedgerScope;
 use umuryango_i18n::Locale;
 #[cfg(not(target_arch = "wasm32"))]
@@ -11,7 +11,9 @@ use umuryango_i18n::{Translator, terms};
 use uuid::Uuid;
 
 use crate::RootView;
-use crate::actions_auth_oauth::{normalize_rw_phone_input, validate_birth_date};
+use crate::actions_auth_oauth::{
+    normalize_registration_gender, normalize_rw_phone_input, validate_birth_date,
+};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::api_bridge::ApiBridge;
 #[cfg(not(target_arch = "wasm32"))]
@@ -22,6 +24,27 @@ use crate::state::{OnboardingStep, Screen};
 use umuryango_api_client::{
     AuthResponse, CreateFamilyRequest, JoinFamilyRequest, LoginRequest, RegisterRequest,
 };
+
+#[cfg(any(not(target_arch = "wasm32"), test))]
+pub(crate) fn resolve_post_auth_gender(
+    server_gender: Option<&str>,
+    selected_auth_gender: &str,
+    is_new_account: bool,
+) -> String {
+    let from_server = server_gender
+        .map(FamilyRelationship::normalize_gender)
+        .filter(|g| *g != "OTHER");
+    if let Some(g) = from_server {
+        return g.to_string();
+    }
+    if is_new_account {
+        let from_form = FamilyRelationship::normalize_gender(selected_auth_gender);
+        if from_form != "OTHER" {
+            return from_form.to_string();
+        }
+    }
+    "OTHER".to_string()
+}
 
 impl RootView {
     pub fn set_locale(&mut self, new_locale: Locale, cx: &mut Context<Self>) {
@@ -270,6 +293,11 @@ impl RootView {
                     Ok(snap) => {
                         this.state.apply_scope_snapshot(snap);
                         this.sync_default_wallets();
+                        if let Some(ref db_arc) = this.db
+                            && let Ok(locked) = db_arc.lock()
+                        {
+                            this.state.save_session_to_db(&locked);
+                        }
                     }
                     Err(err) => {
                         if err.is_unauthorized() {
@@ -365,8 +393,8 @@ impl RootView {
         let full_name = self.state.auth_full_name.trim().to_string();
         let password = self.state.auth_password.clone();
         let confirm = self.state.auth_confirm_password.clone();
-        #[cfg(not(target_arch = "wasm32"))]
-        let gender = self.state.auth_gender.clone();
+        let gender = normalize_registration_gender(&self.state.auth_gender);
+        self.state.auth_gender = gender.clone();
 
         if full_name.is_empty() {
             self.state
@@ -458,7 +486,7 @@ impl RootView {
         }
         #[cfg(target_arch = "wasm32")]
         {
-            let _ = phone;
+            let _ = (phone, gender);
             self.state
                 .set_toast(umuryango_i18n::t(locale, "errors.network_offline"), true);
             cx.notify();
@@ -490,18 +518,11 @@ impl RootView {
             .as_ref()
             .and_then(|u| u.phone_number.clone())
             .unwrap_or(fallback_phone);
-        let user_gender = auth
-            .user
-            .as_ref()
-            .map(|u| u.gender.trim().to_ascii_uppercase())
-            .filter(|g| !g.is_empty())
-            .unwrap_or_else(|| {
-                if is_new_account && !self.state.auth_gender.trim().is_empty() {
-                    self.state.auth_gender.trim().to_ascii_uppercase()
-                } else {
-                    "OTHER".to_string()
-                }
-            });
+        let user_gender = resolve_post_auth_gender(
+            auth.user.as_ref().map(|u| u.gender.as_str()),
+            &self.state.auth_gender,
+            is_new_account,
+        );
         let user_avatar_url = auth
             .user
             .as_ref()
@@ -528,6 +549,7 @@ impl RootView {
         self.state.auth_mode_register = false;
         self.state.auth_view_mode = AuthViewMode::Welcome;
         self.state.auth_register_step = 1;
+        self.state.auth_gender = "MALE".to_string();
         self.state.auth_terms_accepted = false;
         self.state.terms_return_screen = None;
         self.state.auth_prefs_open = false;
@@ -640,7 +662,12 @@ impl RootView {
             cx.notify();
             return;
         }
-        let Some(selected_rel) = self.state.onboarding_family_role else {
+        let allowed_roles = FamilyRelationship::for_gender(&self.state.user_gender);
+        let Some(selected_rel) = self
+            .state
+            .onboarding_family_role
+            .filter(|rel| allowed_roles.contains(rel))
+        else {
             self.state
                 .set_toast(umuryango_i18n::t(locale, "onboarding.role_required"), true);
             cx.notify();
@@ -898,5 +925,30 @@ impl RootView {
         self.persist_navigation();
         cx.notify();
         self.refresh_active_scope(cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_post_auth_gender;
+
+    #[test]
+    fn post_auth_gender_preserves_chosen_male_when_server_returns_other_on_signup() {
+        assert_eq!(
+            resolve_post_auth_gender(Some("OTHER"), "MALE", true),
+            "MALE"
+        );
+        assert_eq!(
+            resolve_post_auth_gender(Some(" "), "female", true),
+            "FEMALE"
+        );
+        assert_eq!(
+            resolve_post_auth_gender(Some("MALE"), "FEMALE", true),
+            "MALE"
+        );
+        assert_eq!(
+            resolve_post_auth_gender(Some("OTHER"), "MALE", false),
+            "OTHER"
+        );
     }
 }

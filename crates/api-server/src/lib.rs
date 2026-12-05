@@ -46,6 +46,7 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
                 web::scope("/auth")
                     .route("/register", web::post().to(handlers::auth::register))
                     .route("/login", web::post().to(handlers::auth::login))
+                    .route("/me", web::get().to(handlers::auth::get_me))
                     .route("/locale", web::patch().to(handlers::auth::update_locale))
                     .route(
                         "/check-phone",

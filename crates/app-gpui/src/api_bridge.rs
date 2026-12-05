@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use umuryango_core_domain::models::{
     FamilyMemberView, FamilyWithRole, FuturePlan, Loan, MoneyCategory, PendingFamilyInvite,
-    Project, Transaction, Wallet,
+    Project, Transaction, User, Wallet,
 };
 use umuryango_core_domain::scope::LedgerScope;
 use umuryango_i18n::Locale;
@@ -24,6 +24,7 @@ use umuryango_storage_local::{CacheRepository, LocalDatabase, SyncQueueRepositor
 #[derive(Debug, Clone)]
 pub struct ScopeSnapshot {
     pub scope: LedgerScope,
+    pub current_user: Option<User>,
     pub wallets: Vec<Wallet>,
     pub custodian_names: HashMap<Uuid, String>,
     pub categories: Vec<MoneyCategory>,
@@ -115,6 +116,7 @@ impl ApiBridge {
             let _ = SyncWorker::flush_pending_mutations(db_arc, &client).await;
         }
 
+        let current_user = client.get_me().await.ok();
         let detailed_wallets = client.list_wallets_detailed(&scope).await?;
         let mut wallets = Vec::with_capacity(detailed_wallets.len());
         let mut custodian_names = HashMap::new();
@@ -172,6 +174,7 @@ impl ApiBridge {
 
         Ok(ScopeSnapshot {
             scope,
+            current_user,
             wallets,
             custodian_names,
             categories,

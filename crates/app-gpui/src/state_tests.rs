@@ -1,5 +1,5 @@
 use super::*;
-use umuryango_core_domain::models::{CategoryKind, MoneyCategory};
+use umuryango_core_domain::models::{CategoryKind, MoneyCategory, User};
 
 #[test]
 fn test_default_state_has_no_fake_seed_data() {
@@ -138,6 +138,98 @@ fn test_session_persistence_round_trips_and_clears_user_avatar_url() {
     assert!(after_clear.restore_session_from_db(&db).is_none());
     assert_eq!(after_clear.user_gender, "OTHER");
     assert!(after_clear.user_avatar_url.is_none());
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn session_persistence_normalizes_lowercase_gender_on_save_and_restore() {
+    let db = LocalDatabase::open_in_memory().unwrap();
+    let user_id = Uuid::new_v4();
+    let state = AppState {
+        user_id,
+        user_name: "Jean".to_string(),
+        user_phone: "+250788000111".to_string(),
+        user_gender: " male ".to_string(),
+        auth_token: Some("jwt-normalize-token".to_string()),
+        is_authenticated: true,
+        ..Default::default()
+    };
+
+    state.save_session_to_db(&db);
+
+    let mut restored = AppState::default();
+    let token = restored.restore_session_from_db(&db);
+    assert_eq!(token.as_deref(), Some("jwt-normalize-token"));
+    assert_eq!(restored.user_gender, "MALE");
+}
+
+#[test]
+fn reset_session_resets_auth_gender_to_male_and_user_gender_to_other() {
+    let mut state = AppState {
+        user_gender: "FEMALE".to_string(),
+        auth_gender: "FEMALE".to_string(),
+        is_authenticated: true,
+        ..Default::default()
+    };
+
+    state.reset_session();
+
+    assert_eq!(state.auth_gender, "MALE");
+    assert_eq!(state.user_gender, "OTHER");
+    assert!(!state.is_authenticated);
+}
+
+#[test]
+fn apply_scope_snapshot_syncs_gender_and_profile_from_current_user() {
+    let user_id = Uuid::new_v4();
+    let scope = LedgerScope::Personal { user_id };
+    let mut state = AppState {
+        user_id,
+        active_scope: scope,
+        user_gender: "OTHER".to_string(),
+        is_authenticated: true,
+        ..Default::default()
+    };
+
+    let now = Utc::now();
+    let snapshot = ScopeSnapshot {
+        scope,
+        current_user: Some(User {
+            id: user_id,
+            full_name: "Jean Claude".to_string(),
+            email: None,
+            avatar_url: Some("data:image/svg+xml;utf8,<svg/>".to_string()),
+            phone: "+250788999000".to_string(),
+            phone_number: None,
+            gender: " male ".to_string(),
+            birth_date: None,
+            preferred_locale: Locale::Rw,
+            is_active: true,
+            created_at: now,
+            updated_at: now,
+        }),
+        wallets: Vec::new(),
+        custodian_names: HashMap::new(),
+        categories: Vec::new(),
+        transactions: Vec::new(),
+        projects: Vec::new(),
+        loans: Vec::new(),
+        future_plans: Vec::new(),
+        members: Vec::new(),
+        families: Vec::new(),
+        pending_invites: Vec::new(),
+        pending_sync_count: 0,
+    };
+
+    state.apply_scope_snapshot(snapshot);
+
+    assert_eq!(state.user_name, "Jean Claude");
+    assert_eq!(state.user_phone, "+250788999000");
+    assert_eq!(state.user_gender, "MALE");
+    assert_eq!(
+        state.user_avatar_url.as_deref(),
+        Some("data:image/svg+xml;utf8,<svg/>")
+    );
 }
 
 #[test]

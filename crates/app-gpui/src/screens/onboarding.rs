@@ -518,42 +518,51 @@ impl OnboardingScreen {
             umuryango_i18n::t(locale, "onboarding.create_btn")
         };
 
-        let role_items: Vec<SelectItem> = FamilyRelationship::for_gender(&state.user_gender)
+        let allowed_roles = FamilyRelationship::for_gender(&state.user_gender);
+        let selected_role = state
+            .onboarding_family_role
+            .filter(|rel| allowed_roles.contains(rel));
+        let gender_scope_key = FamilyRelationship::gender_scope_key(&state.user_gender);
+
+        let role_items: Vec<SelectItem> = allowed_roles
             .iter()
             .map(|rel| {
                 SelectItem::new(
-                    ElementId::Name(format!("onboarding-role-{}", rel.slug()).into()),
+                    ElementId::Name(
+                        format!("onboarding-role-{gender_scope_key}-{}", rel.slug()).into(),
+                    ),
                     rel.slug(),
                     umuryango_i18n::t(locale, rel.i18n_key()),
                 )
             })
             .collect();
 
-        let mut role_select = Select::new("onboarding-role-select")
-            .w_full()
-            .min_w_0()
-            .outlined(true)
-            .radius(px(CONTROL_RADIUS_PX))
-            .height_px(CONTROL_HEIGHT_PX)
-            .trigger_bg(field_bg_color(theme))
-            .border_color(field_border_color(theme, false))
-            .focus_border_color(theme.primary_hover)
-            .max_content_height(220.0)
-            .disabled(state.is_busy)
-            .placeholder(umuryango_i18n::t(
-                locale,
-                "onboarding.select_role_placeholder",
-            ))
-            .theme(theme)
-            .items(role_items)
-            .on_value_change(cx.listener(|this, val: &SharedString, _, cx| {
-                this.state.onboarding_family_role = FamilyRelationship::from_slug(val.as_ref());
-                cx.notify();
-            }));
-
-        if let Some(rel) = state.onboarding_family_role {
-            role_select = role_select.value(rel.slug());
-        }
+        let role_select = Select::new(ElementId::Name(
+            format!("onboarding-role-select-{gender_scope_key}").into(),
+        ))
+        .w_full()
+        .min_w_0()
+        .outlined(true)
+        .radius(px(CONTROL_RADIUS_PX))
+        .height_px(CONTROL_HEIGHT_PX)
+        .trigger_bg(field_bg_color(theme))
+        .border_color(field_border_color(theme, false))
+        .focus_border_color(theme.primary_hover)
+        .max_content_height(220.0)
+        .disabled(state.is_busy)
+        .placeholder(umuryango_i18n::t(
+            locale,
+            "onboarding.select_role_placeholder",
+        ))
+        .theme(theme)
+        .items(role_items)
+        .value(selected_role.map(FamilyRelationship::slug).unwrap_or(""))
+        .on_value_change(cx.listener(move |this, val: &SharedString, _, cx| {
+            let current_allowed = FamilyRelationship::for_gender(&this.state.user_gender);
+            this.state.onboarding_family_role =
+                FamilyRelationship::from_slug(val.as_ref()).filter(|r| current_allowed.contains(r));
+            cx.notify();
+        }));
 
         div()
             .id("onboarding-create-view")
@@ -858,6 +867,11 @@ mod tests {
         assert!(male.contains(&FamilyRelationship::Son));
         assert!(male.contains(&FamilyRelationship::Grandfather));
         assert!(!male.contains(&FamilyRelationship::Mother));
+        assert!(!male.contains(&FamilyRelationship::Aunt));
+        assert!(!male.contains(&FamilyRelationship::Daughter));
+        assert!(!male.contains(&FamilyRelationship::Grandmother));
+        assert!(!male.contains(&FamilyRelationship::Sister));
+        assert!(!male.contains(&FamilyRelationship::Wife));
 
         let female = FamilyRelationship::for_gender("FEMALE");
         assert_eq!(female, FamilyRelationship::FEMALE_ROLES);

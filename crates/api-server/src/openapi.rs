@@ -80,6 +80,7 @@ impl Modify for SecurityAddon {
     paths(
         auth::register,
         auth::login,
+        auth::get_me,
         auth::update_locale,
         auth_oauth::check_phone,
         auth_oauth::google_start,

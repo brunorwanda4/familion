@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use umuryango_core_domain::models::User;
 use umuryango_i18n::Locale;
 
 use crate::client::{ApiClient, ApiClientError, AuthResponse};
@@ -71,6 +72,17 @@ pub struct GooglePollResponse {
 }
 
 impl ApiClient {
+    pub async fn get_me(&self) -> Result<User, ApiClientError> {
+        let url = format!("{}{}", self.base_url, ApiEndpoints::ME);
+        let resp = self
+            .http
+            .get(&url)
+            .headers(self.build_headers(None).await)
+            .send()
+            .await?;
+        Self::handle_response(resp).await
+    }
+
     pub async fn check_phone(&self, phone: &str) -> Result<CheckPhoneResponse, ApiClientError> {
         let url = format!("{}{}", self.base_url, ApiEndpoints::CHECK_PHONE);
         let req = CheckPhoneRequest {

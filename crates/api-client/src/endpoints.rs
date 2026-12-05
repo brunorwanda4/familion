@@ -3,6 +3,7 @@ pub struct ApiEndpoints;
 impl ApiEndpoints {
     pub const LOGIN: &'static str = "/api/v1/auth/login";
     pub const REGISTER: &'static str = "/api/v1/auth/register";
+    pub const ME: &'static str = "/api/v1/auth/me";
     pub const CHECK_PHONE: &'static str = "/api/v1/auth/check-phone";
     pub const GOOGLE_START: &'static str = "/api/v1/auth/google/start";
     pub const GOOGLE_POLL: &'static str = "/api/v1/auth/google/poll";

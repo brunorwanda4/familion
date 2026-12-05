@@ -1,8 +1,8 @@
 use umuryango_core_domain::DomainError;
 use umuryango_core_domain::ledger::LedgerValidator;
-#[cfg(not(target_arch = "wasm32"))]
-use umuryango_core_domain::models::TransactionType;
 use umuryango_core_domain::models::{CategoryKind, FamilyRole, MoneyCategory, Transaction};
+#[cfg(not(target_arch = "wasm32"))]
+use umuryango_core_domain::models::{FamilyRelationship, TransactionType};
 use umuryango_core_domain::scope::LedgerScope;
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_i18n::Locale;
@@ -81,7 +81,10 @@ impl AppState {
             let _ = db.set_config(SESSION_KEY_USER_ID, &self.user_id.to_string());
             let _ = db.set_config(SESSION_KEY_USER_NAME, &self.user_name);
             let _ = db.set_config(SESSION_KEY_USER_PHONE, &self.user_phone);
-            let _ = db.set_config(SESSION_KEY_USER_GENDER, &self.user_gender);
+            let _ = db.set_config(
+                SESSION_KEY_USER_GENDER,
+                FamilyRelationship::normalize_gender(&self.user_gender),
+            );
             let _ = db.set_config(
                 SESSION_KEY_USER_AVATAR,
                 self.user_avatar_url.as_deref().unwrap_or(""),
@@ -123,8 +126,7 @@ impl AppState {
             .get_config(SESSION_KEY_USER_GENDER)
             .ok()
             .flatten()
-            .map(|s| s.trim().to_ascii_uppercase())
-            .filter(|s| !s.is_empty())
+            .map(|s| FamilyRelationship::normalize_gender(&s).to_string())
             .unwrap_or_else(|| "OTHER".to_string());
         let user_avatar_url = db
             .get_config(SESSION_KEY_USER_AVATAR)
@@ -226,6 +228,7 @@ impl AppState {
         self.auth_mode_register = false;
         self.auth_view_mode = AuthViewMode::Welcome;
         self.auth_register_step = 1;
+        self.auth_gender = "MALE".to_string();
         self.auth_terms_accepted = false;
         self.terms_return_screen = None;
         self.auth_prefs_open = false;

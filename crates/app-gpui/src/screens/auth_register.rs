@@ -9,6 +9,7 @@ use gpui_kit::{
     Animation, AnimationExt as _, Context, ElementId, FontWeight, InteractiveElement, IntoElement,
     ParentElement, SharedString, Styled, div, ease_out_quint, px,
 };
+use umuryango_core_domain::models::FamilyRelationship;
 use umuryango_i18n::{Translator, terms};
 
 use super::auth::AuthResponsiveLayout;
@@ -36,7 +37,7 @@ pub(crate) fn render_register_view(
 ) -> impl IntoElement {
     let step = state.auth_register_step.clamp(1, 3);
     let title = Translator::t(state.locale, terms::REGISTER_TITLE, None).to_uppercase();
-    let step_caption = umuryango_i18n::t_args(
+    let _step_caption = umuryango_i18n::t_args(
         state.locale,
         "auth.step_of",
         &[("step", &step.to_string()), ("total", "3")],
@@ -368,12 +369,10 @@ fn render_register_step_2(
         year_select = year_select.value(y.to_string());
     }
 
-    let selected_gender_idx = if state.auth_gender.eq_ignore_ascii_case("FEMALE") {
-        Some(1)
-    } else if state.auth_gender.eq_ignore_ascii_case("MALE") {
-        Some(0)
-    } else {
-        None
+    let selected_gender_idx = match FamilyRelationship::normalize_gender(&state.auth_gender) {
+        "FEMALE" => Some(1),
+        "MALE" => Some(0),
+        _ => None,
     };
 
     div()

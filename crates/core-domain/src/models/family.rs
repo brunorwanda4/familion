@@ -79,10 +79,26 @@ impl FamilyRelationship {
         Self::Other,
     ];
 
-    pub fn for_gender(gender: &str) -> &'static [Self] {
+    pub fn normalize_gender(gender: &str) -> &'static str {
         match gender.trim().to_ascii_uppercase().as_str() {
-            "MALE" | "M" => Self::MALE_ROLES,
-            "FEMALE" | "F" => Self::FEMALE_ROLES,
+            "MALE" | "M" => "MALE",
+            "FEMALE" | "F" => "FEMALE",
+            _ => "OTHER",
+        }
+    }
+
+    pub fn gender_scope_key(gender: &str) -> &'static str {
+        match Self::normalize_gender(gender) {
+            "MALE" => "male",
+            "FEMALE" => "female",
+            _ => "all",
+        }
+    }
+
+    pub fn for_gender(gender: &str) -> &'static [Self] {
+        match Self::normalize_gender(gender) {
+            "MALE" => Self::MALE_ROLES,
+            "FEMALE" => Self::FEMALE_ROLES,
             _ => Self::ALL_ROLES,
         }
     }
@@ -269,6 +285,12 @@ mod tests {
 
         let other = FamilyRelationship::for_gender("OTHER");
         assert_eq!(other.len(), FamilyRelationship::ALL_ROLES.len());
+
+        assert_eq!(FamilyRelationship::normalize_gender(" m "), "MALE");
+        assert_eq!(FamilyRelationship::normalize_gender("f"), "FEMALE");
+        assert_eq!(FamilyRelationship::gender_scope_key("male"), "male");
+        assert_eq!(FamilyRelationship::gender_scope_key("female"), "female");
+        assert_eq!(FamilyRelationship::gender_scope_key("other"), "all");
     }
 
     #[test]

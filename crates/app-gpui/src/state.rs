@@ -401,6 +401,27 @@ impl AppState {
         self.families = snap.families;
         self.pending_invites = snap.pending_invites;
 
+        if let Some(ref me) = snap.current_user {
+            if !me.full_name.trim().is_empty() {
+                self.user_name = me.full_name.clone();
+            }
+            if !me.phone.trim().is_empty() {
+                self.user_phone = me.phone.clone();
+            }
+            let normalized_gender = FamilyRelationship::normalize_gender(&me.gender);
+            if normalized_gender != "OTHER" || self.user_gender.trim().is_empty() {
+                self.user_gender = normalized_gender.to_string();
+            }
+            if let Some(avatar) = me
+                .avatar_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                self.user_avatar_url = Some(avatar.to_string());
+            }
+        }
+
         if let Some(avatar) = snap
             .members
             .iter()

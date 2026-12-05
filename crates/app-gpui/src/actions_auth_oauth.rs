@@ -5,9 +5,17 @@ use std::time::Duration;
 
 use chrono::{Datelike, NaiveDate, Utc};
 use gpui_kit::Context;
+use umuryango_core_domain::models::FamilyRelationship;
 
 use crate::RootView;
 use crate::state::{AuthFocusField, AuthViewMode};
+
+pub(crate) fn normalize_registration_gender(raw: &str) -> String {
+    match FamilyRelationship::normalize_gender(raw) {
+        "FEMALE" => "FEMALE".to_string(),
+        _ => "MALE".to_string(),
+    }
+}
 
 /// Returns the number of calendar days in `(year, month)` accounting for leap years.
 pub fn days_in_month(year: i32, month: u32) -> u32 {
@@ -287,9 +295,7 @@ impl RootView {
                     cx.notify();
                     return;
                 }
-                if self.state.auth_gender.trim().is_empty() {
-                    self.state.auth_gender = "MALE".to_string();
-                }
+                self.state.auth_gender = normalize_registration_gender(&self.state.auth_gender);
                 self.state.auth_register_step = 3;
                 self.state.auth_step_direction = 1;
                 self.state.auth_step_transition_id =
@@ -423,6 +429,7 @@ impl RootView {
                                     this.state.auth_birth_day = None;
                                     this.state.auth_birth_month = None;
                                     this.state.auth_birth_year = None;
+                                    this.state.auth_gender = "MALE".to_string();
                                     this.state.auth_password.clear();
                                     this.state.auth_confirm_password.clear();
                                     this.state.pending_auth_clear_passwords = true;
@@ -498,6 +505,16 @@ impl RootView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn normalizes_registration_gender_to_binary_male_or_female() {
+        assert_eq!(normalize_registration_gender("MALE"), "MALE");
+        assert_eq!(normalize_registration_gender(" m "), "MALE");
+        assert_eq!(normalize_registration_gender("OTHER"), "MALE");
+        assert_eq!(normalize_registration_gender(""), "MALE");
+        assert_eq!(normalize_registration_gender("female"), "FEMALE");
+        assert_eq!(normalize_registration_gender(" f "), "FEMALE");
+    }
 
     #[test]
     fn normalizes_rwanda_phone_formats() {

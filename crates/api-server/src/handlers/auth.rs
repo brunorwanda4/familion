@@ -7,7 +7,9 @@ use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::str::FromStr;
-use umuryango_core_domain::models::{FamilyRole, FamilyWithRole, PendingFamilyInvite, User};
+use umuryango_core_domain::models::{
+    FamilyRelationship, FamilyRole, FamilyWithRole, PendingFamilyInvite, User,
+};
 use umuryango_i18n::{Locale, Translator, terms};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -35,6 +37,10 @@ pub fn normalize_phone(raw: &str) -> String {
     } else {
         trimmed.to_string()
     }
+}
+
+pub(crate) fn normalize_user_gender(raw: Option<&str>) -> String {
+    FamilyRelationship::normalize_gender(raw.unwrap_or("")).to_string()
 }
 
 pub(crate) fn is_valid_birth_date(dob: NaiveDate, today: NaiveDate) -> bool {
@@ -267,7 +273,7 @@ pub(crate) async fn load_auth_response_for_user(
         avatar_url: user_row.avatar_url,
         phone: user_row.phone,
         phone_number,
-        gender: user_row.gender,
+        gender: normalize_user_gender(Some(&user_row.gender)),
         birth_date: user_row.birth_date,
         full_name: user_row.full_name,
         preferred_locale: user_locale,
@@ -438,7 +444,7 @@ pub async fn register(
 
     let user_id = Uuid::new_v4();
     let now = Utc::now();
-    let gender_val = payload.gender.as_deref().unwrap_or("OTHER").to_uppercase();
+    let gender_val = normalize_user_gender(payload.gender.as_deref());
     let effective_avatar = resolve_registration_avatar(
         verified_google_avatar.as_deref(),
         payload.avatar_url.as_deref(),
@@ -703,6 +709,77 @@ pub async fn login(
     Ok(HttpResponse::Ok().json(auth))
 }
 
+/// Fetch the authenticated user's profile from PostgreSQL
+#[utoipa::path(
+    get,
+    path = "/api/v1/auth/me",
+    tag = "Auth",
+    security(("bearer_auth" = [])),
+    params(
+        ("Accept-Language" = Option<String>, Header, description = "Language preference (rw or en)")
+    ),
+    responses(
+        (status = 200, description = "Authenticated user profile", body = User),
+        (status = 401, description = "Unauthorized", body = LocalizedErrorResponse),
+        (status = 500, description = "Internal server error", body = LocalizedErrorResponse)
+    )
+)]
+pub async fn get_me(
+    data: web::Data<AppState>,
+    user: AuthenticatedUser,
+) -> Result<HttpResponse, ApiError> {
+    let row = sqlx::query_as::<_, AuthUserRecord>(
+        r#"
+        SELECT id, email, avatar_url, COALESCE(phone, '') as phone, gender, birth_date, full_name,
+               preferred_locale::TEXT as preferred_locale, is_active, created_at, updated_at
+        FROM users
+        WHERE id = $1
+        "#,
+    )
+    .bind(user.user_id)
+    .fetch_optional(&data.db)
+    .await
+    .map_err(|e| ApiError::database(e, user.locale))?;
+
+    let Some(user_row) = row else {
+        let msg = Translator::t(user.locale, terms::ERR_INVALID_CREDENTIALS, None);
+        return Err(ApiError::unauthorized(msg, user.locale));
+    };
+
+    if !user_row.is_active {
+        let msg = if user.locale == Locale::Rw {
+            "Konti yawe yahagaritswe."
+        } else {
+            "Your account is disabled."
+        };
+        return Err(ApiError::forbidden(msg, user.locale));
+    }
+
+    let user_locale = Locale::from_str(&user_row.preferred_locale).unwrap_or(user.locale);
+    let phone_number = if user_row.phone.trim().is_empty() {
+        None
+    } else {
+        Some(user_row.phone.clone())
+    };
+
+    let profile = User {
+        id: user_row.id,
+        full_name: user_row.full_name,
+        email: user_row.email,
+        avatar_url: user_row.avatar_url,
+        phone: user_row.phone,
+        phone_number,
+        gender: normalize_user_gender(Some(&user_row.gender)),
+        birth_date: user_row.birth_date,
+        preferred_locale: user_locale,
+        is_active: user_row.is_active,
+        created_at: user_row.created_at,
+        updated_at: user_row.updated_at,
+    };
+
+    Ok(HttpResponse::Ok().json(profile))
+}
+
 /// Update preferred language (rw / en) for the authenticated user
 #[utoipa::path(
     put,
@@ -746,6 +823,16 @@ pub async fn update_locale(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn normalize_user_gender_handles_variants_and_whitespace() {
+        assert_eq!(normalize_user_gender(Some(" male ")), "MALE");
+        assert_eq!(normalize_user_gender(Some("m")), "MALE");
+        assert_eq!(normalize_user_gender(Some("female")), "FEMALE");
+        assert_eq!(normalize_user_gender(Some(" F ")), "FEMALE");
+        assert_eq!(normalize_user_gender(Some("")), "OTHER");
+        assert_eq!(normalize_user_gender(None), "OTHER");
+    }
 
     #[test]
     fn birth_date_validator_enforces_age_bounds() {
