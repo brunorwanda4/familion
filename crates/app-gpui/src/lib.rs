@@ -489,11 +489,12 @@ impl RootView {
     }
 
     pub fn toggle_notifications(&mut self, cx: &mut Context<Self>) {
-        self.state.toggle_notifications_drawer();
-        if self.is_mobile_viewport && self.state.show_notifications_drawer {
-            self.state.sidebar_open = false;
-        }
-        cx.notify();
+        let target = if self.state.current_screen == Screen::Notifications {
+            self.state.close_notifications_screen()
+        } else {
+            Screen::Notifications
+        };
+        self.select_screen(target, cx);
     }
 
     pub fn toggle_money_group(&mut self, cx: &mut Context<Self>) {
@@ -509,11 +510,6 @@ impl RootView {
             }
             cx.notify();
         }
-    }
-
-    pub fn close_notifications(&mut self, cx: &mut Context<Self>) {
-        self.state.show_notifications_drawer = false;
-        cx.notify();
     }
 
     pub fn mark_all_notifications_read(&mut self, cx: &mut Context<Self>) {
@@ -640,6 +636,14 @@ impl RootView {
                 screens::FuturePlansScreen::render("screen-plans", &self.state, theme, cx)
                     .into_any_element()
             }
+            Screen::Notifications => screens::NotificationsScreen::render(
+                "screen-notifications",
+                &self.state,
+                theme,
+                window,
+                cx,
+            )
+            .into_any_element(),
             Screen::Members => {
                 screens::MembersScreen::render("screen-members", &self.state, theme, cx)
                     .into_any_element()
@@ -885,17 +889,6 @@ impl Render for RootView {
                         &theme,
                         cx,
                     ))
-                    // Realtime Notifications Drawer (SheetOverlay + SheetContent)
-                    .children(if self.state.show_notifications_drawer {
-                        Some(components::NotificationsDrawer::render(
-                            "app-notifications-drawer",
-                            &self.state,
-                            &theme,
-                            cx,
-                        ))
-                    } else {
-                        None
-                    })
                     // Quick Entry Modal Dialog Overlay (DialogPortal + DialogOverlay + DialogContent)
                     .children(if self.state.show_quick_entry {
                         let wallets = self.state.active_wallets();

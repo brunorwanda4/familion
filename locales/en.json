@@ -762,7 +762,21 @@
     "app_update_mandatory": "A required update ({version}) is available. Please update now to continue.",
     "family_join_requested": "{name} requested to join {family}.",
     "family_join_approved": "Welcome! {actor} approved your request to join {family}.",
-    "family_join_declined": "{actor} declined your request to join {family}."
+    "family_join_declined": "{actor} declined your request to join {family}.",
+    "subtitle": "Recent family and account updates",
+    "filter_unread": "Unread",
+    "activity_created": "{actor} created {kind} '{target}'.",
+    "activity_updated": "{actor} updated {kind} '{target}'.",
+    "activity_removed": "{actor} removed {kind} '{target}'.",
+    "activity_joined": "{actor} joined {target}.",
+    "activity_repaid": "{actor} recorded a repayment on {kind} '{target}'.",
+    "activity_allocated": "{actor} allocated funds to {kind} '{target}'.",
+    "activity_declined": "{actor} declined {target}'s join request.",
+    "kind_project": "project",
+    "kind_loan": "loan",
+    "kind_plan": "future plan",
+    "kind_transaction": "transaction",
+    "kind_role": "member role"
   },
   "updater": {
     "update_ready": "New version ({version}) is ready. Click to restart and update.",

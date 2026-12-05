@@ -13,6 +13,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::error::{ApiError, LocalizedErrorResponse};
+use crate::handlers::notifications_helper::notify_family_activity;
 use crate::handlers::transactions::TransactionExecutionResult;
 use crate::middleware::{AuthenticatedUser, require_family_membership, set_current_user_context};
 use crate::state::AppState;
@@ -50,6 +51,7 @@ struct LockedTxRow {
     tx_type: String,
     amount: Decimal,
     currency: String,
+    category: String,
     tx_date: DateTime<Utc>,
     created_at: DateTime<Utc>,
 }
@@ -160,7 +162,7 @@ pub async fn update_transaction(
     let existing = sqlx::query_as::<_, LockedTxRow>(
         r#"
         SELECT id, scope::TEXT as scope, user_id, family_id, source_wallet_id,
-               tx_type::TEXT as tx_type, amount, currency, tx_date, created_at
+               tx_type::TEXT as tx_type, amount, currency, category, tx_date, created_at
         FROM transactions
         WHERE id = $1
         FOR UPDATE
@@ -329,6 +331,18 @@ pub async fn update_transaction(
         .await
         .map_err(|e| ApiError::database(e, loc))?;
 
+    if let LedgerScope::Family { family_id } = updated_tx.scope {
+        notify_family_activity(
+            &data,
+            family_id,
+            user.user_id,
+            "transaction_updated",
+            &updated_tx.category,
+            None,
+        )
+        .await;
+    }
+
     let src_balance = domain_wallets
         .iter()
         .find(|w| w.id == updated_tx.source_wallet_id)
@@ -381,7 +395,7 @@ pub async fn delete_transaction(
     let existing = sqlx::query_as::<_, LockedTxRow>(
         r#"
         SELECT id, scope::TEXT as scope, user_id, family_id, source_wallet_id,
-               tx_type::TEXT as tx_type, amount, currency, tx_date, created_at
+               tx_type::TEXT as tx_type, amount, currency, category, tx_date, created_at
         FROM transactions
         WHERE id = $1
         FOR UPDATE
@@ -463,6 +477,20 @@ pub async fn delete_transaction(
         .commit()
         .await
         .map_err(|e| ApiError::database(e, loc))?;
+
+    if existing.scope.eq_ignore_ascii_case("family")
+        && let Some(fid) = existing.family_id
+    {
+        notify_family_activity(
+            &data,
+            fid,
+            user.user_id,
+            "transaction_deleted",
+            &existing.category,
+            None,
+        )
+        .await;
+    }
 
     Ok(HttpResponse::Ok().json(DeleteTransactionResponse {
         deleted_id: tx_id,

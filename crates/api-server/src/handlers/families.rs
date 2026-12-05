@@ -69,11 +69,6 @@ pub struct JoinFamilyRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
-pub struct UpdateMemberRoleRequest {
-    pub role: FamilyRole,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
 pub struct InviteMemberRequest {
     #[schema(example = "+250788111222")]
     pub phone: String,
@@ -99,13 +94,6 @@ pub struct JoinFamilyResponse {
     pub family_name: String,
     pub role: FamilyRole,
     pub family: Family,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct UpdateMemberRoleResponse {
-    #[schema(example = "updated")]
-    pub status: String,
-    pub role: FamilyRole,
 }
 
 /// List all families where the authenticated user is an active member
@@ -873,6 +861,16 @@ pub async fn join_family(
         .await
         .map_err(|e| ApiError::database(e, user.locale))?;
 
+    crate::handlers::notifications_helper::notify_family_activity(
+        &data,
+        family.id,
+        user.user_id,
+        "member_joined",
+        &family.name,
+        None,
+    )
+    .await;
+
     let full_family = Family {
         id: family.id,
         name: family.name.clone(),
@@ -890,98 +888,5 @@ pub async fn join_family(
         family_name: family.name,
         role: assigned_role,
         family: full_family,
-    }))
-}
-
-/// Update member authorization role within a family (Head only)
-#[utoipa::path(
-    patch,
-    path = "/api/v1/families/{family_id}/members/{member_id}/role",
-    tag = "Families",
-    security(("bearer_auth" = [])),
-    params(
-        ("family_id" = Uuid, Path, description = "Family UUID"),
-        ("member_id" = Uuid, Path, description = "Family Member UUID"),
-        ("Accept-Language" = Option<String>, Header, description = "Language preference (rw or en)")
-    ),
-    request_body = UpdateMemberRoleRequest,
-    responses(
-        (status = 200, description = "Member role updated successfully", body = UpdateMemberRoleResponse),
-        (status = 401, description = "Unauthorized", body = LocalizedErrorResponse),
-        (status = 403, description = "Forbidden (requires Head role or attempted to demote creator)", body = LocalizedErrorResponse),
-        (status = 404, description = "Member or family not found", body = LocalizedErrorResponse),
-        (status = 500, description = "Internal server error", body = LocalizedErrorResponse)
-    )
-)]
-pub async fn update_member_role(
-    data: web::Data<AppState>,
-    user: AuthenticatedUser,
-    path: web::Path<(Uuid, Uuid)>,
-    payload: web::Json<UpdateMemberRoleRequest>,
-) -> Result<HttpResponse, ApiError> {
-    let (family_id, member_id) = path.into_inner();
-
-    // Verify caller is HEAD of this family
-    let caller_member =
-        require_family_membership(&data.db, user.user_id, family_id, user.locale).await?;
-    require_role(&caller_member, &[FamilyRole::Head], user.locale)?;
-
-    #[derive(sqlx::FromRow)]
-    struct TargetRow {
-        user_id: Uuid,
-        created_by: Uuid,
-    }
-
-    let target = sqlx::query_as::<_, TargetRow>(
-        r#"
-        SELECT fm.user_id, f.created_by
-        FROM family_members fm
-        JOIN families f ON f.id = fm.family_id
-        WHERE fm.id = $1 AND fm.family_id = $2 AND fm.is_active = TRUE
-        "#,
-    )
-    .bind(member_id)
-    .bind(family_id)
-    .fetch_optional(&data.db)
-    .await
-    .map_err(|e| ApiError::database(e, user.locale))?
-    .ok_or_else(|| ApiError::not_found(user.locale))?;
-
-    if payload.role != FamilyRole::Head {
-        crate::handlers::family_admin::validate_creator_protection(
-            target.user_id,
-            target.created_by,
-            false,
-            user.locale,
-        )?;
-    }
-
-    let role_str = match payload.role {
-        FamilyRole::Head => "head",
-        FamilyRole::Custodian => "treasurer",
-        FamilyRole::Member => "contributor",
-    };
-
-    let result = sqlx::query(
-        r#"
-        UPDATE family_members
-        SET role = $1::family_role, updated_at = NOW()
-        WHERE id = $2 AND family_id = $3 AND is_active = TRUE
-        "#,
-    )
-    .bind(role_str)
-    .bind(member_id)
-    .bind(family_id)
-    .execute(&data.db)
-    .await
-    .map_err(|e| ApiError::database(e, user.locale))?;
-
-    if result.rows_affected() == 0 {
-        return Err(ApiError::not_found(user.locale));
-    }
-
-    Ok(HttpResponse::Ok().json(UpdateMemberRoleResponse {
-        status: "updated".to_string(),
-        role: payload.role,
     }))
 }

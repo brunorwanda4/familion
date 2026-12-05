@@ -12,6 +12,10 @@ use uuid::Uuid;
 use crate::error::{ApiError, LocalizedErrorResponse};
 use crate::handlers::auth::normalize_phone;
 use crate::handlers::families::{JoinFamilyResponse, TargetFamilyRow};
+use crate::handlers::notifications_helper::{
+    fetch_actor_profile_pool, fetch_actor_profile_tx, persist_family_event_in_tx,
+    persist_user_notification_in_tx,
+};
 use crate::middleware::{AuthenticatedUser, require_family_membership, require_role};
 use crate::state::AppState;
 
@@ -101,60 +105,21 @@ pub(crate) async fn handle_invite_code_join(
     .await
     .map_err(|e| ApiError::database(e, user.locale))?;
 
-    let requester_name =
-        sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
-            .bind(user.user_id)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(|e| ApiError::database(e, user.locale))?
-            .unwrap_or_else(|| "Member".to_string());
-
-    let head_ids = sqlx::query_scalar::<_, Uuid>(
-        r#"
-        SELECT user_id
-        FROM family_members
-        WHERE family_id = $1 AND is_active = TRUE AND role::TEXT = 'head'
-        "#,
-    )
-    .bind(family.id)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(|e| ApiError::database(e, user.locale))?;
-
+    let requester = fetch_actor_profile_tx(&mut tx, user.user_id).await;
     let event = RealtimeEvent::FamilyJoinRequested {
         family_id: family.id,
         family_name: family.name.clone(),
-        requester_name,
+        requester_name: requester.full_name,
+        requester_avatar_url: requester.avatar_url,
         relationship_role: relationship_role.map(str::to_string),
     };
-    let event_json = serde_json::to_value(&event).map_err(|e| {
-        ApiError::internal(format!("Notification serialize error: {e}"), user.locale)
-    })?;
-
-    for head_id in &head_ids {
-        sqlx::query(
-            r#"
-            INSERT INTO user_notifications (id, user_id, event_json, is_read, created_at)
-            VALUES ($1, $2, $3, FALSE, $4)
-            "#,
-        )
-        .bind(Uuid::new_v4())
-        .bind(head_id)
-        .bind(&event_json)
-        .bind(now)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| ApiError::database(e, user.locale))?;
-    }
+    persist_family_event_in_tx(&mut tx, family.id, &event, None, now, user.locale).await?;
 
     tx.commit()
         .await
         .map_err(|e| ApiError::database(e, user.locale))?;
 
-    data.family_hub.broadcast(family.id, event.clone());
-    for head_id in head_ids {
-        data.family_hub.send_to_user(head_id, event.clone());
-    }
+    data.family_hub.broadcast(family.id, event);
 
     Ok(HttpResponse::Ok().json(JoinFamilyResponse {
         status: "requested".to_string(),
@@ -371,12 +336,8 @@ pub async fn accept_join_request(
     require_role(&caller, &[FamilyRole::Head], user.locale)?;
 
     let req = load_target_join_request(&data.db, family_id, request_id, user.locale).await?;
-    let actor_name = sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
-        .bind(user.user_id)
-        .fetch_optional(&data.db)
-        .await
-        .map_err(|e| ApiError::database(e, user.locale))?
-        .unwrap_or_else(|| "Family Head".to_string());
+    let actor = fetch_actor_profile_pool(&data.db, user.user_id).await;
+    let requester = fetch_actor_profile_pool(&data.db, req.user_id).await;
 
     let now = Utc::now();
     let mut tx = data
@@ -444,35 +405,38 @@ pub async fn accept_join_request(
         .await;
     }
 
-    let event = RealtimeEvent::FamilyJoinApproved {
+    let approved_event = RealtimeEvent::FamilyJoinApproved {
         family_id: req.family_id,
         family_name: req.family_name.clone(),
-        actor_name,
+        actor_name: actor.full_name,
+        actor_avatar_url: actor.avatar_url,
     };
-    let event_json = serde_json::to_value(&event).map_err(|e| {
-        ApiError::internal(format!("Notification serialize error: {e}"), user.locale)
-    })?;
+    persist_user_notification_in_tx(&mut tx, req.user_id, &approved_event, now, user.locale)
+        .await?;
 
-    sqlx::query(
-        r#"
-        INSERT INTO user_notifications (id, user_id, event_json, is_read, created_at)
-        VALUES ($1, $2, $3, FALSE, $4)
-        "#,
+    let joined_event = RealtimeEvent::FamilyActivity {
+        family_id: req.family_id,
+        activity_kind: "member_joined".to_string(),
+        target_name: req.family_name.clone(),
+        actor_name: requester.full_name,
+        actor_avatar_url: requester.avatar_url,
+    };
+    persist_family_event_in_tx(
+        &mut tx,
+        req.family_id,
+        &joined_event,
+        Some(req.user_id),
+        now,
+        user.locale,
     )
-    .bind(Uuid::new_v4())
-    .bind(req.user_id)
-    .bind(&event_json)
-    .bind(now)
-    .execute(&mut *tx)
-    .await
-    .map_err(|e| ApiError::database(e, user.locale))?;
+    .await?;
 
     tx.commit()
         .await
         .map_err(|e| ApiError::database(e, user.locale))?;
 
-    data.family_hub.send_to_user(req.user_id, event.clone());
-    data.family_hub.broadcast(req.family_id, event);
+    data.family_hub.send_to_user(req.user_id, approved_event);
+    data.family_hub.broadcast(req.family_id, joined_event);
 
     Ok(HttpResponse::Ok().json(JoinRequestActionResponse {
         status: "accepted".to_string(),
@@ -507,12 +471,8 @@ pub async fn decline_join_request(
     require_role(&caller, &[FamilyRole::Head], user.locale)?;
 
     let req = load_target_join_request(&data.db, family_id, request_id, user.locale).await?;
-    let actor_name = sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
-        .bind(user.user_id)
-        .fetch_optional(&data.db)
-        .await
-        .map_err(|e| ApiError::database(e, user.locale))?
-        .unwrap_or_else(|| "Family Head".to_string());
+    let actor = fetch_actor_profile_pool(&data.db, user.user_id).await;
+    let requester = fetch_actor_profile_pool(&data.db, req.user_id).await;
 
     let now = Utc::now();
     let mut tx = data
@@ -535,35 +495,38 @@ pub async fn decline_join_request(
     .await
     .map_err(|e| ApiError::database(e, user.locale))?;
 
-    let event = RealtimeEvent::FamilyJoinDeclined {
+    let declined_event = RealtimeEvent::FamilyJoinDeclined {
         family_id: req.family_id,
         family_name: req.family_name.clone(),
-        actor_name,
+        actor_name: actor.full_name.clone(),
+        actor_avatar_url: actor.avatar_url.clone(),
     };
-    let event_json = serde_json::to_value(&event).map_err(|e| {
-        ApiError::internal(format!("Notification serialize error: {e}"), user.locale)
-    })?;
+    persist_user_notification_in_tx(&mut tx, req.user_id, &declined_event, now, user.locale)
+        .await?;
 
-    sqlx::query(
-        r#"
-        INSERT INTO user_notifications (id, user_id, event_json, is_read, created_at)
-        VALUES ($1, $2, $3, FALSE, $4)
-        "#,
+    let activity_event = RealtimeEvent::FamilyActivity {
+        family_id: req.family_id,
+        activity_kind: "join_declined".to_string(),
+        target_name: requester.full_name,
+        actor_name: actor.full_name,
+        actor_avatar_url: actor.avatar_url,
+    };
+    persist_family_event_in_tx(
+        &mut tx,
+        req.family_id,
+        &activity_event,
+        Some(req.user_id),
+        now,
+        user.locale,
     )
-    .bind(Uuid::new_v4())
-    .bind(req.user_id)
-    .bind(&event_json)
-    .bind(now)
-    .execute(&mut *tx)
-    .await
-    .map_err(|e| ApiError::database(e, user.locale))?;
+    .await?;
 
     tx.commit()
         .await
         .map_err(|e| ApiError::database(e, user.locale))?;
 
-    data.family_hub.send_to_user(req.user_id, event.clone());
-    data.family_hub.broadcast(req.family_id, event);
+    data.family_hub.send_to_user(req.user_id, declined_event);
+    data.family_hub.broadcast(req.family_id, activity_event);
 
     Ok(HttpResponse::Ok().json(JoinRequestActionResponse {
         status: "declined".to_string(),

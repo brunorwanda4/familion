@@ -6,7 +6,7 @@ pub mod icon;
 pub mod lang_toggle;
 pub mod money;
 pub mod navbar;
-pub mod notifications_drawer;
+pub mod notification_row;
 pub mod quick_entry;
 pub mod quick_entry_inputs;
 pub mod scope_switcher;
@@ -28,7 +28,8 @@ pub use lang_toggle::LangToggle;
 #[allow(unused_imports)]
 pub use money::{MoneyCategoryForm, MoneyCategoryInputs, money_category_form};
 pub use navbar::{Navbar, NavbarInputs};
-pub use notifications_drawer::NotificationsDrawer;
+#[allow(unused_imports)]
+pub use notification_row::NotificationRow;
 #[allow(unused_imports)]
 pub use quick_entry::{QuickEntryDialog, QuickEntryForm, QuickEntryMode};
 #[allow(unused_imports)]

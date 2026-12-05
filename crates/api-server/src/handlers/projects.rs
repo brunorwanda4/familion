@@ -10,6 +10,7 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::error::{ApiError, LocalizedErrorResponse};
+use crate::handlers::notifications_helper::notify_family_activity;
 use crate::middleware::{AuthenticatedUser, require_family_membership};
 use crate::state::AppState;
 
@@ -252,6 +253,16 @@ pub async fn create_project(
     .await
     .map_err(|e| ApiError::database(e, user.locale))?;
 
+    notify_family_activity(
+        &data,
+        payload.family_id,
+        user.user_id,
+        "project_created",
+        &payload.name,
+        None,
+    )
+    .await;
+
     let project = Project {
         id: project_id,
         family_id: payload.family_id,
@@ -460,6 +471,18 @@ pub async fn create_loan(
     .await
     .map_err(|e| ApiError::database(e, user.locale))?;
 
+    if let Some(fid) = fid_opt {
+        notify_family_activity(
+            &data,
+            fid,
+            user.user_id,
+            "loan_created",
+            &payload.counterparty_name,
+            None,
+        )
+        .await;
+    }
+
     let scope = if let Some(fid) = fid_opt {
         LedgerScope::Family { family_id: fid }
     } else {
@@ -517,6 +540,7 @@ pub async fn repay_loan(
 
     #[derive(sqlx::FromRow)]
     struct LoanCheck {
+        counterparty_name: String,
         balance_remaining: Decimal,
         scope: String,
         family_id: Option<Uuid>,
@@ -524,7 +548,7 @@ pub async fn repay_loan(
     }
 
     let loan = sqlx::query_as::<_, LoanCheck>(
-        "SELECT balance_remaining, scope::TEXT as scope, family_id, user_id FROM loans WHERE id = $1",
+        "SELECT counterparty_name, balance_remaining, scope::TEXT as scope, family_id, user_id FROM loans WHERE id = $1",
     )
     .bind(loan_id)
     .fetch_optional(&data.db)
@@ -566,6 +590,20 @@ pub async fn repay_loan(
     .execute(&data.db)
     .await
     .map_err(|e| ApiError::database(e, user.locale))?;
+
+    if l.scope == "family"
+        && let Some(fid) = l.family_id
+    {
+        notify_family_activity(
+            &data,
+            fid,
+            user.user_id,
+            "loan_repaid",
+            &l.counterparty_name,
+            None,
+        )
+        .await;
+    }
 
     Ok(HttpResponse::Ok().json(RepayLoanResponse {
         status: "repayment_recorded".to_string(),
@@ -738,6 +776,18 @@ pub async fn create_plan(
     .await
     .map_err(|e| ApiError::database(e, user.locale))?;
 
+    if let Some(fid) = fid_opt {
+        notify_family_activity(
+            &data,
+            fid,
+            user.user_id,
+            "plan_created",
+            &payload.title,
+            None,
+        )
+        .await;
+    }
+
     let scope = if let Some(fid) = fid_opt {
         LedgerScope::Family { family_id: fid }
     } else {
@@ -792,6 +842,7 @@ pub async fn allocate_plan(
 
     #[derive(sqlx::FromRow)]
     struct PlanCheck {
+        title: String,
         estimated_cost: Decimal,
         scope: String,
         family_id: Option<Uuid>,
@@ -799,7 +850,7 @@ pub async fn allocate_plan(
     }
 
     let plan = sqlx::query_as::<_, PlanCheck>(
-        "SELECT estimated_cost, scope::TEXT as scope, family_id, user_id FROM future_plans WHERE id = $1",
+        "SELECT title, estimated_cost, scope::TEXT as scope, family_id, user_id FROM future_plans WHERE id = $1",
     )
     .bind(plan_id)
     .fetch_optional(&data.db)
@@ -835,6 +886,12 @@ pub async fn allocate_plan(
     .execute(&data.db)
     .await
     .map_err(|e| ApiError::database(e, user.locale))?;
+
+    if p.scope == "family"
+        && let Some(fid) = p.family_id
+    {
+        notify_family_activity(&data, fid, user.user_id, "plan_allocated", &p.title, None).await;
+    }
 
     Ok(HttpResponse::Ok().json(AllocatePlanResponse {
         status: "allocated".to_string(),

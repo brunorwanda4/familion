@@ -274,7 +274,8 @@ impl AppState {
         self.notifications.clear();
         self.unread_notifications_count = 0;
         self.shown_db_notification_ids.clear();
-        self.show_notifications_drawer = false;
+        self.notifications_return_screen = None;
+        self.notifications_unread_only = false;
         self.show_quick_entry = false;
         self.active_modal = None;
         self.active_category_dialog = None;

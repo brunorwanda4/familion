@@ -216,6 +216,20 @@ pub async fn create_category(
         _ => ApiError::database(e, user.locale),
     })?;
 
+    if row.scope_type == "family"
+        && let Some(fid) = row.family_id
+    {
+        crate::handlers::notifications_helper::notify_family_activity(
+            &data,
+            fid,
+            user.user_id,
+            "category_created",
+            &row.name,
+            None,
+        )
+        .await;
+    }
+
     Ok(HttpResponse::Created().json(row.into_domain()))
 }
 
@@ -348,6 +362,20 @@ pub async fn update_category(
         .await
         .map_err(|e| ApiError::database(e, user.locale))?;
 
+    if updated.scope_type == "family"
+        && let Some(fid) = updated.family_id
+    {
+        crate::handlers::notifications_helper::notify_family_activity(
+            &data,
+            fid,
+            user.user_id,
+            "category_updated",
+            &updated.name,
+            None,
+        )
+        .await;
+    }
+
     Ok(HttpResponse::Ok().json(updated.into_domain()))
 }
 
@@ -443,6 +471,20 @@ pub async fn delete_category(
         .execute(&data.db)
         .await
         .map_err(|e| ApiError::database(e, user.locale))?;
+
+    if existing.scope_type == "family"
+        && let Some(fid) = existing.family_id
+    {
+        crate::handlers::notifications_helper::notify_family_activity(
+            &data,
+            fid,
+            user.user_id,
+            "category_deleted",
+            &existing.name,
+            None,
+        )
+        .await;
+    }
 
     Ok(HttpResponse::Ok().json(DeleteCategoryResponse { deleted_id: cat_id }))
 }

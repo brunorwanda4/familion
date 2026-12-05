@@ -762,7 +762,21 @@
     "app_update_mandatory": "Amavugurura ategetswe ({version}) arateguwe. Vugurura ubu kugira ngo ukomeze.",
     "family_join_requested": "{name} yasabye kwinjira mu muryango wa {family}.",
     "family_join_approved": "Ikaze! {actor} yemeje ubusabe bwawe bwo kwinjira mu muryango wa {family}.",
-    "family_join_declined": "{actor} yanze ubusabe bwawe bwo kwinjira mu muryango wa {family}."
+    "family_join_declined": "{actor} yanze ubusabe bwawe bwo kwinjira mu muryango wa {family}.",
+    "subtitle": "Amakuru mashya y'umuryango n'aya konti yawe",
+    "filter_unread": "Ibitarasomwa",
+    "activity_created": "{actor} yashyizeho {kind} '{target}'.",
+    "activity_updated": "{actor} yavuguruye {kind} '{target}'.",
+    "activity_removed": "{actor} yasibye {kind} '{target}'.",
+    "activity_joined": "{actor} yinjiye mu muryango wa {target}.",
+    "activity_repaid": "{actor} yanditse ubwishyu kuri {kind} '{target}'.",
+    "activity_allocated": "{actor} yashyize amafaranga muri {kind} '{target}'.",
+    "activity_declined": "{actor} yanze ubusabe bwa {target} bwo kwinjira.",
+    "kind_project": "umushinga",
+    "kind_loan": "idini",
+    "kind_plan": "umugambi",
+    "kind_transaction": "igikorwa",
+    "kind_role": "inshingano"
   },
   "updater": {
     "update_ready": "Verisiyo nshya ({version}) yateguwe. Kanda hano uvugurure.",

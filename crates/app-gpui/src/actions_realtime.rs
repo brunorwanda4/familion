@@ -104,12 +104,8 @@ impl RootView {
                             if !this.state.is_authenticated {
                                 return false;
                             }
-                            let should_refresh = matches!(
-                                event,
-                                RealtimeEvent::FamilyJoinRequested { .. }
-                                    | RealtimeEvent::FamilyJoinApproved { .. }
-                                    | RealtimeEvent::FamilyJoinDeclined { .. }
-                            );
+                            let should_refresh =
+                                !matches!(event, RealtimeEvent::AppUpdateAvailable { .. });
                             let approved_family_id = match &event {
                                 RealtimeEvent::FamilyJoinApproved { family_id, .. } => {
                                     Some(*family_id)

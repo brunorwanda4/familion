@@ -27,6 +27,7 @@ async fn test_family_hub_broadcast_and_isolation() {
         amount: Decimal::new(75000, 0),
         currency: "RWF".to_string(),
         added_by_name: "Keza".to_string(),
+        added_by_avatar_url: None,
         source_description: "Agribusiness Dividend".to_string(),
         new_wallet_balance: Decimal::new(250000, 0),
         occurred_at: Utc::now(),
@@ -81,6 +82,7 @@ async fn test_bilingual_notifications_all_event_variants() {
         amount: Decimal::new(12000, 0),
         currency: "RWF".to_string(),
         logged_by_name: "Eric".to_string(),
+        logged_by_avatar_url: None,
         category: "Groceries".to_string(),
         new_wallet_balance: Decimal::new(88000, 0),
         occurred_at: Utc::now(),
@@ -106,6 +108,7 @@ async fn test_bilingual_notifications_all_event_variants() {
         amount: Decimal::new(100000, 0),
         currency: "RWF".to_string(),
         initiated_by_name: "Daddy".to_string(),
+        initiated_by_avatar_url: None,
         occurred_at: Utc::now(),
     };
 
@@ -126,6 +129,8 @@ async fn test_bilingual_notifications_all_event_variants() {
         family_id,
         entity_type: "Project".to_string(),
         title: "Poultry Farm Phase 1".to_string(),
+        actor_name: Some("Alice".to_string()),
+        actor_avatar_url: None,
     };
 
     let en_project = project_event.format_notification(Locale::En);
@@ -133,6 +138,23 @@ async fn test_bilingual_notifications_all_event_variants() {
 
     let rw_project = project_event.format_notification(Locale::Rw);
     assert_eq!(rw_project, "Project 'Poultry Farm Phase 1' yavuguruwe.");
+
+    // 4. FamilyActivity
+    let activity_event = RealtimeEvent::FamilyActivity {
+        family_id,
+        activity_kind: "wallet_created".to_string(),
+        target_name: "BK Reserve".to_string(),
+        actor_name: "Alice".to_string(),
+        actor_avatar_url: Some("https://example.com/alice.png".to_string()),
+    };
+    assert_eq!(
+        activity_event.format_notification(Locale::En),
+        "Alice created wallet 'BK Reserve'."
+    );
+    assert_eq!(
+        activity_event.format_notification(Locale::Rw),
+        "Alice yashyizeho konti 'BK Reserve'."
+    );
 }
 
 #[test]
@@ -144,6 +166,7 @@ fn test_realtime_event_wire_serialization() {
         amount: Decimal::new(250000, 0),
         currency: "RWF".to_string(),
         added_by_name: "Alice".to_string(),
+        added_by_avatar_url: Some("https://example.com/alice.png".to_string()),
         source_description: "Consulting".to_string(),
         new_wallet_balance: Decimal::new(1250000, 0),
         occurred_at: Utc::now(),

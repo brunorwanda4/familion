@@ -129,7 +129,7 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
                     )
                     .route(
                         "/{family_id}/members/{member_id}/role",
-                        web::patch().to(handlers::families::update_member_role),
+                        web::patch().to(handlers::family_admin::update_member_role),
                     )
                     .route(
                         "/{family_id}/members/{member_id}",

@@ -21,7 +21,6 @@ pub struct Sidebar;
 #[derive(Clone, Copy)]
 enum NavAction {
     Go(Screen),
-    Notifications,
     ToggleMoney,
 }
 
@@ -58,6 +57,7 @@ impl Sidebar {
             } else {
                 AppIcon::ChevronRight
             }),
+            None,
             theme,
             cx,
         ));
@@ -108,9 +108,10 @@ impl Sidebar {
                 "sidebar-nav-notifications".to_string(),
                 AppIcon::Bell,
                 t(loc, "nav.notifications"),
-                NavAction::Notifications,
-                false,
+                NavAction::Go(Screen::Notifications),
+                current == Screen::Notifications,
                 None,
+                (state.unread_notifications_count > 0).then_some(state.unread_notifications_count),
                 theme,
                 cx,
             ));
@@ -273,6 +274,7 @@ fn go_row(
         NavAction::Go(screen),
         current == screen,
         None,
+        None,
         theme,
         cx,
     )
@@ -285,6 +287,7 @@ fn nav_row(
     action: NavAction,
     active: bool,
     trailing: Option<AppIcon>,
+    badge_count: Option<usize>,
     theme: &SemanticTheme,
     cx: &Context<RootView>,
 ) -> impl IntoElement {
@@ -324,7 +327,6 @@ fn nav_row(
         .hover(|s| s.bg(theme.bg_surface))
         .on_click(cx.listener(move |this, _, _, cx| match action {
             NavAction::Go(screen) => this.select_screen(screen, cx),
-            NavAction::Notifications => this.toggle_notifications(cx),
             NavAction::ToggleMoney => this.toggle_money_group(cx),
         }))
         .child(
@@ -336,6 +338,26 @@ fn nav_row(
                 .child(app_icon(icon, IconSize::Md, tone, theme))
                 .child(label),
         )
+        .children(badge_count.map(|count| {
+            let txt = if count > 9 {
+                "9+".to_string()
+            } else {
+                count.to_string()
+            };
+            div()
+                .min_w(px(18.0))
+                .h(px(18.0))
+                .px(px(5.0))
+                .rounded(crate::common::PresetRadius::FULL)
+                .bg(theme.primary)
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(10.0))
+                .font_weight(FontWeight::BOLD)
+                .text_color(gpui_kit::white())
+                .child(txt)
+        }))
         .children(trailing.map(|chev| app_icon(chev, IconSize::Sm, IconTone::Muted, theme)))
 }
 

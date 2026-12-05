@@ -142,8 +142,9 @@ pub struct AppState {
     pub category_form_kind: CategoryKind,
     pub category_form_name: String,
 
-    // Realtime Notifications Drawer
-    pub show_notifications_drawer: bool,
+    // Realtime Notifications Page
+    pub notifications_return_screen: Option<Screen>,
+    pub notifications_unread_only: bool,
     pub notifications: Vec<NotificationItem>,
     pub unread_notifications_count: usize,
     pub shown_db_notification_ids: HashSet<Uuid>,
@@ -296,7 +297,8 @@ impl Default for AppState {
             category_form_kind: CategoryKind::Expense,
             category_form_name: String::new(),
 
-            show_notifications_drawer: false,
+            notifications_return_screen: None,
+            notifications_unread_only: false,
             notifications: Vec::new(),
             unread_notifications_count: 0,
             shown_db_notification_ids: HashSet::new(),
@@ -492,6 +494,9 @@ impl AppState {
         if screen == Screen::Onboarding {
             self.onboarding_step = OnboardingStep::Choose;
         }
+        if screen == Screen::Notifications && self.current_screen != Screen::Notifications {
+            self.notifications_return_screen = Some(self.current_screen);
+        }
         if screen == Screen::Settings {
             if self.current_screen != Screen::Settings {
                 self.settings_return_screen = Some(self.current_screen);
@@ -526,6 +531,17 @@ impl AppState {
             })
     }
 
+    pub fn open_notifications_screen(&mut self) {
+        self.select_screen(Screen::Notifications);
+    }
+
+    pub fn close_notifications_screen(&mut self) -> Screen {
+        self.notifications_return_screen
+            .take()
+            .filter(|s| *s != Screen::Notifications && s.requires_auth())
+            .unwrap_or(Screen::Dashboard)
+    }
+
     pub fn active_wallets(&self) -> &[Wallet] {
         &self.wallets
     }
@@ -540,6 +556,9 @@ impl AppState {
 
     pub fn switch_locale(&mut self, locale: Locale) {
         self.locale = locale;
+        for item in &mut self.notifications {
+            item.message = item.event.format_notification(locale);
+        }
     }
 
     pub fn toggle_theme(&mut self, db: Option<&LocalDatabase>) {
@@ -608,10 +627,6 @@ impl AppState {
         self.toast_message = None;
     }
 
-    pub fn toggle_notifications_drawer(&mut self) {
-        self.show_notifications_drawer = !self.show_notifications_drawer;
-    }
-
     pub fn mark_all_notifications_as_read(&mut self) {
         for n in &mut self.notifications {
             n.is_read = true;
@@ -666,6 +681,46 @@ impl AppState {
                     .clone()
                     .unwrap_or_else(|| m.full_name.clone())
             })
+    }
+
+    /// Resolves an acting member's avatar URL from current profile or cached family member lists.
+    pub fn resolve_actor_avatar(&self, actor_name: &str) -> Option<&str> {
+        let needle = actor_name.trim();
+        if needle.is_empty() {
+            return None;
+        }
+        if !self.user_name.trim().is_empty()
+            && self.user_name.trim().eq_ignore_ascii_case(needle)
+            && let Some(url) = self
+                .user_avatar_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        {
+            return Some(url);
+        }
+        for member in self
+            .family_members
+            .iter()
+            .chain(self.settings_family_members.iter())
+        {
+            let matches_full = member.full_name.trim().eq_ignore_ascii_case(needle);
+            let matches_display = member
+                .display_name
+                .as_deref()
+                .map(str::trim)
+                .is_some_and(|d| d.eq_ignore_ascii_case(needle));
+            if (matches_full || matches_display)
+                && let Some(url) = member
+                    .avatar_url
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+            {
+                return Some(url);
+            }
+        }
+        None
     }
 
     /// Process an incoming real-time event received from the WebSocket broadcast hub.

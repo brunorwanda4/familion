@@ -17,10 +17,9 @@ use crate::handlers::{
     devices,
     families::{
         self, CreateFamilyRequest, CreateFamilyResponse, FamilyMemberView, FamilyWithRole,
-        InviteMemberRequest, JoinFamilyRequest, JoinFamilyResponse, UpdateMemberRoleRequest,
-        UpdateMemberRoleResponse,
+        InviteMemberRequest, JoinFamilyRequest, JoinFamilyResponse,
     },
-    family_admin,
+    family_admin::{self, UpdateMemberRoleRequest, UpdateMemberRoleResponse},
     family_requests::{self, JoinRequestActionResponse},
     profile,
     projects::{
@@ -102,7 +101,7 @@ impl Modify for SecurityAddon {
         families::list_pending_invites,
         families::create_family,
         families::join_family,
-        families::update_member_role,
+        family_admin::update_member_role,
         family_admin::update_family,
         family_admin::remove_family_member,
         family_requests::list_my_join_requests,

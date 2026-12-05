@@ -13,6 +13,7 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::error::{ApiError, LocalizedErrorResponse};
+use crate::handlers::notifications_helper::{fetch_actor_profile_pool, notify_family_event};
 use crate::middleware::{AuthenticatedUser, require_family_membership, set_current_user_context};
 use crate::state::AppState;
 
@@ -488,12 +489,7 @@ pub async fn create_transaction(
 
     // 2. Publish RealtimeEvent to FamilyHub if this was a family transaction
     if let LedgerScope::Family { family_id } = scope {
-        let user_name =
-            sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
-                .bind(effective_user_id)
-                .fetch_one(&data.db)
-                .await
-                .unwrap_or_else(|_| "Family Member".to_string());
+        let actor = fetch_actor_profile_pool(&data.db, effective_user_id).await;
 
         let source_wallet = domain_wallets
             .iter()
@@ -514,7 +510,8 @@ pub async fn create_transaction(
                 wallet_name: source_name,
                 amount: payload.amount,
                 currency: "RWF".to_string(),
-                added_by_name: user_name,
+                added_by_name: actor.full_name,
+                added_by_avatar_url: actor.avatar_url,
                 source_description: payload
                     .description
                     .clone()
@@ -528,7 +525,8 @@ pub async fn create_transaction(
                 wallet_name: source_name,
                 amount: payload.amount,
                 currency: "RWF".to_string(),
-                logged_by_name: user_name,
+                logged_by_name: actor.full_name,
+                logged_by_avatar_url: actor.avatar_url,
                 category: payload.category.clone(),
                 new_wallet_balance: src_balance,
                 occurred_at: tx_date,
@@ -539,12 +537,13 @@ pub async fn create_transaction(
                 to_wallet_name: dest_name,
                 amount: payload.amount,
                 currency: "RWF".to_string(),
-                initiated_by_name: user_name,
+                initiated_by_name: actor.full_name,
+                initiated_by_avatar_url: actor.avatar_url,
                 occurred_at: tx_date,
             },
         };
 
-        data.family_hub.broadcast(family_id, event);
+        notify_family_event(&data, family_id, event, None).await;
     }
 
     Ok(HttpResponse::Created().json(TransactionExecutionResult {

@@ -290,6 +290,16 @@ pub async fn create_wallet(
         .await
         .map_err(|e| ApiError::database(e, user.locale))?;
 
+        crate::handlers::notifications_helper::notify_family_activity(
+            &data,
+            family_id,
+            user.user_id,
+            "wallet_created",
+            &payload.name,
+            None,
+        )
+        .await;
+
         let wallet = Wallet {
             id: wallet_id,
             scope: LedgerScope::Family { family_id },

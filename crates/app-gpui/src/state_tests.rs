@@ -289,6 +289,7 @@ fn test_apply_realtime_income_event() {
         amount: Decimal::new(50000, 0),
         currency: "RWF".to_string(),
         added_by_name: "Alice".to_string(),
+        added_by_avatar_url: None,
         source_description: "Salary".to_string(),
         new_wallet_balance: Decimal::new(70000, 0),
         occurred_at: Utc::now(),
@@ -327,6 +328,7 @@ fn merge_backend_notifications_toasts_once_and_dedupes_live_events() {
         family_id,
         family_name: "Kagame Family".to_string(),
         actor_name: "Jean".to_string(),
+        actor_avatar_url: None,
     };
     state.apply_realtime_event(live_event.clone(), None);
     assert_eq!(state.toast_id, 1);
@@ -343,6 +345,7 @@ fn merge_backend_notifications_toasts_once_and_dedupes_live_events() {
             family_id,
             family_name: "Other Family".to_string(),
             actor_name: "Paul".to_string(),
+            actor_avatar_url: None,
         },
         is_read: false,
         created_at: now + chrono::Duration::seconds(5),
@@ -370,6 +373,7 @@ fn family_join_declined_realtime_event_sets_error_toast() {
         family_id: Uuid::new_v4(),
         family_name: "Kagame Family".to_string(),
         actor_name: "Alice".to_string(),
+        actor_avatar_url: None,
     };
     state.apply_realtime_event(event, None);
     assert!(matches!(state.toast_message, Some((_, true))));
@@ -483,4 +487,81 @@ fn settings_preferences_and_device_fingerprint_persist_to_sqlite() {
     assert!(restored.notification_prefs.loan_and_handover_reminders);
     assert!(!restored.notification_prefs.update_alerts);
     assert!(restored.notification_prefs.sound_enabled);
+}
+
+#[test]
+fn resolve_actor_avatar_matches_user_and_family_members() {
+    let uid = Uuid::new_v4();
+    let other_id = Uuid::new_v4();
+    let mut state = AppState {
+        user_id: uid,
+        user_name: "Mama Keza".to_string(),
+        user_avatar_url: Some("https://cdn.example.com/mama.png".to_string()),
+        ..Default::default()
+    };
+    state.family_members.push(FamilyMemberView {
+        id: Uuid::new_v4(),
+        family_id: Uuid::new_v4(),
+        user_id: other_id,
+        full_name: "Jean Paul".to_string(),
+        display_name: Some("JP".to_string()),
+        phone: "+250788000111".to_string(),
+        relationship_role: Some("brother".to_string()),
+        avatar_url: Some("https://cdn.example.com/jp.png".to_string()),
+        role: FamilyRole::Member,
+        is_active: true,
+        joined_at: Utc::now(),
+    });
+
+    assert_eq!(
+        state.resolve_actor_avatar("mama keza"),
+        Some("https://cdn.example.com/mama.png")
+    );
+    assert_eq!(
+        state.resolve_actor_avatar("JP"),
+        Some("https://cdn.example.com/jp.png")
+    );
+    assert_eq!(state.resolve_actor_avatar("Unknown Person"), None);
+}
+
+#[test]
+fn switch_locale_retranslates_existing_notifications() {
+    let mut state = AppState {
+        locale: Locale::En,
+        ..Default::default()
+    };
+    state.apply_realtime_event(
+        RealtimeEvent::FamilyActivity {
+            family_id: Uuid::new_v4(),
+            activity_kind: "project_created".to_string(),
+            target_name: "New Roof".to_string(),
+            actor_name: "Alice".to_string(),
+            actor_avatar_url: None,
+        },
+        None,
+    );
+    assert_eq!(
+        state.notifications[0].message,
+        "Alice created project 'New Roof'."
+    );
+
+    state.switch_locale(Locale::Rw);
+    assert_eq!(
+        state.notifications[0].message,
+        "Alice yashyizeho umushinga 'New Roof'."
+    );
+}
+
+#[test]
+fn notifications_screen_remembers_and_restores_return_route() {
+    let mut state = AppState {
+        is_authenticated: true,
+        current_screen: Screen::Projects,
+        ..Default::default()
+    };
+    state.open_notifications_screen();
+    assert_eq!(state.current_screen, Screen::Notifications);
+    assert_eq!(state.notifications_return_screen, Some(Screen::Projects));
+    assert_eq!(state.close_notifications_screen(), Screen::Projects);
+    assert!(state.notifications_return_screen.is_none());
 }

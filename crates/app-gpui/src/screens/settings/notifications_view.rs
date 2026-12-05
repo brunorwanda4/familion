@@ -8,8 +8,8 @@ use crate::RootView;
 use crate::common::{
     Button, ButtonSize, Card, CardAction, CardContent, CardHeader, CardSize, CardTitle, Switch,
 };
-use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::state::AppState;
+use crate::components::notification_row::NotificationRow;
+use crate::state::{AppState, Screen};
 use crate::theme::SemanticTheme;
 
 pub(super) fn render(
@@ -137,15 +137,32 @@ pub(super) fn render(
                         .size(CardSize::Sm)
                         .action(
                             CardAction::new().child(
-                                Button::new("settings-notif-mark-read")
-                                    .outline()
-                                    .size(ButtonSize::Xs)
-                                    .label(t(loc, "notifications.mark_all_read"))
-                                    .disabled(state.unread_notifications_count == 0)
-                                    .theme(theme)
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.mark_all_notifications_read(cx);
-                                    })),
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(6.0))
+                                    .child(
+                                        Button::new("settings-notif-open-page")
+                                            .ghost()
+                                            .size(ButtonSize::Xs)
+                                            .label(t(loc, "dashboard.view_all"))
+                                            .theme(theme)
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.select_screen(Screen::Notifications, cx);
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("settings-notif-mark-read")
+                                            .outline()
+                                            .size(ButtonSize::Xs)
+                                            .label(t(loc, "notifications.mark_all_read"))
+                                            .disabled(state.unread_notifications_count == 0)
+                                            .theme(theme)
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.mark_all_notifications_read(cx);
+                                            })),
+                                    ),
                             ),
                         )
                         .theme(theme)
@@ -175,40 +192,15 @@ pub(super) fn render(
                                 .iter()
                                 .take(8)
                                 .map(|item| {
-                                    div()
-                                        .w_full()
-                                        .p(px(10.0))
-                                        .rounded(theme.radius_md())
-                                        .bg(theme.bg_canvas)
-                                        .border_1()
-                                        .border_color(if item.is_read {
-                                            theme.border_subtle.opacity(0.5)
-                                        } else {
-                                            theme.accent_primary.opacity(0.6)
-                                        })
-                                        .flex()
-                                        .flex_row()
-                                        .items_center()
-                                        .gap(px(10.0))
-                                        .child(app_icon(
-                                            AppIcon::Bell,
-                                            IconSize::Sm,
-                                            if item.is_read {
-                                                IconTone::Muted
-                                            } else {
-                                                IconTone::AccentPrimary
-                                            },
-                                            theme,
-                                        ))
-                                        .child(
-                                            div()
-                                                .flex_1()
-                                                .min_w_0()
-                                                .text_xs()
-                                                .text_color(theme.text_primary)
-                                                .child(item.message.clone()),
-                                        )
-                                        .into_any_element()
+                                    NotificationRow::render(
+                                        format!("settings-notif-row-{}", item.id),
+                                        item,
+                                        state,
+                                        true,
+                                        theme,
+                                        cx,
+                                    )
+                                    .into_any_element()
                                 })
                                 .collect()
                         }),
