@@ -119,17 +119,7 @@ impl OnboardingBackdrop {
                     .left_0()
                     .right_0()
                     .flex()
-                    .justify_center()
-                    .child(
-                        div()
-                            .w(px(rail_width))
-                            .h_full()
-                            .flex()
-                            .flex_row()
-                            .justify_between()
-                            .child(render_dashed_rail(dashed_color))
-                            .child(render_dashed_rail(dashed_color)),
-                    ),
+                    .justify_center(),
             )
             // Top chamfer corners + connecting outer/inner horizontal rails
             .child(
@@ -243,21 +233,4 @@ impl OnboardingBackdrop {
                     .right(cross_side),
             )
     }
-}
-
-fn render_dashed_rail(color: gpui_kit::Hsla) -> impl IntoElement {
-    div()
-        .w(px(2.0))
-        .h_full()
-        .overflow_hidden()
-        .flex()
-        .flex_col()
-        .children((0..DASHED_SEGMENT_COUNT).map(move |_| {
-            svg()
-                .path(AppAssets::ONBOARDING_GUIDE_DASHED_PATH)
-                .w(px(2.0))
-                .h(px(DASHED_SEGMENT_HEIGHT_PX))
-                .flex_shrink_0()
-                .text_color(color)
-        }))
 }
