@@ -155,6 +155,8 @@ jobs:
           fi
 
           cd crates/app-gpui
+          cargo build --release --target aarch64-linux-android
+          cp -R assets/mobile/mipmap-* ../../android/res/
           cargo apk build --release
           cd ../..
           RAW_APK="$(find target/release/apk -maxdepth 2 -name '*.apk' | head -n 1)"

@@ -121,6 +121,8 @@ jobs:
         run: |
           mkdir -p dist
           cd crates/app-gpui
+          cargo build --release --target aarch64-linux-android
+          cp -R assets/mobile/mipmap-* ../../android/res/
           cargo apk build --release
           cd ../..
           find target/release/apk -name "*.apk" -exec cp {} dist/familion-android.apk \;
