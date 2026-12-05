@@ -45,6 +45,29 @@ pub(crate) fn is_valid_birth_date(dob: NaiveDate, today: NaiveDate) -> bool {
     (13..=120).contains(&age)
 }
 
+pub(crate) fn resolve_registration_avatar(
+    verified_google_avatar: Option<&str>,
+    payload_avatar_url: Option<&str>,
+    user_id: Uuid,
+    gender: &str,
+    birth_date: Option<NaiveDate>,
+) -> Option<String> {
+    let existing = verified_google_avatar
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            payload_avatar_url
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        });
+
+    existing.or_else(|| {
+        crate::avatar::generate_default_avatar_uri(&user_id.to_string(), gender, birth_date)
+    })
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct RegisterPayload {
     #[schema(example = "Bruno Hapiman")]
@@ -316,20 +339,6 @@ pub async fn register(
         (None, None, None)
     };
 
-    let effective_avatar = verified_google_avatar
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .or_else(|| {
-            payload
-                .avatar_url
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_string)
-        });
-
     let effective_email = verified_google_email.or_else(|| {
         payload
             .email
@@ -430,6 +439,13 @@ pub async fn register(
     let user_id = Uuid::new_v4();
     let now = Utc::now();
     let gender_val = payload.gender.as_deref().unwrap_or("OTHER").to_uppercase();
+    let effective_avatar = resolve_registration_avatar(
+        verified_google_avatar.as_deref(),
+        payload.avatar_url.as_deref(),
+        user_id,
+        &gender_val,
+        payload.birth_date,
+    );
 
     let mut tx = data
         .db
@@ -754,5 +770,32 @@ mod tests {
             NaiveDate::from_ymd_opt(1890, 1, 1).expect("date"),
             today
         ));
+    }
+
+    #[test]
+    fn registration_avatar_preserves_google_avatar_and_generates_when_missing() {
+        let user_id = Uuid::new_v4();
+        let dob = NaiveDate::from_ymd_opt(2010, 5, 14);
+
+        let google = resolve_registration_avatar(
+            Some(" https://lh3.googleusercontent.com/a/bruno "),
+            None,
+            user_id,
+            "MALE",
+            dob,
+        );
+        assert_eq!(
+            google.as_deref(),
+            Some("https://lh3.googleusercontent.com/a/bruno")
+        );
+
+        let phone_generated = resolve_registration_avatar(None, None, user_id, "FEMALE", dob)
+            .expect("phone signup should generate default avatar");
+        assert!(phone_generated.starts_with("data:image/svg+xml;charset=utf-8,%3Csvg"));
+
+        let google_without_pic =
+            resolve_registration_avatar(Some("   "), Some(""), user_id, "MALE", dob)
+                .expect("google signup without picture should generate default avatar");
+        assert!(google_without_pic.starts_with("data:image/svg+xml;charset=utf-8,%3Csvg"));
     }
 }

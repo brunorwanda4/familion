@@ -4,12 +4,15 @@
 //! - `Avatar`: circular `rounded-full` (`Sm` `24px`, `Default` `32px`, `Lg` `40px`) with subtle `border-border`
 //! - `AvatarImage`, `AvatarFallback` (`initials_from_name`), `AvatarBadge`, `AvatarGroup`, `AvatarGroupCount`.
 
+use std::sync::Arc;
+
 use gpui_kit::base::box_shadow;
 use gpui_kit::component::StyledExt as _;
 pub use gpui_kit::component::avatar::{Avatar as KitAvatar, AvatarGroup as KitAvatarGroup};
 use gpui_kit::{
-    AnyElement, App, FontWeight, ImageSource, IntoElement, ObjectFit, ParentElement, RenderOnce,
-    SharedString, StyleRefinement, Styled, StyledImage as _, Window, div, img, px,
+    AnyElement, App, FontWeight, Image, ImageFormat, ImageSource, IntoElement, ObjectFit,
+    ParentElement, RenderOnce, SharedString, StyleRefinement, Styled, StyledImage as _, Window,
+    div, img, px,
 };
 
 use crate::common::utils::{PresetRadius, PresetTokens, StyleComposeExt};
@@ -58,6 +61,93 @@ fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
 /// Normalizes an optional avatar URL by trimming whitespace and rejecting empty strings.
 pub fn normalize_avatar_url(avatar_url: Option<&str>) -> Option<&str> {
     avatar_url.map(str::trim).filter(|s| !s.is_empty())
+}
+
+fn decode_percent_encoded_bytes(input: &str) -> Vec<u8> {
+    let raw = input.as_bytes();
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        if raw[i] == b'%'
+            && i + 2 < raw.len()
+            && let (Some(hi), Some(lo)) = (hex_nibble(raw[i + 1]), hex_nibble(raw[i + 2]))
+        {
+            out.push((hi << 4) | lo);
+            i += 3;
+            continue;
+        }
+        out.push(raw[i]);
+        i += 1;
+    }
+    out
+}
+
+fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn decode_base64_bytes(input: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(input.len() * 3 / 4);
+    let mut buf: u32 = 0;
+    let mut bits: u8 = 0;
+    for byte in input.bytes() {
+        if byte.is_ascii_whitespace() {
+            continue;
+        }
+        if byte == b'=' {
+            break;
+        }
+        let val = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        buf = (buf << 6) | u32::from(val);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((buf >> bits) & 0xff) as u8);
+        }
+    }
+    Some(out)
+}
+
+/// Decodes an inline `data:image/svg+xml` URI into raw SVG bytes for GPUI's native SVG renderer.
+pub fn decode_svg_data_uri(uri: &str) -> Option<Vec<u8>> {
+    let trimmed = uri.trim();
+    let lower_prefix = trimmed.get(..18)?.to_ascii_lowercase();
+    if lower_prefix != "data:image/svg+xml" {
+        return None;
+    }
+    let (meta, payload) = trimmed.split_once(',')?;
+    let bytes = if meta.to_ascii_lowercase().contains(";base64") {
+        decode_base64_bytes(payload)?
+    } else {
+        decode_percent_encoded_bytes(payload)
+    };
+    let text = std::str::from_utf8(&bytes).ok()?.trim_start();
+    if text.starts_with("<svg") || text.starts_with("<?xml") {
+        Some(bytes)
+    } else {
+        None
+    }
+}
+
+/// Resolves an avatar URL or `data:image/svg+xml` URI into a GPUI [`ImageSource`].
+pub fn avatar_image_source(url: &str) -> ImageSource {
+    if let Some(svg_bytes) = decode_svg_data_uri(url) {
+        ImageSource::Image(Arc::new(Image::from_bytes(ImageFormat::Svg, svg_bytes)))
+    } else {
+        ImageSource::from(url.to_string())
+    }
 }
 
 /// Extracts up to 2 uppercase initials from a person or wallet name (e.g. `"Mama Uwase"` -> `"MU"`).
@@ -123,11 +213,13 @@ impl Avatar {
     ) -> Self {
         let base = Self::new().size(size).theme(theme);
         if let Some(url) = normalize_avatar_url(avatar_url) {
-            base.child(AvatarImage::new(url.to_string()).fallback_initials(
-                initials_from_name(full_name),
-                size,
-                theme,
-            ))
+            base.child(
+                AvatarImage::new(avatar_image_source(url)).fallback_initials(
+                    initials_from_name(full_name),
+                    size,
+                    theme,
+                ),
+            )
         } else {
             base.child(
                 AvatarFallback::new(initials_from_name(full_name))
@@ -544,5 +636,29 @@ mod tests {
             normalize_avatar_url(Some("  https://lh3.googleusercontent.com/a/abc  ")),
             Some("https://lh3.googleusercontent.com/a/abc")
         );
+    }
+
+    #[test]
+    fn decodes_percent_and_base64_svg_data_uris() {
+        let percent_uri = "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3C%2Fsvg%3E";
+        let decoded = decode_svg_data_uri(percent_uri).expect("percent svg decoded");
+        assert_eq!(
+            std::str::from_utf8(&decoded).expect("utf8"),
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"
+        );
+        assert!(matches!(
+            avatar_image_source(percent_uri),
+            ImageSource::Image(img) if img.format == ImageFormat::Svg
+        ));
+
+        let b64_uri = "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=";
+        let decoded_b64 = decode_svg_data_uri(b64_uri).expect("base64 svg decoded");
+        assert_eq!(decoded_b64, b"<svg></svg>");
+
+        assert!(decode_svg_data_uri("https://lh3.googleusercontent.com/a/abc").is_none());
+        assert!(matches!(
+            avatar_image_source("https://lh3.googleusercontent.com/a/abc"),
+            ImageSource::Resource(_)
+        ));
     }
 }

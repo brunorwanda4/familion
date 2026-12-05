@@ -20,7 +20,7 @@ jsonwebtoken = { workspace = true }
 rand = { workspace = true }
 dotenvy = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
+serde_json.workspace = true
 uuid = { workspace = true }
 chrono = { workspace = true }
 rust_decimal = { workspace = true }
@@ -35,6 +35,8 @@ utoipa-swagger-ui = { workspace = true, features = ["actix-web"] }
 reqwest.workspace = true
 actix-multipart = "0.8.9"
 sha2.workspace = true
+dicebear-core = "11.2.0"
+dicebear-styles = { version = "11.2.0", features = ["jonna", "jonna-kids"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
