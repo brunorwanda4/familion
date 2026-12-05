@@ -250,7 +250,7 @@ fn build_flow_breakdown(
 fn build_money_goals(
     state: &AppState,
     total_custody: Decimal,
-    is_family: bool,
+    _is_family: bool,
     locale: Locale,
 ) -> Vec<GoalProgressItem> {
     let mut items = Vec::new();
@@ -290,41 +290,46 @@ fn build_money_goals(
         });
     }
 
-    if is_family {
-        for proj in state
-            .projects
-            .iter()
-            .filter(|p| p.status != ProjectStatus::Completed)
-        {
-            let alloc_short = format_compact_short(proj.allocated_amount);
-            let target_short = format_compact_short(proj.target_amount);
-            let pct = if proj.target_amount > Decimal::ZERO {
-                ((proj.allocated_amount * Decimal::from(100)) / proj.target_amount)
-                    .round()
-                    .to_i32()
-                    .unwrap_or(0)
-                    .clamp(0, 100)
-            } else {
-                0
-            };
-            let mut subtitle = format!("{alloc_short} / {target_short} RWF");
-            if let Some(d) = proj.target_end_date {
-                subtitle.push_str(" · ");
-                subtitle.push_str(
-                    &t(locale, "dashboard.target_date_short")
-                        .replace("{date}", &format_month_year_short(locale, d)),
-                );
-            }
-
-            items.push(GoalProgressItem {
-                id: proj.id,
-                title: proj.name.clone(),
-                subtitle,
-                pct,
-                show_pct_label: true,
-                target: GoalTarget::Project,
-            });
+    for proj in state.projects.iter().filter(|p| {
+        p.is_linked_to_savings() && !p.is_completed && p.status != ProjectStatus::Completed
+    }) {
+        let alloc_short = format_compact_short(proj.allocated_amount);
+        let target_short = format_compact_short(proj.target_amount);
+        let pct = if proj.target_amount > Decimal::ZERO {
+            ((proj.allocated_amount * Decimal::from(100)) / proj.target_amount)
+                .round()
+                .to_i32()
+                .unwrap_or(0)
+                .clamp(0, 100)
+        } else {
+            0
+        };
+        let mut subtitle = format!("{alloc_short} / {target_short} RWF");
+        if let Some(d) = proj.target_end_date {
+            subtitle.push_str(" · ");
+            subtitle.push_str(
+                &t(locale, "dashboard.target_date_short")
+                    .replace("{date}", &format_month_year_short(locale, d)),
+            );
         }
+        let wallet_name = proj
+            .linked_wallet_id
+            .map(|wid| state.wallet_name(wid))
+            .filter(|w| w != "\u{2014}");
+
+        items.push(GoalProgressItem {
+            id: proj.id,
+            title: proj.name.clone(),
+            subtitle,
+            pct,
+            show_pct_label: true,
+            target: GoalTarget::Project {
+                project_id: proj.id,
+                title: proj.name.clone(),
+                remaining: proj.remaining_amount(),
+                wallet_name,
+            },
+        });
     }
 
     items

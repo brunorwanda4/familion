@@ -2,7 +2,7 @@ use super::*;
 use chrono::TimeZone;
 use umuryango_core_domain::models::{
     FamilyJoinRequestView, FamilyMemberView, FamilyWithRole, FuturePlan, Loan, PendingFamilyInvite,
-    Project, Wallet,
+    Project, ProjectItemKind, Wallet,
 };
 use umuryango_core_domain::scope::LedgerScope;
 use uuid::Uuid;
@@ -159,7 +159,10 @@ fn family_snapshot_computes_weekly_bars_categories_loans_goals_and_members() {
     });
     state.projects.push(Project {
         id: Uuid::new_v4(),
-        family_id,
+        scope,
+        item_kind: ProjectItemKind::Savings,
+        connect_to_savings: true,
+        linked_wallet_id: None,
         name: "Household Emergency Reserve".to_string(),
         description: None,
         target_amount: Decimal::from(1_200_000),
@@ -167,6 +170,8 @@ fn family_snapshot_computes_weekly_bars_categories_loans_goals_and_members() {
         status: ProjectStatus::InProgress,
         start_date: None,
         target_end_date: NaiveDate::from_ymd_opt(2027, 3, 1),
+        assigned_to: None,
+        is_completed: false,
         created_by: actor_id,
         created_at: now,
         updated_at: now,

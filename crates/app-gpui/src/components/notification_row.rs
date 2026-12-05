@@ -44,7 +44,10 @@ pub fn notification_event_meta(event: &RealtimeEvent) -> NotificationEventMeta {
         RealtimeEvent::FamilyJoinApproved { .. } => (AppIcon::Check, IconTone::Income),
         RealtimeEvent::FamilyJoinDeclined { .. } => (AppIcon::Close, IconTone::Expense),
         RealtimeEvent::FamilyActivity { activity_kind, .. } => match activity_kind.as_str() {
-            "project_created" => (AppIcon::Projects, IconTone::AccentPrimary),
+            "project_created" | "project_allocated" | "event_created" | "task_created" => {
+                (AppIcon::Projects, IconTone::AccentPrimary)
+            }
+            "project_completed" => (AppIcon::Projects, IconTone::Income),
             "loan_created" | "loan_repaid" => (AppIcon::Loans, IconTone::AccentSecondary),
             "plan_created" | "plan_allocated" => (AppIcon::FuturePlans, IconTone::Income),
             "wallet_created" => (AppIcon::PersonalWallet, IconTone::Income),
@@ -90,7 +93,8 @@ pub fn notification_target(event: &RealtimeEvent) -> NotificationTarget {
         | RealtimeEvent::FamilyJoinApproved { .. }
         | RealtimeEvent::FamilyJoinDeclined { .. } => NotificationTarget::Screen(Screen::Members),
         RealtimeEvent::FamilyActivity { activity_kind, .. } => match activity_kind.as_str() {
-            "project_created" => NotificationTarget::Screen(Screen::Projects),
+            "project_created" | "project_allocated" | "project_completed" | "event_created"
+            | "task_created" => NotificationTarget::Screen(Screen::Projects),
             "loan_created" | "loan_repaid" => NotificationTarget::Screen(Screen::Loans),
             "plan_created" | "plan_allocated" => NotificationTarget::Screen(Screen::Plans),
             "wallet_created" => NotificationTarget::Screen(Screen::Dashboard),

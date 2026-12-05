@@ -2,6 +2,7 @@ use gpui_kit::{
     Context, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, px,
 };
+use rust_decimal::Decimal;
 use umuryango_i18n::{Locale, t};
 use uuid::Uuid;
 
@@ -16,8 +17,16 @@ use crate::theme::SemanticTheme;
 /// Navigation or modal action target when clicking `Allocate` on a goal row.
 #[derive(Debug, Clone)]
 pub enum GoalTarget {
-    FuturePlan { plan_id: Uuid, title: String },
-    Project,
+    FuturePlan {
+        plan_id: Uuid,
+        title: String,
+    },
+    Project {
+        project_id: Uuid,
+        title: String,
+        remaining: Decimal,
+        wallet_name: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -311,8 +320,22 @@ fn render_goal_row(
                                     cx,
                                 );
                             }
-                            GoalTarget::Project => {
-                                this.select_screen(Screen::Projects, cx);
+                            GoalTarget::Project {
+                                project_id,
+                                title,
+                                remaining,
+                                wallet_name,
+                            } => {
+                                this.open_modal(
+                                    ActiveModal::AllocateProject {
+                                        project_id: *project_id,
+                                        title: title.clone(),
+                                        remaining: *remaining,
+                                        wallet_name: wallet_name.clone(),
+                                    },
+                                    window,
+                                    cx,
+                                );
                             }
                         }))
                         .child(alloc_label),

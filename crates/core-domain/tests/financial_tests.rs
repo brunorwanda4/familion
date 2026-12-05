@@ -3,8 +3,8 @@ use rust_decimal::Decimal;
 use umuryango_core_domain::DomainError;
 use umuryango_core_domain::ledger::LedgerValidator;
 use umuryango_core_domain::models::{
-    FamilyRole, FuturePlan, Loan, LoanDirection, LoanStatus, Project, ProjectStatus, Transaction,
-    TransactionType, Wallet, WalletChannel,
+    FamilyRole, FuturePlan, Loan, LoanDirection, LoanStatus, Project, ProjectItemKind,
+    ProjectStatus, Transaction, TransactionType, Wallet, WalletChannel,
 };
 use umuryango_core_domain::reporting::{LocalizedExporter, generate_mothers_report};
 use umuryango_core_domain::scope::LedgerScope;
@@ -329,9 +329,14 @@ fn test_mothers_report_calculation_accuracy() {
 
     let projects = vec![Project {
         id: Uuid::new_v4(),
-        family_id,
+        scope,
         name: "Roof Renovation".to_string(),
         description: Some("Fixing homestead roof".to_string()),
+        item_kind: ProjectItemKind::Savings,
+        connect_to_savings: true,
+        linked_wallet_id: None,
+        assigned_to: None,
+        is_completed: false,
         target_amount: Decimal::new(1000000, 0),
         allocated_amount: Decimal::new(250000, 0),
         status: ProjectStatus::InProgress,

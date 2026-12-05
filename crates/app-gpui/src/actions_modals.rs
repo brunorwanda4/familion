@@ -5,29 +5,19 @@ use std::str::FromStr;
 use chrono::Utc;
 use gpui_kit::{Context, Window};
 use rust_decimal::Decimal;
-use umuryango_core_domain::models::{FamilyRole, RecurringRule, TransactionType};
+use umuryango_core_domain::models::{FamilyRole, ProjectItemKind, RecurringRule, TransactionType};
 use uuid::Uuid;
 
 use crate::RootView;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::actions_auth_oauth::normalize_rw_phone_input;
-use crate::state::{ActiveModal, EntityFormState};
+use crate::state::{ActiveModal, EntityFormState, ProjectsFilter};
 
 #[cfg(not(target_arch = "wasm32"))]
-use umuryango_api_client::{
-    CreateLoanRequest, CreatePlanRequest, CreateProjectRequest, CreateWalletRequest,
-};
+use umuryango_api_client::{CreateLoanRequest, CreatePlanRequest, CreateWalletRequest};
 
 impl RootView {
     pub fn open_modal(&mut self, modal: ActiveModal, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(modal, ActiveModal::AddProject) && !self.state.active_scope.is_family() {
-            self.state.set_toast(
-                umuryango_i18n::t(self.state.locale, "projects.family_scope_required"),
-                true,
-            );
-            cx.notify();
-            return;
-        }
         if matches!(modal, ActiveModal::AddWallet) && !self.state.can_create_wallet() {
             self.state.set_toast(
                 umuryango_i18n::t(self.state.locale, "wallets.admin_only_create_wallet"),
@@ -41,7 +31,16 @@ impl RootView {
         } else {
             self.state.family_members.first().map(|m| m.user_id)
         };
+        let default_project_kind = match self.state.projects_filter {
+            ProjectsFilter::Events => ProjectItemKind::Event,
+            ProjectsFilter::Tasks => ProjectItemKind::Task,
+            ProjectsFilter::All | ProjectsFilter::Savings => ProjectItemKind::Savings,
+        };
+        let default_connect_savings = default_project_kind == ProjectItemKind::Savings;
+
         self.state.entity_form = EntityFormState {
+            project_kind: default_project_kind,
+            project_connect_savings: default_connect_savings,
             wallet_custodian_id: default_custodian,
             recurring_wallet_id: self
                 .state
@@ -74,61 +73,72 @@ impl RootView {
         let primary = form.primary_text.trim().to_string();
         let secondary = opt_non_empty(&form.secondary_text);
 
-        if matches!(modal, ActiveModal::AddRecurring) {
-            if primary.is_empty() {
+        match modal {
+            ActiveModal::AddProject => {
+                self.submit_create_project_modal(cx);
+                return;
+            }
+            ActiveModal::AllocateProject { project_id, .. } => {
+                self.submit_allocate_project_modal(project_id, cx);
+                return;
+            }
+            ActiveModal::AddRecurring => {
+                if primary.is_empty() {
+                    self.state.set_toast(
+                        umuryango_i18n::t(locale, "money_page.recurring_title_required"),
+                        true,
+                    );
+                    cx.notify();
+                    return;
+                }
+                let Ok(amount) = parse_positive_amount(&form.amount_text) else {
+                    self.state
+                        .set_toast(umuryango_i18n::t(locale, "errors.invalid_amount"), true);
+                    cx.notify();
+                    return;
+                };
+                let wallet_id = form
+                    .recurring_wallet_id
+                    .filter(|id| self.state.wallets.iter().any(|w| w.id == *id))
+                    .or_else(|| self.state.active_wallets().first().map(|w| w.id))
+                    .or_else(|| self.state.wallets.first().map(|w| w.id));
+                let category = secondary.unwrap_or_else(|| {
+                    if form.recurring_tx_type == TransactionType::Income {
+                        "Salary".to_string()
+                    } else {
+                        "General".to_string()
+                    }
+                });
+                let now = Utc::now();
+                let rule = RecurringRule {
+                    id: Uuid::new_v4(),
+                    scope,
+                    tx_type: form.recurring_tx_type,
+                    title: primary,
+                    amount,
+                    category,
+                    wallet_id,
+                    frequency: form.recurring_frequency,
+                    next_due_date: now.date_naive(),
+                    is_active: true,
+                    created_at: now,
+                    updated_at: now,
+                };
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(db_lock) = self.db.as_ref().and_then(|d| d.lock().ok()) {
+                    let repo = crate::db_facade::RecurringRepository::new(&db_lock);
+                    let _ = repo.save_recurring_rule(&rule);
+                }
+                self.state.recurring_rules.insert(0, rule);
+                self.state.active_modal = None;
                 self.state.set_toast(
-                    umuryango_i18n::t(locale, "money_page.recurring_title_required"),
-                    true,
+                    umuryango_i18n::t(locale, "money_page.recurring_created_toast"),
+                    false,
                 );
                 cx.notify();
                 return;
             }
-            let Ok(amount) = parse_positive_amount(&form.amount_text) else {
-                self.state
-                    .set_toast(umuryango_i18n::t(locale, "errors.invalid_amount"), true);
-                cx.notify();
-                return;
-            };
-            let wallet_id = form
-                .recurring_wallet_id
-                .filter(|id| self.state.wallets.iter().any(|w| w.id == *id))
-                .or_else(|| self.state.active_wallets().first().map(|w| w.id))
-                .or_else(|| self.state.wallets.first().map(|w| w.id));
-            let category = secondary.unwrap_or_else(|| {
-                if form.recurring_tx_type == TransactionType::Income {
-                    "Salary".to_string()
-                } else {
-                    "General".to_string()
-                }
-            });
-            let now = Utc::now();
-            let rule = RecurringRule {
-                id: Uuid::new_v4(),
-                scope,
-                tx_type: form.recurring_tx_type,
-                title: primary,
-                amount,
-                category,
-                wallet_id,
-                frequency: form.recurring_frequency,
-                next_due_date: now.date_naive(),
-                is_active: true,
-                created_at: now,
-                updated_at: now,
-            };
-            #[cfg(not(target_arch = "wasm32"))]
-            if let Some(db_lock) = self.db.as_ref().and_then(|d| d.lock().ok()) {
-                let repo = crate::db_facade::RecurringRepository::new(&db_lock);
-                let _ = repo.save_recurring_rule(&rule);
-            }
-            self.state.recurring_rules.insert(0, rule);
-            self.state.active_modal = None;
-            self.state.set_toast(
-                umuryango_i18n::t(locale, "money_page.recurring_created_toast"),
-                false,
-            );
-            cx.notify();
-            return;
+            _ => {}
         }
 
         #[cfg(not(target_arch = "wasm32"))]
@@ -213,43 +223,6 @@ impl RootView {
                     });
                 })
                 .detach();
-            }
-            ActiveModal::AddProject => {
-                let Some(family_id) = scope.family_id() else {
-                    self.state.set_toast(
-                        umuryango_i18n::t(locale, "projects.family_scope_required"),
-                        true,
-                    );
-                    cx.notify();
-                    return;
-                };
-                if primary.is_empty() {
-                    self.state
-                        .set_toast(umuryango_i18n::t(locale, "projects.name_required"), true);
-                    cx.notify();
-                    return;
-                }
-                let Ok(target_amount) = parse_positive_amount(&form.amount_text) else {
-                    self.state
-                        .set_toast(umuryango_i18n::t(locale, "errors.invalid_amount"), true);
-                    cx.notify();
-                    return;
-                };
-                let req = CreateProjectRequest {
-                    family_id,
-                    name: primary,
-                    description: secondary,
-                    target_amount,
-                    start_date: None,
-                    target_end_date: None,
-                };
-                let client = self.api.client.clone();
-                self.run_modal_mutation(
-                    "projects.project_created",
-                    self.api
-                        .run(async move { client.create_project(&req).await.map(|_| ()) }),
-                    cx,
-                );
             }
             ActiveModal::AddLoan => {
                 if primary.is_empty() {
@@ -380,7 +353,11 @@ impl RootView {
                     cx,
                 );
             }
-            ActiveModal::AddRecurring => unreachable!("handled above"),
+            ActiveModal::AddProject
+            | ActiveModal::AllocateProject { .. }
+            | ActiveModal::AddRecurring => {
+                unreachable!("handled above")
+            }
         }
 
         #[cfg(target_arch = "wasm32")]

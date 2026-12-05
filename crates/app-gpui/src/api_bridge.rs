@@ -18,7 +18,9 @@ use std::sync::{Arc, Mutex};
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_api_client::{ApiClient, ApiClientError};
 #[cfg(not(target_arch = "wasm32"))]
-use umuryango_storage_local::{CacheRepository, LocalDatabase, SyncQueueRepository, SyncWorker};
+use umuryango_storage_local::{
+    CacheRepository, LocalDatabase, ProjectRepository, SyncQueueRepository, SyncWorker,
+};
 
 /// Full authoritative snapshot fetched from PostgreSQL for a single scope.
 #[derive(Debug, Clone)]
@@ -135,6 +137,7 @@ impl ApiBridge {
 
         let categories = client.list_categories(&scope).await.unwrap_or_default();
         let transactions = client.list_transactions(&scope).await?;
+        let projects = client.list_projects(&scope).await?;
         let loans = client.list_loans(&scope).await?;
         let future_plans = client.list_plans(&scope).await?;
         let families = client.list_families().await.unwrap_or_default();
@@ -142,17 +145,16 @@ impl ApiBridge {
         let my_join_requests = client.list_my_join_requests().await.unwrap_or_default();
         let notifications = client.list_notifications().await.unwrap_or_default();
 
-        let (projects, members, family_join_requests) = match scope {
+        let (members, family_join_requests) = match scope {
             LedgerScope::Family { family_id } => {
-                let p = client.list_projects(Some(family_id)).await?;
                 let m = client.list_family_members(family_id).await?;
                 let r = client
                     .list_family_join_requests(family_id)
                     .await
                     .unwrap_or_default();
-                (p, m, r)
+                (m, r)
             }
-            LedgerScope::Personal { .. } => (Vec::new(), Vec::new(), Vec::new()),
+            LedgerScope::Personal { .. } => (Vec::new(), Vec::new()),
         };
 
         let mut pending_sync_count = 0;
@@ -160,6 +162,7 @@ impl ApiBridge {
             && let Ok(locked) = db_arc.lock()
         {
             let repo = CacheRepository::new(&locked);
+            let project_repo = ProjectRepository::new(&locked);
             for w in &wallets {
                 let _ = repo.upsert_wallet(w);
             }
@@ -170,7 +173,7 @@ impl ApiBridge {
                 let _ = repo.save_transaction(tx);
             }
             for p in &projects {
-                let _ = repo.save_project(p);
+                let _ = project_repo.save_project(p);
             }
             for l in &loans {
                 let _ = repo.save_loan(l);

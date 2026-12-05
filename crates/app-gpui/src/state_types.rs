@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use umuryango_core_domain::models::{
-    FamilyRole, LoanDirection, RecurringFrequency, TransactionType, WalletChannel,
+    FamilyRole, LoanDirection, ProjectItemKind, RecurringFrequency, TransactionType, WalletChannel,
 };
 use umuryango_core_domain::realtime::RealtimeEvent;
 use umuryango_i18n::{Locale, Translator, terms};
@@ -83,6 +83,35 @@ impl CommitSubTab {
             1 => Self::Handovers,
             2 => Self::Recurring,
             _ => Self::Loans,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ProjectsFilter {
+    #[default]
+    All,
+    Savings,
+    Events,
+    Tasks,
+}
+
+impl ProjectsFilter {
+    pub const fn to_index(self) -> usize {
+        match self {
+            Self::All => 0,
+            Self::Savings => 1,
+            Self::Events => 2,
+            Self::Tasks => 3,
+        }
+    }
+
+    pub const fn from_index(index: usize) -> Self {
+        match index {
+            1 => Self::Savings,
+            2 => Self::Events,
+            3 => Self::Tasks,
+            _ => Self::All,
         }
     }
 }
@@ -176,6 +205,12 @@ impl Screen {
 pub enum ActiveModal {
     AddWallet,
     AddProject,
+    AllocateProject {
+        project_id: Uuid,
+        title: String,
+        remaining: Decimal,
+        wallet_name: Option<String>,
+    },
     AddLoan,
     RepayLoan {
         loan_id: Uuid,
@@ -196,6 +231,11 @@ pub struct EntityFormState {
     pub primary_text: String,
     pub secondary_text: String,
     pub amount_text: String,
+    pub date_text: String,
+    pub project_kind: ProjectItemKind,
+    pub project_connect_savings: bool,
+    pub project_wallet_id: Option<Uuid>,
+    pub project_assigned_to: Option<Uuid>,
     pub wallet_channel: WalletChannel,
     pub wallet_custodian_id: Option<Uuid>,
     pub loan_direction: LoanDirection,
@@ -211,6 +251,11 @@ impl Default for EntityFormState {
             primary_text: String::new(),
             secondary_text: String::new(),
             amount_text: String::new(),
+            date_text: String::new(),
+            project_kind: ProjectItemKind::Savings,
+            project_connect_savings: true,
+            project_wallet_id: None,
+            project_assigned_to: None,
             wallet_channel: WalletChannel::MobileMoney,
             wallet_custodian_id: None,
             loan_direction: LoanDirection::Lent,

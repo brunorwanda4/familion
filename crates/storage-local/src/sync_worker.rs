@@ -11,6 +11,7 @@ use umuryango_core_domain::scope::LedgerScope;
 
 use crate::cache_repo::CacheRepository;
 use crate::db::LocalDatabase;
+use crate::project_repo::ProjectRepository;
 use crate::sync_queue::{QueuedMutation, SyncMutation, SyncQueueRepository};
 
 pub struct SyncWorkerHandle {
@@ -369,11 +370,9 @@ impl SyncWorker {
             }
         }
 
-        if let LedgerScope::Family { family_id } = scope
-            && let Ok(projects) = client.list_projects(Some(*family_id)).await
-        {
+        if let Ok(projects) = client.list_projects(scope).await {
             let locked = db.lock().unwrap();
-            let repo = CacheRepository::new(&locked);
+            let repo = ProjectRepository::new(&locked);
             for p in projects {
                 let _ = repo.save_project(&p);
             }

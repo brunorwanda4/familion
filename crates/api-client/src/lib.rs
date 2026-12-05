@@ -12,11 +12,12 @@ pub use auth::{
 };
 pub use client::{ApiClient, ApiClientError, FamilionApiClient};
 pub use dto::{
-    AuthResponse, CreateCategoryRequest, CreateFamilyRequest, CreateFamilyResponse,
-    CreateLoanRequest, CreatePlanRequest, CreateProjectRequest, CreateTransactionRequest,
-    CreateWalletRequest, CustodyWalletView, DeleteTransactionResponse, JoinFamilyRequest,
-    JoinFamilyResponse, LoginRequest, RegisterRequest, ShareLinkResponse,
-    TransactionExecutionResult, UpdateCategoryRequest, UpdateTransactionRequest,
+    AllocateProjectRequest, AuthResponse, CreateCategoryRequest, CreateFamilyRequest,
+    CreateFamilyResponse, CreateLoanRequest, CreatePlanRequest, CreateProjectRequest,
+    CreateTransactionRequest, CreateWalletRequest, CustodyWalletView, DeleteTransactionResponse,
+    JoinFamilyRequest, JoinFamilyResponse, LoginRequest, RegisterRequest, ShareLinkResponse,
+    ToggleProjectRequest, TransactionExecutionResult, UpdateCategoryRequest,
+    UpdateTransactionRequest,
 };
 pub use endpoints::ApiEndpoints;
 pub use realtime::{RealtimeClient, RealtimeEvent, RealtimeHandle};

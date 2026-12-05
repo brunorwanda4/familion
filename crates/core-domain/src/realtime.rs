@@ -283,6 +283,22 @@ fn format_family_activity(
             "notifications.activity_created",
             Translator::t(locale, "notifications.kind_project", None),
         ),
+        "event_created" => (
+            "notifications.activity_created",
+            Translator::t(locale, "notifications.kind_event", None),
+        ),
+        "task_created" => (
+            "notifications.activity_created",
+            Translator::t(locale, "notifications.kind_task", None),
+        ),
+        "project_allocated" => (
+            "notifications.activity_allocated",
+            Translator::t(locale, "notifications.kind_project", None),
+        ),
+        "project_completed" => (
+            "notifications.activity_completed",
+            Translator::t(locale, "notifications.kind_task", None),
+        ),
         "loan_created" => (
             "notifications.activity_created",
             Translator::t(locale, "notifications.kind_loan", None),

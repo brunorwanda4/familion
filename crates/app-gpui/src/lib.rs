@@ -4,6 +4,7 @@ mod actions_family_requests;
 mod actions_ledger;
 mod actions_modals;
 mod actions_money;
+mod actions_projects;
 mod actions_realtime;
 mod actions_settings;
 mod actions_settings_extra;
@@ -627,7 +628,7 @@ impl RootView {
                     .into_any_element()
             }
             Screen::Projects => {
-                screens::ProjectsScreen::render("screen-projects", &self.state, theme, cx)
+                screens::ProjectsScreen::render("screen-projects", &self.state, theme, window, cx)
                     .into_any_element()
             }
             Screen::Loans => screens::LoansScreen::render("screen-loans", &self.state, theme, cx)

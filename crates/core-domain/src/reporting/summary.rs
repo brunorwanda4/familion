@@ -102,16 +102,12 @@ pub fn generate_mothers_report(
     // 3. Opening balance = closing - income + expenses
     let opening_balance = closing_balance - total_income + total_expenses;
 
-    // 4. Filter active projects (if family scope)
-    let active_projects = if let LedgerScope::Family { family_id } = scope {
-        projects
-            .iter()
-            .filter(|p| p.family_id == family_id && p.status.is_active())
-            .cloned()
-            .collect()
-    } else {
-        Vec::new()
-    };
+    // 4. Filter active savings-linked projects in this scope
+    let active_projects = projects
+        .iter()
+        .filter(|p| p.scope == scope && p.is_linked_to_savings() && p.status.is_active())
+        .cloned()
+        .collect();
 
     // 5. Filter active loans
     let open_loans = loans

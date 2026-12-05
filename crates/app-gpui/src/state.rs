@@ -78,6 +78,7 @@ pub struct AppState {
     pub dashboard_tx_filter: DashboardTxFilter,
     pub money_tab: MoneyTab,
     pub commit_sub_tab: CommitSubTab,
+    pub projects_filter: ProjectsFilter,
     pub money_cashflow_filter: MoneyCashflowFilter,
     pub money_loan_filter: MoneyLoanFilter,
     pub money_recurring_filter: MoneyRecurringFilter,
@@ -234,6 +235,7 @@ impl Default for AppState {
             dashboard_tx_filter: DashboardTxFilter::All,
             money_tab: MoneyTab::Overview,
             commit_sub_tab: CommitSubTab::Loans,
+            projects_filter: ProjectsFilter::All,
             money_cashflow_filter: MoneyCashflowFilter::All,
             money_loan_filter: MoneyLoanFilter::All,
             money_recurring_filter: MoneyRecurringFilter::All,
@@ -459,6 +461,7 @@ impl AppState {
         self.dashboard_tx_filter = DashboardTxFilter::All;
         self.money_tab = MoneyTab::Overview;
         self.commit_sub_tab = CommitSubTab::Loans;
+        self.projects_filter = ProjectsFilter::All;
         self.money_cashflow_filter = MoneyCashflowFilter::All;
         self.money_loan_filter = MoneyLoanFilter::All;
         self.money_recurring_filter = MoneyRecurringFilter::All;
@@ -665,7 +668,7 @@ impl AppState {
             .iter()
             .find(|w| w.id == wallet_id)
             .map(|w| w.name.clone())
-            .unwrap_or_else(|| "â€”".to_string())
+            .unwrap_or_else(|| "\u{2014}".to_string())
     }
 
     /// Resolves a user ID to a real member name (or current user's name).
@@ -787,7 +790,11 @@ impl AppState {
     }
 
     pub fn active_projects_budget(&self) -> Decimal {
-        self.projects.iter().map(|p| p.target_amount).sum()
+        self.projects
+            .iter()
+            .filter(|p| p.is_linked_to_savings())
+            .map(|p| p.target_amount)
+            .sum()
     }
 
     /// Computes dynamic expense breakdown by category from real transactions.

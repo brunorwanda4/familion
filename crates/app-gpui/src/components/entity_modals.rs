@@ -3,6 +3,7 @@
 
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, ElementId, IntoElement, ParentElement, Styled, div, px};
+use rust_decimal::prelude::ToPrimitive;
 use umuryango_core_domain::models::{LoanDirection, RecurringFrequency, TransactionType};
 use umuryango_i18n::{Locale, Translator, terms};
 use uuid::Uuid;
@@ -15,7 +16,9 @@ use crate::common::{
 };
 use crate::components::entity_modal_inputs::EntityModalInputs;
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
+use crate::components::project_form::ProjectForm;
 use crate::components::wallet_form::WalletForm;
+use crate::screens::dashboard::formatters::format_grouped_i128;
 use crate::state::{ActiveModal, AppState};
 use crate::theme::SemanticTheme;
 
@@ -38,6 +41,11 @@ impl EntityModalDialog {
             ),
             ActiveModal::AddProject => (
                 umuryango_i18n::t(locale, "projects.new_project"),
+                AppIcon::Projects,
+            ),
+            ActiveModal::AllocateProject { title, .. } => (
+                umuryango_i18n::t(locale, "projects.allocate_modal_title")
+                    .replace("{title}", title),
                 AppIcon::Projects,
             ),
             ActiveModal::AddLoan => (
@@ -170,30 +178,36 @@ impl EntityModalDialog {
                     container.child(WalletForm::render_fields(state, inputs, locale, theme, cx));
             }
             ActiveModal::AddProject => {
+                container =
+                    container.child(ProjectForm::render_fields(state, inputs, locale, theme, cx));
+            }
+            ActiveModal::AllocateProject {
+                remaining,
+                wallet_name,
+                ..
+            } => {
+                let remaining_grouped =
+                    format_grouped_i128(remaining.round().to_i128().unwrap_or(0));
                 container = container
-                    .child(text_field(
-                        "modal-project-name",
-                        umuryango_i18n::t(locale, "projects.project_name"),
-                        &inputs.primary,
-                        theme,
-                    ))
-                    .child(text_field(
-                        "modal-project-target",
-                        format!(
-                            "{} (RWF)",
-                            umuryango_i18n::t(locale, "projects.target_amount")
+                    .child(
+                        Alert::new().icon(AppIcon::Projects).theme(theme).child(
+                            AlertDescription::new(
+                                umuryango_i18n::t(locale, "projects.remaining_hint")
+                                    .replace("{amount}", &remaining_grouped),
+                            )
+                            .theme(theme),
                         ),
+                    )
+                    .children(wallet_name.as_ref().map(|w| {
+                        div().text_xs().text_color(theme.text_muted).child(
+                            umuryango_i18n::t(locale, "projects.wallet_source_hint")
+                                .replace("{wallet}", w),
+                        )
+                    }))
+                    .child(text_field(
+                        "modal-project-allocate-amount",
+                        umuryango_i18n::t(locale, "projects.allocate_amount_label"),
                         &inputs.amount,
-                        theme,
-                    ))
-                    .child(text_field(
-                        "modal-project-desc",
-                        format!(
-                            "{} ({})",
-                            umuryango_i18n::t(locale, "projects.project_description"),
-                            umuryango_i18n::t(locale, "common.optional")
-                        ),
-                        &inputs.secondary,
                         theme,
                     ));
             }

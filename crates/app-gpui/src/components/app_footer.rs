@@ -4,7 +4,7 @@
 //! 1. **Home** (`Screen::Dashboard`)
 //! 2. **Money** (`Screen::Transactions` | `Loans` | `Plans`, with a contextual
 //!    sub-switcher + `+` Quick Entry action bar on standalone `Loans`/`Plans` screens)
-//! 3. **Projects** (`Screen::Projects` in Family scope; `Screen::Plans` in Personal scope)
+//! 3. **Projects** (`Screen::Projects` in both Family & Personal scopes)
 //! 4. **Reports** (`Screen::Reports`)
 //! 5. **Settings** (`Screen::Settings` — profile, family leadership, preferences & devices)
 
@@ -53,30 +53,10 @@ impl AppFooterModel {
         let is_family = state.active_scope.is_family();
         let sidebar_open = state.sidebar_open;
 
-        let in_money_group = if is_family {
-            matches!(
-                current,
-                Screen::Transactions | Screen::Loans | Screen::Plans
-            )
-        } else {
-            matches!(current, Screen::Transactions | Screen::Loans)
-        };
-
-        let (third_id, third_label, third_icon, third_screen) = if is_family {
-            (
-                "footer-tab-projects",
-                t(loc, "nav.projects"),
-                AppIcon::Projects,
-                Screen::Projects,
-            )
-        } else {
-            (
-                "footer-tab-plans",
-                t(loc, "nav.plans"),
-                AppIcon::FuturePlans,
-                Screen::Plans,
-            )
-        };
+        let in_money_group = matches!(
+            current,
+            Screen::Transactions | Screen::Loans | Screen::Plans
+        );
 
         let tabs = [
             FooterTabSpec {
@@ -96,12 +76,12 @@ impl AppFooterModel {
                 action: FooterTabAction::OpenMoneyGroup,
             },
             FooterTabSpec {
-                id: third_id,
-                label: third_label,
-                icon: third_icon,
-                is_active: !sidebar_open && current == third_screen,
+                id: "footer-tab-projects",
+                label: t(loc, "nav.projects"),
+                icon: AppIcon::Projects,
+                is_active: !sidebar_open && current == Screen::Projects,
                 badge_count: 0,
-                action: FooterTabAction::Navigate(third_screen),
+                action: FooterTabAction::Navigate(Screen::Projects),
             },
             FooterTabSpec {
                 id: "footer-tab-reports",
@@ -485,6 +465,24 @@ mod tests {
         assert_eq!(rw.tabs[2].label, "Imishinga");
         assert_eq!(rw.tabs[3].label, "Raporo");
         assert_eq!(rw.tabs[4].label, "Igenamiterere");
+    }
+
+    #[test]
+    fn personal_footer_also_exposes_projects_tab() {
+        let state = AppState {
+            locale: Locale::En,
+            active_scope: LedgerScope::Personal {
+                user_id: Uuid::new_v4(),
+            },
+            current_screen: Screen::Projects,
+            sidebar_open: false,
+            ..Default::default()
+        };
+
+        let model = AppFooterModel::compute(&state);
+        assert_eq!(model.tabs[2].label, "Projects");
+        assert_eq!(model.tabs[2].icon, AppIcon::Projects);
+        assert!(model.tabs[2].is_active);
     }
 
     #[test]

@@ -2,9 +2,7 @@ use actix_web::{HttpResponse, web};
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use umuryango_core_domain::models::{
-    FuturePlan, Loan, LoanDirection, LoanStatus, Project, ProjectStatus,
-};
+use umuryango_core_domain::models::{FuturePlan, Loan, LoanDirection, LoanStatus};
 use umuryango_core_domain::scope::LedgerScope;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
@@ -13,26 +11,6 @@ use crate::error::{ApiError, LocalizedErrorResponse};
 use crate::handlers::notifications_helper::notify_family_activity;
 use crate::middleware::{AuthenticatedUser, require_family_membership};
 use crate::state::AppState;
-
-#[derive(Debug, Deserialize, IntoParams, ToSchema)]
-pub struct ListProjectsQuery {
-    #[schema(value_type = String, format = "uuid", example = "550e8400-e29b-41d4-a716-446655440000")]
-    pub family_id: Uuid,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct CreateProjectRequest {
-    #[schema(value_type = String, format = "uuid", example = "550e8400-e29b-41d4-a716-446655440000")]
-    pub family_id: Uuid,
-    #[schema(example = "House Renovation")]
-    pub name: String,
-    #[schema(example = "Roof repair and kitchen expansion")]
-    pub description: Option<String>,
-    #[schema(value_type = String, example = "1500000.00")]
-    pub target_amount: Decimal,
-    pub start_date: Option<NaiveDate>,
-    pub target_end_date: Option<NaiveDate>,
-}
 
 #[derive(Debug, Deserialize, IntoParams, ToSchema)]
 pub struct ListLoansQuery {
@@ -113,172 +91,6 @@ pub struct AllocatePlanResponse {
     pub is_achieved: bool,
     #[schema(value_type = String, example = "100000.00")]
     pub allocated_amount: Decimal,
-}
-
-// ================= PROJECTS =================
-
-/// List family development projects
-#[utoipa::path(
-    get,
-    path = "/api/v1/projects",
-    tag = "Projects",
-    security(
-        ("bearer_auth" = [])
-    ),
-    params(
-        ListProjectsQuery,
-        ("Accept-Language" = Option<String>, Header, description = "Language preference (rw or en)")
-    ),
-    responses(
-        (status = 200, description = "List of projects retrieved", body = Vec<Project>),
-        (status = 401, description = "Unauthorized", body = LocalizedErrorResponse),
-        (status = 403, description = "Forbidden (not a family member)", body = LocalizedErrorResponse),
-        (status = 500, description = "Internal server error", body = LocalizedErrorResponse)
-    )
-)]
-pub async fn list_projects(
-    data: web::Data<AppState>,
-    user: AuthenticatedUser,
-    query: web::Query<ListProjectsQuery>,
-) -> Result<HttpResponse, ApiError> {
-    require_family_membership(&data.db, user.user_id, query.family_id, user.locale).await?;
-
-    #[derive(sqlx::FromRow)]
-    struct ProjectRow {
-        id: Uuid,
-        family_id: Uuid,
-        name: String,
-        description: Option<String>,
-        target_amount: Decimal,
-        allocated_amount: Decimal,
-        status: String,
-        start_date: Option<NaiveDate>,
-        target_end_date: Option<NaiveDate>,
-        created_by: Uuid,
-        created_at: DateTime<Utc>,
-        updated_at: DateTime<Utc>,
-    }
-
-    let rows = sqlx::query_as::<_, ProjectRow>(
-        r#"
-        SELECT id, family_id, name, description, target_amount, allocated_amount,
-               status::TEXT as status, start_date, target_end_date, created_by, created_at, updated_at
-        FROM projects
-        WHERE family_id = $1
-        ORDER BY created_at DESC
-        "#,
-    )
-    .bind(query.family_id)
-    .fetch_all(&data.db)
-    .await
-    .map_err(|e| ApiError::database(e, user.locale))?;
-
-    let projects = rows
-        .into_iter()
-        .map(|r| {
-            let status = match r.status.to_lowercase().as_str() {
-                "in_progress" => ProjectStatus::InProgress,
-                "completed" => ProjectStatus::Completed,
-                "paused" => ProjectStatus::Paused,
-                _ => ProjectStatus::Planning,
-            };
-            Project {
-                id: r.id,
-                family_id: r.family_id,
-                name: r.name,
-                description: r.description,
-                target_amount: r.target_amount,
-                allocated_amount: r.allocated_amount,
-                status,
-                start_date: r.start_date,
-                target_end_date: r.target_end_date,
-                created_by: r.created_by,
-                created_at: r.created_at,
-                updated_at: r.updated_at,
-            }
-        })
-        .collect::<Vec<_>>();
-
-    Ok(HttpResponse::Ok().json(projects))
-}
-
-/// Create a new family development project
-#[utoipa::path(
-    post,
-    path = "/api/v1/projects",
-    tag = "Projects",
-    security(
-        ("bearer_auth" = [])
-    ),
-    request_body = CreateProjectRequest,
-    params(
-        ("Accept-Language" = Option<String>, Header, description = "Language preference (rw or en)")
-    ),
-    responses(
-        (status = 201, description = "Project created successfully", body = Project),
-        (status = 401, description = "Unauthorized", body = LocalizedErrorResponse),
-        (status = 403, description = "Forbidden (not a family member)", body = LocalizedErrorResponse),
-        (status = 500, description = "Internal server error", body = LocalizedErrorResponse)
-    )
-)]
-pub async fn create_project(
-    data: web::Data<AppState>,
-    user: AuthenticatedUser,
-    payload: web::Json<CreateProjectRequest>,
-) -> Result<HttpResponse, ApiError> {
-    require_family_membership(&data.db, user.user_id, payload.family_id, user.locale).await?;
-
-    let project_id = Uuid::new_v4();
-    let now = Utc::now();
-
-    sqlx::query(
-        r#"
-        INSERT INTO projects (
-            id, family_id, name, description, target_amount, allocated_amount,
-            status, start_date, target_end_date, created_by, created_at, updated_at
-        )
-        VALUES ($1, $2, $3, $4, $5, 0.0000, 'planning', $6, $7, $8, $9, $9)
-        "#,
-    )
-    .bind(project_id)
-    .bind(payload.family_id)
-    .bind(&payload.name)
-    .bind(&payload.description)
-    .bind(payload.target_amount)
-    .bind(payload.start_date)
-    .bind(payload.target_end_date)
-    .bind(user.user_id)
-    .bind(now)
-    .execute(&data.db)
-    .await
-    .map_err(|e| ApiError::database(e, user.locale))?;
-
-    notify_family_activity(
-        &data,
-        payload.family_id,
-        user.user_id,
-        "project_created",
-        &payload.name,
-        None,
-    )
-    .await;
-
-    let project = Project {
-        id: project_id,
-        family_id: payload.family_id,
-        name: payload.name.clone(),
-        description: payload.description.clone(),
-        target_amount: payload.target_amount,
-        allocated_amount: Decimal::ZERO,
-        status: ProjectStatus::Planning,
-        start_date: payload.start_date,
-        target_end_date: payload.target_end_date,
-        created_by: user.user_id,
-        created_at: now,
-        updated_at: now,
-    };
-
-    Ok(HttpResponse::Created().json(project))
 }
 
 // ================= LOANS =================

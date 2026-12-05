@@ -7,6 +7,7 @@ pub mod family_admin;
 pub mod family_requests;
 pub mod notifications_helper;
 pub mod profile;
+pub mod project_board;
 pub mod projects;
 pub mod releases;
 pub mod reports;

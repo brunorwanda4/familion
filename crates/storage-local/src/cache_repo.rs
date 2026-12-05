@@ -3,8 +3,8 @@ use rusqlite::{Result, params};
 use rust_decimal::Decimal;
 use std::str::FromStr;
 use umuryango_core_domain::models::{
-    CategoryKind, FuturePlan, Loan, LoanDirection, LoanStatus, MoneyCategory, Project,
-    ProjectStatus, Transaction, TransactionType, Wallet, WalletChannel,
+    CategoryKind, FuturePlan, Loan, LoanDirection, LoanStatus, MoneyCategory, Transaction,
+    TransactionType, Wallet, WalletChannel,
 };
 use umuryango_core_domain::scope::LedgerScope;
 use uuid::Uuid;
@@ -523,111 +523,6 @@ impl<'a> CacheRepository<'a> {
                 paid_to,
                 tx_date,
                 created_at,
-            })
-        })?;
-
-        let mut list = Vec::new();
-        for r in rows {
-            list.push(r?);
-        }
-        Ok(list)
-    }
-
-    // ================= PROJECTS =================
-
-    pub fn save_project(&self, project: &Project) -> Result<()> {
-        let status_str = match project.status {
-            ProjectStatus::Planning => "planning",
-            ProjectStatus::InProgress => "in_progress",
-            ProjectStatus::Completed => "completed",
-            ProjectStatus::Paused => "paused",
-        };
-
-        self.db.conn().execute(
-            r#"
-            INSERT INTO projects (
-                id, family_id, name, description, target_amount, allocated_amount,
-                status, start_date, target_end_date, created_by, created_at, updated_at
-            )
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
-            ON CONFLICT(id) DO UPDATE SET
-                name = excluded.name,
-                description = excluded.description,
-                target_amount = excluded.target_amount,
-                allocated_amount = excluded.allocated_amount,
-                status = excluded.status,
-                updated_at = excluded.updated_at
-            "#,
-            params![
-                project.id.to_string(),
-                project.family_id.to_string(),
-                project.name,
-                project.description,
-                project.target_amount.to_string(),
-                project.allocated_amount.to_string(),
-                status_str,
-                project.start_date.map(|d| d.to_string()),
-                project.target_end_date.map(|d| d.to_string()),
-                project.created_by.to_string(),
-                project.created_at.to_rfc3339(),
-                project.updated_at.to_rfc3339(),
-            ],
-        )?;
-
-        Ok(())
-    }
-
-    pub fn list_projects(&self, family_id: Uuid) -> Result<Vec<Project>> {
-        let mut stmt = self.db.conn().prepare(
-            r#"
-            SELECT id, family_id, name, description, target_amount, allocated_amount,
-                   status, start_date, target_end_date, created_by, created_at, updated_at
-            FROM projects
-            WHERE family_id = ?1
-            ORDER BY created_at DESC
-            "#,
-        )?;
-
-        let rows = stmt.query_map([family_id.to_string()], |row| {
-            let id: String = row.get(0)?;
-            let fid: String = row.get(1)?;
-            let name: String = row.get(2)?;
-            let description: Option<String> = row.get(3)?;
-            let target_str: String = row.get(4)?;
-            let allocated_str: String = row.get(5)?;
-            let status_str: String = row.get(6)?;
-            let start_date_str: Option<String> = row.get(7)?;
-            let target_end_str: Option<String> = row.get(8)?;
-            let created_by: String = row.get(9)?;
-            let created_at_str: String = row.get(10)?;
-            let updated_at_str: String = row.get(11)?;
-
-            let status = match status_str.as_str() {
-                "in_progress" => ProjectStatus::InProgress,
-                "completed" => ProjectStatus::Completed,
-                "paused" => ProjectStatus::Paused,
-                _ => ProjectStatus::Planning,
-            };
-
-            Ok(Project {
-                id: Uuid::from_str(&id).unwrap_or_default(),
-                family_id: Uuid::from_str(&fid).unwrap_or_default(),
-                name,
-                description,
-                target_amount: Decimal::from_str(&target_str).unwrap_or(Decimal::ZERO),
-                allocated_amount: Decimal::from_str(&allocated_str).unwrap_or(Decimal::ZERO),
-                status,
-                start_date: start_date_str
-                    .and_then(|s| NaiveDate::parse_from_str(&s, "%Y-%m-%d").ok()),
-                target_end_date: target_end_str
-                    .and_then(|s| NaiveDate::parse_from_str(&s, "%Y-%m-%d").ok()),
-                created_by: Uuid::from_str(&created_by).unwrap_or_default(),
-                created_at: DateTime::parse_from_rfc3339(&created_at_str)
-                    .map(|dt| dt.with_timezone(&Utc))
-                    .unwrap_or_else(|_| Utc::now()),
-                updated_at: DateTime::parse_from_rfc3339(&updated_at_str)
-                    .map(|dt| dt.with_timezone(&Utc))
-                    .unwrap_or_else(|_| Utc::now()),
             })
         })?;
 

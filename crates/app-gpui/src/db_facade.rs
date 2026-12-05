@@ -2,7 +2,8 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use umuryango_storage_local::{
-    CacheRepository, LocalDatabase, RecurringRepository, SyncMutation, SyncQueueRepository,
+    CacheRepository, LocalDatabase, ProjectRepository, RecurringRepository, SyncMutation,
+    SyncQueueRepository,
 };
 
 #[cfg(target_arch = "wasm32")]

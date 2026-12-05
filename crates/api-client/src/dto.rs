@@ -3,7 +3,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use umuryango_core_domain::models::{
     CategoryKind, Family, FamilyRole, FamilyWithRole, LoanDirection, PendingFamilyInvite,
-    Transaction, TransactionType, User, Wallet, WalletChannel,
+    ProjectItemKind, Transaction, TransactionType, User, Wallet, WalletChannel,
 };
 use umuryango_core_domain::scope::LedgerScope;
 use umuryango_i18n::Locale;
@@ -200,12 +200,27 @@ pub struct TransactionExecutionResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateProjectRequest {
-    pub family_id: Uuid,
+    pub scope: String,
+    pub family_id: Option<Uuid>,
+    pub item_kind: ProjectItemKind,
+    pub connect_to_savings: bool,
+    pub linked_wallet_id: Option<Uuid>,
+    pub assigned_to: Option<Uuid>,
     pub name: String,
     pub description: Option<String>,
     pub target_amount: Decimal,
     pub start_date: Option<chrono::NaiveDate>,
     pub target_end_date: Option<chrono::NaiveDate>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AllocateProjectRequest {
+    pub amount: Decimal,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ToggleProjectRequest {
+    pub is_completed: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

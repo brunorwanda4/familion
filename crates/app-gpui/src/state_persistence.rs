@@ -10,10 +10,12 @@ use uuid::Uuid;
 
 use crate::db_facade::LocalDatabase;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::db_facade::{CacheRepository, RecurringRepository, SyncMutation, SyncQueueRepository};
+use crate::db_facade::{
+    CacheRepository, ProjectRepository, RecurringRepository, SyncMutation, SyncQueueRepository,
+};
 use crate::state::{
     AppState, AuthViewMode, CommitSubTab, MoneyCashflowFilter, MoneyLoanFilter,
-    MoneyRecurringFilter, MoneyTab, OnboardingStep, Screen, SettingsSubpage,
+    MoneyRecurringFilter, MoneyTab, OnboardingStep, ProjectsFilter, Screen, SettingsSubpage,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::state::{
@@ -36,6 +38,7 @@ impl AppState {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn load_from_db(&mut self, db: &LocalDatabase) {
         let repo = CacheRepository::new(db);
+        let project_repo = ProjectRepository::new(db);
         let recurring_repo = RecurringRepository::new(db);
         let queue = SyncQueueRepository::new(db);
 
@@ -80,10 +83,9 @@ impl AppState {
         self.future_plans = repo
             .list_future_plans(&self.active_scope)
             .unwrap_or_default();
-        self.projects = match self.active_scope {
-            LedgerScope::Family { family_id } => repo.list_projects(family_id).unwrap_or_default(),
-            LedgerScope::Personal { .. } => Vec::new(),
-        };
+        self.projects = project_repo
+            .list_projects(&self.active_scope)
+            .unwrap_or_default();
     }
 
     /// Persists active authenticated session metadata into local SQLite `app_config`.
@@ -287,6 +289,7 @@ impl AppState {
         self.dashboard_period = None;
         self.money_tab = MoneyTab::Overview;
         self.commit_sub_tab = CommitSubTab::Loans;
+        self.projects_filter = ProjectsFilter::All;
         self.money_cashflow_filter = MoneyCashflowFilter::All;
         self.money_loan_filter = MoneyLoanFilter::All;
         self.money_recurring_filter = MoneyRecurringFilter::All;

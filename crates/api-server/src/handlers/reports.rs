@@ -5,8 +5,8 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 use umuryango_core_domain::models::{
-    FamilyRole, FuturePlan, Loan, LoanDirection, LoanStatus, Project, ProjectStatus, Transaction,
-    TransactionType, Wallet, WalletChannel,
+    FamilyRole, FuturePlan, Loan, LoanDirection, LoanStatus, Project, ProjectItemKind,
+    ProjectStatus, Transaction, TransactionType, Wallet, WalletChannel,
 };
 use umuryango_core_domain::reporting::{LocalizedExporter, MothersReport, generate_mothers_report};
 use umuryango_core_domain::scope::LedgerScope;
@@ -394,9 +394,13 @@ async fn fetch_and_generate_report(
     #[derive(sqlx::FromRow)]
     struct PRRow {
         id: Uuid,
-        family_id: Uuid,
         name: String,
         description: Option<String>,
+        item_kind: String,
+        connect_to_savings: bool,
+        linked_wallet_id: Option<Uuid>,
+        assigned_to: Option<Uuid>,
+        is_completed: bool,
         target_amount: Decimal,
         allocated_amount: Decimal,
         status: String,
@@ -407,46 +411,44 @@ async fn fetch_and_generate_report(
         updated_at: DateTime<Utc>,
     }
 
-    let p_rows = if is_family {
-        sqlx::query_as::<_, PRRow>(
-            r#"
-            SELECT id, family_id, name, description, target_amount, allocated_amount,
-                   status::TEXT as status, start_date, target_end_date, created_by, created_at, updated_at
-            FROM projects
-            WHERE family_id = $1
-            "#,
-        )
-        .bind(fid)
-        .fetch_all(pool)
-        .await
-        .map_err(|e| ApiError::database(e, locale))?
-    } else {
-        vec![]
-    };
+    let p_rows = sqlx::query_as::<_, PRRow>(
+        r#"
+        SELECT id, name, description, item_kind::TEXT as item_kind,
+               connect_to_savings, linked_wallet_id, assigned_to, is_completed,
+               target_amount, allocated_amount, status::TEXT as status,
+               start_date, target_end_date, created_by, created_at, updated_at
+        FROM projects
+        WHERE ($1 = TRUE AND scope = 'family' AND family_id = $2)
+           OR ($1 = FALSE AND scope = 'personal' AND user_id = $3)
+        "#,
+    )
+    .bind(is_family)
+    .bind(fid)
+    .bind(uid)
+    .fetch_all(pool)
+    .await
+    .map_err(|e| ApiError::database(e, locale))?;
 
     let projects = p_rows
         .into_iter()
-        .map(|r| {
-            let status = match r.status.to_lowercase().as_str() {
-                "in_progress" => ProjectStatus::InProgress,
-                "completed" => ProjectStatus::Completed,
-                "paused" => ProjectStatus::Paused,
-                _ => ProjectStatus::Planning,
-            };
-            Project {
-                id: r.id,
-                family_id: r.family_id,
-                name: r.name,
-                description: r.description,
-                target_amount: r.target_amount,
-                allocated_amount: r.allocated_amount,
-                status,
-                start_date: r.start_date,
-                target_end_date: r.target_end_date,
-                created_by: r.created_by,
-                created_at: r.created_at,
-                updated_at: r.updated_at,
-            }
+        .map(|r| Project {
+            id: r.id,
+            scope: scope.clone(),
+            name: r.name,
+            description: r.description,
+            item_kind: ProjectItemKind::from_str_lossy(&r.item_kind),
+            connect_to_savings: r.connect_to_savings,
+            linked_wallet_id: r.linked_wallet_id,
+            assigned_to: r.assigned_to,
+            is_completed: r.is_completed,
+            target_amount: r.target_amount,
+            allocated_amount: r.allocated_amount,
+            status: ProjectStatus::from_str_lossy(&r.status),
+            start_date: r.start_date,
+            target_end_date: r.target_end_date,
+            created_by: r.created_by,
+            created_at: r.created_at,
+            updated_at: r.updated_at,
         })
         .collect::<Vec<_>>();
 

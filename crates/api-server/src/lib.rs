@@ -172,8 +172,16 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             )
             .service(
                 web::scope("/projects")
-                    .route("", web::get().to(handlers::projects::list_projects))
-                    .route("", web::post().to(handlers::projects::create_project)),
+                    .route("", web::get().to(handlers::project_board::list_projects))
+                    .route("", web::post().to(handlers::project_board::create_project))
+                    .route(
+                        "/{id}/allocate",
+                        web::post().to(handlers::project_board::allocate_project),
+                    )
+                    .route(
+                        "/{id}/toggle",
+                        web::post().to(handlers::project_board::toggle_project_complete),
+                    ),
             )
             .service(
                 web::scope("/loans")

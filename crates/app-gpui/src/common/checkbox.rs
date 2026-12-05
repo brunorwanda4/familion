@@ -9,9 +9,9 @@
 use gpui_kit::component::StyledExt as _;
 pub use gpui_kit::component::checkbox::Checkbox as KitCheckbox;
 use gpui_kit::{
-    App, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    Pixels, RenderOnce, SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Window,
-    div, px,
+    App, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, Pixels, RenderOnce, SharedString, StatefulInteractiveElement, StyleRefinement,
+    Styled, Window, div, px,
 };
 
 use crate::common::label::{Label, LabelMode};
@@ -55,6 +55,7 @@ pub struct Checkbox {
     state: CheckedState,
     label: Option<SharedString>,
     box_radius: Option<Pixels>,
+    checked_color: Option<Hsla>,
     disabled: bool,
     invalid: bool,
     focus_handle: Option<FocusHandle>,
@@ -70,6 +71,7 @@ impl Checkbox {
             state: CheckedState::Unchecked,
             label: None,
             box_radius: None,
+            checked_color: None,
             disabled: false,
             invalid: false,
             focus_handle: None,
@@ -96,6 +98,11 @@ impl Checkbox {
 
     pub fn box_radius(mut self, radius: impl Into<Pixels>) -> Self {
         self.box_radius = Some(radius.into());
+        self
+    }
+
+    pub fn checked_color(mut self, color: Hsla) -> Self {
+        self.checked_color = Some(color);
         self
     }
 
@@ -145,7 +152,8 @@ impl RenderOnce for Checkbox {
         let next_checked = !self.state.to_bool();
 
         let (bg, border) = if is_active {
-            (tokens.primary, tokens.primary)
+            let active_color = self.checked_color.unwrap_or(tokens.primary);
+            (active_color, active_color)
         } else {
             (tokens.background.opacity(0.0), tokens.input)
         };

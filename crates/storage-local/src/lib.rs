@@ -1,11 +1,13 @@
 pub mod cache_repo;
 pub mod db;
+pub mod project_repo;
 pub mod recurring_repo;
 pub mod sync_queue;
 pub mod sync_worker;
 
 pub use cache_repo::{CacheRepository, UserThemePrefs};
 pub use db::LocalDatabase;
+pub use project_repo::ProjectRepository;
 pub use recurring_repo::RecurringRepository;
 pub use sync_queue::{QueuedMutation, SyncMutation, SyncQueueRepository, SyncStatus};
 pub use sync_worker::{SyncWorker, SyncWorkerHandle};
@@ -17,7 +19,7 @@ mod tests {
     use rust_decimal::Decimal;
     use umuryango_core_domain::models::{
         CategoryKind, FuturePlan, Loan, LoanDirection, LoanStatus, MoneyCategory, Project,
-        ProjectStatus, Transaction, TransactionType, Wallet, WalletChannel,
+        ProjectItemKind, ProjectStatus, Transaction, TransactionType, Wallet, WalletChannel,
     };
     use umuryango_core_domain::scope::LedgerScope;
     use uuid::Uuid;
@@ -100,7 +102,7 @@ mod tests {
 
         let wallet = Wallet {
             id: wallet_id,
-            scope: scope.clone(),
+            scope,
             channel: WalletChannel::MobileMoney,
             name: "Family MoMo".to_string(),
             account_number: Some("0788123456".to_string()),
@@ -122,7 +124,7 @@ mod tests {
 
         let tx = Transaction {
             id: Uuid::new_v4(),
-            scope: scope.clone(),
+            scope,
             source_wallet_id: wallet_id,
             destination_wallet_id: None,
             tx_type: TransactionType::Income,
@@ -148,32 +150,77 @@ mod tests {
     fn test_projects_loans_and_future_plans_cache() {
         let db = LocalDatabase::open_in_memory().expect("failed to open db");
         let repo = CacheRepository::new(&db);
+        let project_repo = ProjectRepository::new(&db);
 
         let family_id = Uuid::new_v4();
-        let scope = LedgerScope::Family { family_id };
+        let user_id = Uuid::new_v4();
+        let family_scope = LedgerScope::Family { family_id };
+        let personal_scope = LedgerScope::Personal { user_id };
 
         let project = Project {
             id: Uuid::new_v4(),
-            family_id,
+            scope: family_scope,
             name: "Solar Installation".to_string(),
             description: Some("Solar panels for roof".to_string()),
+            item_kind: ProjectItemKind::Savings,
+            connect_to_savings: true,
+            linked_wallet_id: Some(Uuid::new_v4()),
+            assigned_to: Some(user_id),
+            is_completed: false,
             target_amount: Decimal::new(1200000, 0),
             allocated_amount: Decimal::new(300000, 0),
             status: ProjectStatus::InProgress,
             start_date: Some(NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()),
             target_end_date: Some(NaiveDate::from_ymd_opt(2026, 6, 30).unwrap()),
-            created_by: Uuid::new_v4(),
+            created_by: user_id,
             created_at: Utc::now(),
             updated_at: Utc::now(),
         };
-        repo.save_project(&project).expect("save project failed");
-        let projects = repo.list_projects(family_id).expect("list projects failed");
+        project_repo
+            .save_project(&project)
+            .expect("save project failed");
+        let projects = project_repo
+            .list_projects(&family_scope)
+            .expect("list projects failed");
         assert_eq!(projects.len(), 1);
         assert_eq!(projects[0].name, "Solar Installation");
+        assert_eq!(projects[0].item_kind, ProjectItemKind::Savings);
+
+        let task = Project {
+            id: Uuid::new_v4(),
+            scope: personal_scope,
+            name: "Clean the house & compound".to_string(),
+            description: None,
+            item_kind: ProjectItemKind::Task,
+            connect_to_savings: false,
+            linked_wallet_id: None,
+            assigned_to: None,
+            is_completed: false,
+            target_amount: Decimal::ZERO,
+            allocated_amount: Decimal::ZERO,
+            status: ProjectStatus::Planning,
+            start_date: None,
+            target_end_date: Some(NaiveDate::from_ymd_opt(2026, 12, 11).unwrap()),
+            created_by: user_id,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+        };
+        project_repo
+            .save_project(&task)
+            .expect("save personal task failed");
+        project_repo
+            .set_project_completed(task.id, true)
+            .expect("toggle personal task");
+        let personal_projects = project_repo
+            .list_projects(&personal_scope)
+            .expect("list personal projects");
+        assert_eq!(personal_projects.len(), 1);
+        assert!(personal_projects[0].is_completed);
+        assert_eq!(personal_projects[0].item_kind, ProjectItemKind::Task);
 
         let loan = Loan {
             id: Uuid::new_v4(),
-            scope: scope.clone(),
+            scope: family_scope,
             counterparty_name: "Tontine Ibina".to_string(),
             direction: LoanDirection::Borrowed,
             principal_amount: Decimal::new(500000, 0),
@@ -186,13 +233,13 @@ mod tests {
             updated_at: Utc::now(),
         };
         repo.save_loan(&loan).expect("save loan failed");
-        let loans = repo.list_loans(&scope).expect("list loans failed");
+        let loans = repo.list_loans(&family_scope).expect("list loans failed");
         assert_eq!(loans.len(), 1);
         assert_eq!(loans[0].balance_remaining, Decimal::new(200000, 0));
 
         let plan = FuturePlan {
             id: Uuid::new_v4(),
-            scope: scope.clone(),
+            scope: family_scope,
             title: "Family Trip to Rubavu".to_string(),
             description: Some("Weekend getaway".to_string()),
             estimated_cost: Decimal::new(350000, 0),
@@ -202,7 +249,9 @@ mod tests {
             updated_at: Utc::now(),
         };
         repo.save_future_plan(&plan).expect("save plan failed");
-        let plans = repo.list_future_plans(&scope).expect("list plans failed");
+        let plans = repo
+            .list_future_plans(&family_scope)
+            .expect("list plans failed");
         assert_eq!(plans.len(), 1);
         assert_eq!(plans[0].title, "Family Trip to Rubavu");
     }

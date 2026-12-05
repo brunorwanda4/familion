@@ -130,13 +130,20 @@ impl LocalDatabase {
             CREATE INDEX IF NOT EXISTS idx_transactions_scope ON transactions(scope_type, family_id, user_id);
             CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(tx_date DESC);
 
-            -- Cached Projects
+            -- Cached Projects, Events & Household Tasks (Personal and Family)
             CREATE TABLE IF NOT EXISTS projects (
                 id TEXT PRIMARY KEY,
-                family_id TEXT NOT NULL,
+                scope_type TEXT NOT NULL DEFAULT 'family',
+                family_id TEXT,
+                user_id TEXT NOT NULL DEFAULT '',
                 name TEXT NOT NULL,
                 description TEXT,
-                target_amount TEXT NOT NULL,
+                item_kind TEXT NOT NULL DEFAULT 'savings',
+                connect_to_savings INTEGER NOT NULL DEFAULT 1,
+                linked_wallet_id TEXT,
+                assigned_to TEXT,
+                is_completed INTEGER NOT NULL DEFAULT 0,
+                target_amount TEXT NOT NULL DEFAULT '0',
                 allocated_amount TEXT NOT NULL DEFAULT '0',
                 status TEXT NOT NULL DEFAULT 'planning',
                 start_date TEXT,
@@ -145,7 +152,7 @@ impl LocalDatabase {
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
-            CREATE INDEX IF NOT EXISTS idx_projects_family ON projects(family_id);
+            CREATE INDEX IF NOT EXISTS idx_projects_scope ON projects(scope_type, family_id, user_id);
 
             -- Cached Loans
             CREATE TABLE IF NOT EXISTS loans (
@@ -250,6 +257,55 @@ impl LocalDatabase {
                 "ALTER TABLE money_categories ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1",
                 [],
             );
+        }
+
+        // Safe upgrade for existing local SQLite databases created prior to dual-scope planning board projects
+        if self
+            .conn
+            .prepare("SELECT scope_type, item_kind FROM projects LIMIT 1")
+            .is_err()
+        {
+            self.conn.execute_batch(
+                r#"
+                ALTER TABLE projects RENAME TO projects_old;
+                CREATE TABLE projects (
+                    id TEXT PRIMARY KEY,
+                    scope_type TEXT NOT NULL DEFAULT 'family',
+                    family_id TEXT,
+                    user_id TEXT NOT NULL DEFAULT '',
+                    name TEXT NOT NULL,
+                    description TEXT,
+                    item_kind TEXT NOT NULL DEFAULT 'savings',
+                    connect_to_savings INTEGER NOT NULL DEFAULT 1,
+                    linked_wallet_id TEXT,
+                    assigned_to TEXT,
+                    is_completed INTEGER NOT NULL DEFAULT 0,
+                    target_amount TEXT NOT NULL DEFAULT '0',
+                    allocated_amount TEXT NOT NULL DEFAULT '0',
+                    status TEXT NOT NULL DEFAULT 'planning',
+                    start_date TEXT,
+                    target_end_date TEXT,
+                    created_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                INSERT INTO projects (
+                    id, scope_type, family_id, user_id, name, description,
+                    item_kind, connect_to_savings, linked_wallet_id, assigned_to, is_completed,
+                    target_amount, allocated_amount, status, start_date, target_end_date,
+                    created_by, created_at, updated_at
+                )
+                SELECT
+                    id, 'family', family_id, created_by, name, description,
+                    'savings', 1, NULL, NULL,
+                    CASE WHEN status = 'completed' THEN 1 ELSE 0 END,
+                    target_amount, allocated_amount, status, start_date, target_end_date,
+                    created_by, created_at, updated_at
+                FROM projects_old;
+                DROP TABLE projects_old;
+                CREATE INDEX IF NOT EXISTS idx_projects_scope ON projects(scope_type, family_id, user_id);
+                "#,
+            )?;
         }
 
         Ok(())

@@ -91,6 +91,10 @@ impl ApiError {
         }
     }
 
+    pub fn validation(msg: impl Into<String>, locale: Locale) -> Self {
+        Self::domain(DomainError::ValidationError(msg.into()), locale)
+    }
+
     pub fn internal(msg: impl Into<String>, locale: Locale) -> Self {
         Self {
             kind: ApiErrorKind::Internal(msg.into()),

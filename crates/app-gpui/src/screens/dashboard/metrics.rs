@@ -661,11 +661,9 @@ fn build_family_goals(
         });
     }
 
-    for proj in state
-        .projects
-        .iter()
-        .filter(|p| p.status != ProjectStatus::Completed)
-    {
+    for proj in state.projects.iter().filter(|p| {
+        p.is_linked_to_savings() && !p.is_completed && p.status != ProjectStatus::Completed
+    }) {
         if items.len() >= 3 {
             break;
         }
@@ -688,6 +686,10 @@ fn build_family_goals(
                     .replace("{date}", &format_month_year_short(locale, d)),
             );
         }
+        let wallet_name = proj
+            .linked_wallet_id
+            .map(|wid| state.wallet_name(wid))
+            .filter(|w| w != "\u{2014}");
 
         items.push(GoalProgressItem {
             id: proj.id,
@@ -695,7 +697,12 @@ fn build_family_goals(
             subtitle,
             pct,
             show_pct_label: true,
-            target: GoalTarget::Project,
+            target: GoalTarget::Project {
+                project_id: proj.id,
+                title: proj.name.clone(),
+                remaining: proj.remaining_amount(),
+                wallet_name,
+            },
         });
     }
 

@@ -567,13 +567,13 @@ impl ApiClient {
 
     // ================= PROJECTS =================
 
-    pub async fn list_projects(
-        &self,
-        family_id: Option<Uuid>,
-    ) -> Result<Vec<Project>, ApiClientError> {
+    pub async fn list_projects(&self, scope: &LedgerScope) -> Result<Vec<Project>, ApiClientError> {
         let mut url = format!("{}{}", self.base_url, ApiEndpoints::PROJECTS);
-        if let Some(fid) = family_id {
-            url.push_str(&format!("?family_id={}", fid));
+        match scope {
+            LedgerScope::Personal { .. } => url.push_str("?scope=personal"),
+            LedgerScope::Family { family_id } => {
+                url.push_str(&format!("?scope=family&family_id={}", family_id))
+            }
         }
         let resp = self
             .http
@@ -594,6 +594,48 @@ impl ApiClient {
             .post(&url)
             .headers(self.build_headers(None).await)
             .json(req)
+            .send()
+            .await?;
+        Self::handle_response(resp).await
+    }
+
+    pub async fn allocate_project(
+        &self,
+        project_id: Uuid,
+        amount: Decimal,
+    ) -> Result<Project, ApiClientError> {
+        let url = format!(
+            "{}{}/{}/allocate",
+            self.base_url,
+            ApiEndpoints::PROJECTS,
+            project_id
+        );
+        let resp = self
+            .http
+            .post(&url)
+            .headers(self.build_headers(None).await)
+            .json(&AllocateProjectRequest { amount })
+            .send()
+            .await?;
+        Self::handle_response(resp).await
+    }
+
+    pub async fn toggle_project_complete(
+        &self,
+        project_id: Uuid,
+        is_completed: Option<bool>,
+    ) -> Result<Project, ApiClientError> {
+        let url = format!(
+            "{}{}/{}/toggle",
+            self.base_url,
+            ApiEndpoints::PROJECTS,
+            project_id
+        );
+        let resp = self
+            .http
+            .post(&url)
+            .headers(self.build_headers(None).await)
+            .json(&ToggleProjectRequest { is_completed })
             .send()
             .await?;
         Self::handle_response(resp).await

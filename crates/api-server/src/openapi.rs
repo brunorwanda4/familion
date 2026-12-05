@@ -22,10 +22,12 @@ use crate::handlers::{
     family_admin::{self, UpdateMemberRoleRequest, UpdateMemberRoleResponse},
     family_requests::{self, JoinRequestActionResponse},
     profile,
+    project_board::{
+        self, AllocateProjectRequest, CreateProjectRequest, ListProjectsQuery, ToggleProjectRequest,
+    },
     projects::{
         self, AllocatePlanRequest, AllocatePlanResponse, CreateLoanRequest, CreatePlanRequest,
-        CreateProjectRequest, ListLoansQuery, ListPlansQuery, ListProjectsQuery, RepayLoanRequest,
-        RepayLoanResponse,
+        ListLoansQuery, ListPlansQuery, RepayLoanRequest, RepayLoanResponse,
     },
     releases::{
         self, CheckReleaseQuery, CheckReleaseResponse, LatestReleaseQuery, LatestReleaseResponse,
@@ -44,9 +46,9 @@ use crate::handlers::{
 use crate::state::GoogleProfilePrefill;
 use umuryango_core_domain::models::{
     CategoryKind, Family, FamilyJoinRequestView, FamilyMember, FamilyRole, FuturePlan, Loan,
-    LoanDirection, LoanStatus, MoneyCategory, PendingFamilyInvite, Project, ProjectStatus,
-    RegisterDeviceRequest, Transaction, TransactionType, UpdateFamilyRequest, UpdateProfileRequest,
-    User, UserDeviceView, UserNotificationView, Wallet, WalletChannel,
+    LoanDirection, LoanStatus, MoneyCategory, PendingFamilyInvite, Project, ProjectItemKind,
+    ProjectStatus, RegisterDeviceRequest, Transaction, TransactionType, UpdateFamilyRequest,
+    UpdateProfileRequest, User, UserDeviceView, UserNotificationView, Wallet, WalletChannel,
 };
 use umuryango_core_domain::reporting::{CustodianWalletSummary, MothersReport};
 use umuryango_core_domain::scope::LedgerScope;
@@ -120,8 +122,10 @@ impl Modify for SecurityAddon {
         transactions::list_transactions,
         transaction_mutations::update_transaction,
         transaction_mutations::delete_transaction,
-        projects::list_projects,
-        projects::create_project,
+        project_board::list_projects,
+        project_board::create_project,
+        project_board::allocate_project,
+        project_board::toggle_project_complete,
         projects::list_loans,
         projects::create_loan,
         projects::repay_loan,
@@ -148,6 +152,7 @@ impl Modify for SecurityAddon {
             CategoryKind,
             MoneyCategory,
             TransactionType,
+            ProjectItemKind,
             ProjectStatus,
             LoanDirection,
             LoanStatus,
@@ -202,6 +207,8 @@ impl Modify for SecurityAddon {
             TransactionExecutionResult,
             ListProjectsQuery,
             CreateProjectRequest,
+            AllocateProjectRequest,
+            ToggleProjectRequest,
             ListLoansQuery,
             CreateLoanRequest,
             RepayLoanRequest,
@@ -233,7 +240,7 @@ impl Modify for SecurityAddon {
         (name = "Wallets", description = "Personal and family multi-channel custody wallets"),
         (name = "Categories", description = "Custom income and expense money categories"),
         (name = "Transactions", description = "Idempotent double-entry transactions and handovers"),
-        (name = "Projects", description = "Family development projects with milestone progress tracking"),
+        (name = "Projects", description = "Savings projects, upcoming events/birthdays, and household tasks"),
         (name = "Loans", description = "Zero-embarrassment personal and family lending ledger"),
         (name = "Plans", description = "Future financial plans and goals"),
         (name = "Reports", description = "Mother's Reports and magic links with WhatsApp summaries"),
