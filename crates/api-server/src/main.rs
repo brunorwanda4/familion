@@ -38,10 +38,7 @@ async fn main() -> std::io::Result<()> {
 
     let app_state = AppState::new(pool, jwt_secret, public_web_url);
 
-    println!(
-        "[Familion] API server starting on http://{}:{}",
-        host, port
-    );
+    println!("[Familion] API server starting on http://{}:{}", host, port);
     println!(
         "[Familion] Swagger UI documentation available at http://{}:{}/swagger-ui/",
         host, port

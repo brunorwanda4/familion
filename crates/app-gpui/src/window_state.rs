@@ -501,10 +501,7 @@ mod tests {
     #[test]
     fn atomic_save_and_reload_roundtrip() {
         let dir = tempfile::tempdir().expect("tempdir should succeed");
-        let path = dir
-            .path()
-            .join("familion")
-            .join("window_state.json");
+        let path = dir.path().join("familion").join("window_state.json");
 
         let initial = SavedWindowState {
             width: 1200.0,

@@ -13,6 +13,7 @@ use crate::components::quick_entry::{QuickEntryDialog, QuickEntryMode};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::db_facade::{CacheRepository, SyncMutation, SyncQueueRepository};
 use crate::screens::dashboard::metrics::DashboardPeriod;
+use crate::state::DashboardTxFilter;
 
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_api_client::{CreateTransactionRequest, UpdateTransactionRequest};
@@ -21,6 +22,13 @@ impl RootView {
     pub fn set_dashboard_period(&mut self, period: DashboardPeriod, cx: &mut Context<Self>) {
         if self.state.dashboard_period != Some(period) {
             self.state.dashboard_period = Some(period);
+            cx.notify();
+        }
+    }
+
+    pub fn set_dashboard_tx_filter(&mut self, filter: DashboardTxFilter, cx: &mut Context<Self>) {
+        if self.state.dashboard_tx_filter != filter {
+            self.state.dashboard_tx_filter = filter;
             cx.notify();
         }
     }

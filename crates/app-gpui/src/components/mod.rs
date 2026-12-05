@@ -1,4 +1,5 @@
 pub mod app_footer;
+pub mod dashboard;
 pub mod entity_modal_inputs;
 pub mod entity_modals;
 pub mod icon;

@@ -818,6 +818,7 @@ impl Render for RootView {
                             .child(components::Navbar::render(
                                 "app-navbar",
                                 &self.state,
+                                is_mobile,
                                 &theme,
                                 cx,
                             ))

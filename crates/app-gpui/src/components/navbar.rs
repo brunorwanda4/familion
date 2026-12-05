@@ -1,11 +1,11 @@
 //! Top workspace navigation bar and global command palette for all protected screens.
 //!
 //! Renders:
-//! - Left cluster: collapsible sidebar toggle (`AppIcon::PanelLeft`), vertical separator,
-//!   and active workspace title (`Personal workspace` in personal scope, or the active
-//!   family name in family scope).
-//! - Right cluster: interactive search pill (`Ctrl+K` / `⌘K`) opening [`CommandDialog`],
+//! - Desktop/Tablet (`!is_mobile`): sidebar toggle, workspace title, search pill (`Ctrl+K` / `⌘K`),
 //!   `Families` workspace switcher (`DropdownMenu`), and notifications bell button.
+//! - Mobile (`is_mobile`): compact 54px bar with Brand Logo + uppercase scope switcher dropdown
+//!   (`MUGISHA FAMILY ▾` / `PERSONAL ▾`) on the left, and notifications bell with crimson count
+//!   badge on the right.
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
@@ -20,9 +20,9 @@ use crate::common::{
     Button, ButtonSize, ButtonVariant, Command, CommandDialog, CommandEmpty, CommandGroup,
     CommandInput, CommandItem, CommandList, CommandSeparator, DropdownMenu, DropdownMenuContent,
     DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator,
-    DropdownMenuTrigger, Kbd, PopoverAlign, PopoverSide, Separator, SidebarTrigger,
+    DropdownMenuTrigger, Kbd, PopoverAlign, PopoverSide, PresetRadius, Separator, SidebarTrigger,
 };
-use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
+use crate::components::icon::{AppIcon, BrandMark, IconSize, IconTone, app_icon, brand_mark};
 use crate::components::wallet_card::WalletCard;
 use crate::state::{ActiveModal, AppState, Screen};
 use crate::theme::{SemanticTheme, ThemeMode};
@@ -71,7 +71,7 @@ impl NavbarInputs {
 pub struct Navbar;
 
 impl Navbar {
-    /// Resolves the active workspace title shown in the navbar header:
+    /// Resolves the active workspace title shown in the desktop/tablet navbar header:
     /// - Personal scope -> localized `"Personal workspace"`
     /// - Family scope -> active family name (falling back to localized `"Family Ledger"`).
     pub fn workspace_title(state: &AppState) -> String {
@@ -89,12 +89,29 @@ impl Navbar {
         }
     }
 
+    /// Resolves the uppercase compact workspace title shown next to the brand mark on mobile:
+    /// - Family scope -> active family name in uppercase (e.g. `"MUGISHA FAMILY"`)
+    /// - Personal scope -> localized `"PERSONAL"` / `"KONTI BWITE"`.
+    pub fn mobile_workspace_title(state: &AppState) -> String {
+        let loc = state.locale;
+        if state.active_scope.is_family() {
+            Self::workspace_title(state).to_uppercase()
+        } else {
+            t(loc, "dashboard.personal_nav_title").to_uppercase()
+        }
+    }
+
     pub fn render(
         id: impl Into<ElementId>,
         state: &AppState,
+        is_mobile: bool,
         theme: &SemanticTheme,
         cx: &Context<RootView>,
     ) -> impl IntoElement {
+        if is_mobile {
+            return Self::render_mobile(id, state, theme, cx).into_any_element();
+        }
+
         let loc = state.locale;
         let title = Self::workspace_title(state);
         let unread_count = state.unread_notifications_count;
@@ -151,8 +168,38 @@ impl Navbar {
                     .flex_shrink_0()
                     .child(render_search_trigger(loc, theme, cx))
                     .child(render_families_dropdown(state, theme, cx))
-                    .child(render_notifications_bell(unread_count, theme, cx)),
+                    .child(render_notifications_bell(unread_count, false, theme, cx)),
             )
+            .into_any_element()
+    }
+
+    fn render_mobile(
+        id: impl Into<ElementId>,
+        state: &AppState,
+        theme: &SemanticTheme,
+        cx: &Context<RootView>,
+    ) -> impl IntoElement {
+        let unread_count = state.unread_notifications_count;
+
+        div()
+            .id(id)
+            .w_full()
+            .h(px(54.0))
+            .flex_shrink_0()
+            .px(px(14.0))
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap(px(12.0))
+            .bg(theme.bg_canvas)
+            .border_b_1()
+            .border_color(theme.border_subtle.opacity(0.65))
+            .font_family(theme.font_family)
+            // Left: Brand Logo + Uppercase Scope Title + Chevron dropdown
+            .child(render_mobile_scope_dropdown(state, theme, cx))
+            // Right: Notifications Bell with crimson badge
+            .child(render_notifications_bell(unread_count, true, theme, cx))
     }
 
     pub fn render_command_dialog(
@@ -485,11 +532,13 @@ fn render_search_trigger(
         )
 }
 
-fn render_families_dropdown(
+fn build_workspace_menu_content(
     state: &AppState,
+    align: PopoverAlign,
+    include_search_action: bool,
     theme: &SemanticTheme,
     cx: &Context<RootView>,
-) -> impl IntoElement {
+) -> DropdownMenuContent {
     let loc = state.locale;
     let is_family_scope = state.active_scope.is_family();
     let active_family_id = state.active_scope.family_id();
@@ -536,6 +585,95 @@ fn render_families_dropdown(
         group = group.child(item);
     }
 
+    let mut action_group = DropdownMenuGroup::new().child(
+        DropdownMenuItem::new("navbar-ws-create-join", t(loc, "members.setup_family_btn"))
+            .icon(AppIcon::Add)
+            .uppercase(false)
+            .theme(theme)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.select_screen(Screen::Onboarding, cx);
+            })),
+    );
+
+    if include_search_action {
+        action_group = action_group.child(
+            DropdownMenuItem::new("navbar-mobile-search", t(loc, "common.search"))
+                .icon(AppIcon::Search)
+                .uppercase(false)
+                .theme(theme)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.state.families_menu_open = false;
+                    this.open_command_palette(window, cx);
+                })),
+        );
+    }
+
+    DropdownMenuContent::new()
+        .side(PopoverSide::Bottom)
+        .align(align)
+        .side_offset(6.0)
+        .w(px(240.0))
+        .theme(theme)
+        .child(group)
+        .child(DropdownMenuSeparator::new().theme(theme))
+        .child(action_group)
+}
+
+fn render_mobile_scope_dropdown(
+    state: &AppState,
+    theme: &SemanticTheme,
+    cx: &Context<RootView>,
+) -> impl IntoElement {
+    let title = Navbar::mobile_workspace_title(state);
+
+    let trigger = DropdownMenuTrigger::new("navbar-mobile-scope-trigger").child(
+        div()
+            .h(px(36.0))
+            .pr(px(8.0))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(10.0))
+            .min_w_0()
+            .rounded(PresetRadius::SM)
+            .cursor_pointer()
+            .hover(|s| s.bg(theme.bg_surface))
+            .child(brand_mark(BrandMark::Logo, 24.0))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_base()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.text_primary)
+                    .child(title),
+            )
+            .child(app_icon(
+                AppIcon::ChevronDown,
+                IconSize::Xs,
+                IconTone::Muted,
+                theme,
+            )),
+    );
+
+    let content = build_workspace_menu_content(state, PopoverAlign::Start, true, theme, cx);
+
+    DropdownMenu::new("navbar-mobile-scope-dropdown")
+        .open(state.families_menu_open)
+        .on_open_change(cx.listener(|this, next, _, cx| {
+            this.set_families_menu_open(*next, cx);
+        }))
+        .trigger(trigger)
+        .content(content)
+}
+
+fn render_families_dropdown(
+    state: &AppState,
+    theme: &SemanticTheme,
+    cx: &Context<RootView>,
+) -> impl IntoElement {
+    let loc = state.locale;
+
     let trigger = DropdownMenuTrigger::new("navbar-families-trigger").child(
         div()
             .h(px(34.0))
@@ -561,25 +699,7 @@ fn render_families_dropdown(
             .child(chevrons_up_down(theme)),
     );
 
-    let content = DropdownMenuContent::new()
-        .side(PopoverSide::Bottom)
-        .align(PopoverAlign::End)
-        .side_offset(6.0)
-        .w(px(240.0))
-        .theme(theme)
-        .child(group)
-        .child(DropdownMenuSeparator::new().theme(theme))
-        .child(
-            DropdownMenuGroup::new().child(
-                DropdownMenuItem::new("navbar-ws-create-join", t(loc, "members.setup_family_btn"))
-                    .icon(AppIcon::Add)
-                    .uppercase(false)
-                    .theme(theme)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.select_screen(Screen::Onboarding, cx);
-                    })),
-            ),
-        );
+    let content = build_workspace_menu_content(state, PopoverAlign::End, false, theme, cx);
 
     DropdownMenu::new("navbar-families-dropdown")
         .open(state.families_menu_open)
@@ -613,9 +733,18 @@ fn chevrons_up_down(theme: &SemanticTheme) -> impl IntoElement {
 
 fn render_notifications_bell(
     unread_count: usize,
+    is_mobile: bool,
     theme: &SemanticTheme,
     cx: &Context<RootView>,
 ) -> impl IntoElement {
+    let badge_text = if unread_count > 9 {
+        Some("9+".to_string())
+    } else if unread_count > 0 {
+        Some(unread_count.to_string())
+    } else {
+        None
+    };
+
     div()
         .relative()
         .flex()
@@ -631,19 +760,36 @@ fn render_notifications_bell(
                 }))
                 .child(app_icon(
                     AppIcon::Bell,
-                    IconSize::Md,
-                    IconTone::Muted,
+                    if is_mobile {
+                        IconSize::Lg
+                    } else {
+                        IconSize::Md
+                    },
+                    if is_mobile {
+                        IconTone::Default
+                    } else {
+                        IconTone::Muted
+                    },
                     theme,
                 )),
         )
-        .children((unread_count > 0).then(|| {
+        .children(badge_text.map(|txt| {
             div()
                 .absolute()
-                .top(px(5.0))
-                .right(px(5.0))
-                .size(px(7.0))
-                .rounded(px(999.0))
-                .bg(theme.accent_primary)
+                .top(px(2.0))
+                .right(px(2.0))
+                .min_w(px(16.0))
+                .h(px(16.0))
+                .px(px(4.0))
+                .rounded(PresetRadius::FULL)
+                .bg(theme.primary)
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(10.0))
+                .font_weight(FontWeight::BOLD)
+                .text_color(gpui_kit::white())
+                .child(txt)
         }))
 }
 
@@ -667,9 +813,11 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(Navbar::workspace_title(&state), "Personal workspace");
+        assert_eq!(Navbar::mobile_workspace_title(&state), "PERSONAL");
 
         state.locale = Locale::Rw;
         assert_eq!(Navbar::workspace_title(&state), "Konti yanjye bwite");
+        assert_eq!(Navbar::mobile_workspace_title(&state), "KONTI BWITE");
     }
 
     #[test]
@@ -683,11 +831,14 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(Navbar::workspace_title(&state), "Abahire Family");
+        assert_eq!(Navbar::mobile_workspace_title(&state), "ABAHIRE FAMILY");
 
         state.active_family_name = None;
         assert_eq!(Navbar::workspace_title(&state), "Family Ledger");
+        assert_eq!(Navbar::mobile_workspace_title(&state), "FAMILY LEDGER");
 
         state.locale = Locale::Rw;
         assert_eq!(Navbar::workspace_title(&state), "Konti y'Umuryango");
+        assert_eq!(Navbar::mobile_workspace_title(&state), "KONTI Y'UMURYANGO");
     }
 }

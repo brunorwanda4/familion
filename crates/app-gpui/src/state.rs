@@ -88,6 +88,14 @@ impl MoneyTab {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum DashboardTxFilter {
+    #[default]
+    All,
+    Income,
+    Expense,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Screen {
     Auth,
@@ -194,6 +202,7 @@ pub struct AppState {
     pub show_command_palette: bool,
     pub command_query: String,
     pub dashboard_period: Option<DashboardPeriod>,
+    pub dashboard_tx_filter: DashboardTxFilter,
     pub money_tab: MoneyTab,
     pub money_share_kind: CategoryKind,
 
@@ -304,6 +313,7 @@ impl Default for AppState {
             show_command_palette: false,
             command_query: String::new(),
             dashboard_period: None,
+            dashboard_tx_filter: DashboardTxFilter::All,
             money_tab: MoneyTab::Overview,
             money_share_kind: CategoryKind::Expense,
 
@@ -476,6 +486,7 @@ impl AppState {
         self.active_family_invite_code = invite_code;
         self.active_role = role;
         self.dashboard_period = None;
+        self.dashboard_tx_filter = DashboardTxFilter::All;
         self.money_tab = MoneyTab::Overview;
         self.money_share_kind = CategoryKind::Expense;
         self.wallets.clear();

@@ -176,7 +176,8 @@ impl AppFooter {
             div()
                 .w_full()
                 .px(px(6.0))
-                .pb(px(6.0 + bottom_inset))
+                .pt(px(6.0))
+                .pb(px(8.0 + bottom_inset))
                 .flex()
                 .flex_row()
                 .items_stretch()
@@ -352,26 +353,21 @@ impl AppFooter {
         let action = spec.action;
 
         let pill_bg = if active {
-            theme.primary.opacity(if is_dark { 0.22 } else { 0.12 })
-        } else {
-            gpui_kit::transparent_black()
-        };
-        let pill_border = if active {
-            theme.primary.opacity(0.45)
+            theme.primary
         } else {
             gpui_kit::transparent_black()
         };
         let icon_tone = if active {
-            IconTone::AccentPrimary
+            if is_dark {
+                IconTone::Default
+            } else {
+                IconTone::OnPrimaryButton
+            }
         } else {
             IconTone::Muted
         };
         let label_color = if active {
-            if is_dark {
-                theme.text_primary
-            } else {
-                theme.accent_primary
-            }
+            theme.text_primary
         } else {
             theme.text_muted
         };
@@ -388,14 +384,13 @@ impl AppFooter {
             .id(spec.id)
             .flex_1()
             .min_w_0()
-            .pt(px(2.0))
-            .pb(px(2.0))
+            .py(px(2.0))
             .px(px(2.0))
             .flex()
             .flex_col()
             .items_center()
             .justify_between()
-            .gap(px(3.0))
+            .gap(px(4.0))
             .cursor_pointer()
             .hover(|s| s.bg(theme.primary.opacity(0.06)))
             .on_click(cx.listener(move |this, _, _, cx| match action {
@@ -418,38 +413,23 @@ impl AppFooter {
                     this.toggle_sidebar(cx);
                 }
             }))
-            // Top active crimson indicator bar
-            .child(
-                div()
-                    .w(px(26.0))
-                    .h(px(2.0))
-                    .rounded(PresetRadius::FULL)
-                    .bg(if active {
-                        theme.primary
-                    } else {
-                        gpui_kit::transparent_black()
-                    }),
-            )
-            // Icon capsule + optional unread badge
+            // Icon capsule (solid crimson pill when active) + optional unread badge
             .child(
                 div()
                     .relative()
-                    .w(px(42.0))
-                    .h(px(26.0))
-                    .mt(px(2.0))
+                    .w(px(46.0))
+                    .h(px(30.0))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded_sm()
+                    .rounded(PresetRadius::FULL)
                     .bg(pill_bg)
-                    .border_1()
-                    .border_color(pill_border)
                     .child(app_icon(spec.icon, IconSize::Md, icon_tone, theme))
                     .children(badge_text.map(|txt| {
                         div()
                             .absolute()
-                            .top(px(-3.0))
-                            .right(px(0.0))
+                            .top(px(-2.0))
+                            .right(px(2.0))
                             .min_w(px(15.0))
                             .h(px(15.0))
                             .px(px(3.0))
