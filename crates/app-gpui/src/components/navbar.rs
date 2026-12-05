@@ -25,7 +25,7 @@ use crate::common::{
 use crate::components::icon::{AppIcon, BrandMark, IconSize, IconTone, app_icon, brand_mark};
 use crate::components::money::PeriodDropdown;
 use crate::components::wallet_card::WalletCard;
-use crate::state::{ActiveModal, AppState, Screen};
+use crate::state::{ActiveModal, AppState, Screen, SettingsSubpage};
 use crate::theme::{SemanticTheme, ThemeMode};
 
 /// Persistent input state for the navbar's [`CommandDialog`] search box.
@@ -288,13 +288,22 @@ impl Navbar {
                                 .child(t(loc, "notifications.title")),
                         ),
                 )
-                .child(render_notifications_bell(
-                    state.unread_notifications_count,
-                    true,
-                    true,
-                    theme,
-                    cx,
-                ))
+                .child(
+                    Button::new("navbar-notifications-settings-btn")
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::IconSm)
+                        .theme(theme)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.select_screen(Screen::Settings, cx);
+                            this.open_settings_subpage(SettingsSubpage::Notifications, cx);
+                        }))
+                        .child(app_icon(
+                            AppIcon::Settings,
+                            IconSize::Lg,
+                            IconTone::Default,
+                            theme,
+                        )),
+                )
                 .into_any_element();
         }
 

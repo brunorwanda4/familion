@@ -11,10 +11,10 @@ use crate::common::{
     Badge, Button, ButtonSize, ButtonVariant, Empty, EmptyDescription, EmptyHeader, EmptyMedia,
     PresetRadius,
 };
-use crate::components::icon::AppIcon;
+use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::components::notification_row::NotificationRow;
 use crate::hooks::use_mobile::is_mobile;
-use crate::state::AppState;
+use crate::state::{AppState, Screen, SettingsSubpage};
 use crate::theme::SemanticTheme;
 
 pub struct NotificationsScreen;
@@ -170,16 +170,39 @@ fn render_desktop_header(
                 ),
         )
         .child(
-            Button::new("notif-desktop-mark-all-read")
-                .outline()
-                .size(ButtonSize::Sm)
-                .icon_start(AppIcon::Check)
-                .label(t(loc, "notifications.mark_all_read"))
-                .disabled(state.unread_notifications_count == 0)
-                .theme(theme)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.mark_all_notifications_read(cx);
-                })),
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(8.0))
+                .child(
+                    Button::new("notif-desktop-mark-all-read")
+                        .outline()
+                        .size(ButtonSize::Sm)
+                        .icon_start(AppIcon::Check)
+                        .label(t(loc, "notifications.mark_all_read"))
+                        .disabled(state.unread_notifications_count == 0)
+                        .theme(theme)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.mark_all_notifications_read(cx);
+                        })),
+                )
+                .child(
+                    Button::new("notif-desktop-settings-btn")
+                        .outline()
+                        .size(ButtonSize::IconSm)
+                        .theme(theme)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.select_screen(Screen::Settings, cx);
+                            this.open_settings_subpage(SettingsSubpage::Notifications, cx);
+                        }))
+                        .child(app_icon(
+                            AppIcon::Settings,
+                            IconSize::Sm,
+                            IconTone::Default,
+                            theme,
+                        )),
+                ),
         )
 }
 
