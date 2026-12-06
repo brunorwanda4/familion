@@ -34,34 +34,33 @@ pub fn notification_event_meta(event: &RealtimeEvent) -> NotificationEventMeta {
     let (icon, tone) = match event {
         RealtimeEvent::IncomeAdded { .. } => (AppIcon::Income, IconTone::Income),
         RealtimeEvent::ExpenseLogged { .. } => (AppIcon::Expense, IconTone::Expense),
-        RealtimeEvent::HandoverCompleted { .. } => (AppIcon::Handover, IconTone::AccentSecondary),
+        RealtimeEvent::HandoverCompleted { .. } => (AppIcon::Handover, IconTone::Default),
         RealtimeEvent::ProjectOrLoanUpdated { entity_type, .. } => {
             if entity_type.eq_ignore_ascii_case("loan") {
-                (AppIcon::Loans, IconTone::AccentSecondary)
+                (AppIcon::Loans, IconTone::Default)
             } else {
-                (AppIcon::Projects, IconTone::AccentSecondary)
+                (AppIcon::Projects, IconTone::Default)
             }
         }
-        RealtimeEvent::FamilyJoinRequested { .. } => (AppIcon::UserPlus, IconTone::AccentPrimary),
+        RealtimeEvent::FamilyJoinRequested { .. } => (AppIcon::UserPlus, IconTone::Info),
         RealtimeEvent::FamilyJoinApproved { .. } => (AppIcon::Check, IconTone::Income),
         RealtimeEvent::FamilyJoinDeclined { .. } => (AppIcon::Close, IconTone::Expense),
         RealtimeEvent::FamilyActivity { activity_kind, .. } => match activity_kind.as_str() {
             "project_created" | "project_allocated" | "event_created" | "task_created" => {
-                (AppIcon::Projects, IconTone::AccentPrimary)
+                (AppIcon::Projects, IconTone::Default)
             }
             "project_completed" => (AppIcon::Projects, IconTone::Income),
-            "loan_created" | "loan_repaid" => (AppIcon::Loans, IconTone::AccentSecondary),
+            "loan_created" | "loan_repaid" => (AppIcon::Loans, IconTone::Default),
             "plan_created" | "plan_allocated" => (AppIcon::FuturePlans, IconTone::Income),
             "wallet_created" => (AppIcon::PersonalWallet, IconTone::Income),
-            "category_created"
-            | "category_updated"
-            | "category_deleted"
-            | "transaction_updated"
-            | "transaction_deleted" => (AppIcon::Transactions, IconTone::AccentSecondary),
+            "category_created" | "category_updated" | "transaction_updated" => {
+                (AppIcon::Transactions, IconTone::Default)
+            }
+            "category_deleted" | "transaction_deleted" => (AppIcon::Transactions, IconTone::Muted),
             "member_joined" => (AppIcon::UserPlus, IconTone::Income),
-            "member_role_updated" => (AppIcon::Members, IconTone::AccentPrimary),
+            "member_role_updated" => (AppIcon::Members, IconTone::Default),
             "member_removed" | "join_declined" => (AppIcon::UserRemove, IconTone::Expense),
-            "family_updated" => (AppIcon::FamilyLedger, IconTone::AccentPrimary),
+            "family_updated" => (AppIcon::FamilyLedger, IconTone::Default),
             _ => (AppIcon::Bell, IconTone::Muted),
         },
         RealtimeEvent::BirthdayReminder { stage, .. } => (
@@ -70,9 +69,9 @@ pub fn notification_event_meta(event: &RealtimeEvent) -> NotificationEventMeta {
                 stage,
                 BirthdayReminderStage::DayOf | BirthdayReminderStage::OneDay
             ) {
-                IconTone::AccentPrimary
+                IconTone::Info
             } else {
-                IconTone::AccentSecondary
+                IconTone::Default
             },
         ),
         RealtimeEvent::AppUpdateAvailable { is_mandatory, .. } => (
@@ -202,32 +201,33 @@ impl NotificationRow {
         };
 
         let pad = if compact { 10.0 } else { 14.0 };
-        let unread_bg = theme
-            .primary
-            .opacity(if theme.mode.is_dark() { 0.14 } else { 0.05 });
+        let row_bg = if item.is_read {
+            theme.bg_surface
+        } else {
+            theme.bg_elevated
+        };
+        let row_border = if item.is_read {
+            theme.border_subtle
+        } else {
+            theme.ring.opacity(0.45)
+        };
+        let hover_bg = theme.bg_elevated;
+        let hover_border = theme.ring.opacity(0.75);
 
         div()
             .id(id)
             .w_full()
             .p(px(pad))
             .rounded(theme.radius_lg())
-            .bg(if item.is_read {
-                theme.bg_surface
-            } else {
-                unread_bg
-            })
+            .bg(row_bg)
             .border_1()
-            .border_color(if item.is_read {
-                theme.border_subtle
-            } else {
-                theme.accent_primary.opacity(0.55)
-            })
+            .border_color(row_border)
             .flex()
             .flex_row()
             .items_start()
             .gap(px(12.0))
             .cursor_pointer()
-            .hover(|s| s.border_color(theme.accent_primary))
+            .hover(move |s| s.bg(hover_bg).border_color(hover_border))
             .on_click(cx.listener(move |this, _, _, cx| match target {
                 NotificationTarget::Screen(screen) => {
                     this.select_screen(screen, cx);
@@ -292,7 +292,7 @@ impl NotificationRow {
                                             .w(px(8.0))
                                             .h(px(8.0))
                                             .rounded(PresetRadius::FULL)
-                                            .bg(theme.primary)
+                                            .bg(theme.income_color)
                                     })),
                             ),
                     )
@@ -338,7 +338,7 @@ mod tests {
             notification_event_meta(&day_of_event),
             NotificationEventMeta {
                 icon: AppIcon::Calendar,
-                tone: IconTone::AccentPrimary,
+                tone: IconTone::Info,
             }
         );
         assert_eq!(
@@ -359,7 +359,7 @@ mod tests {
             notification_event_meta(&one_month_event),
             NotificationEventMeta {
                 icon: AppIcon::Calendar,
-                tone: IconTone::AccentSecondary,
+                tone: IconTone::Default,
             }
         );
         assert_eq!(
