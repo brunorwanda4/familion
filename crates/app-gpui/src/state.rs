@@ -77,6 +77,7 @@ pub struct AppState {
     pub dashboard_period: Option<DashboardPeriod>,
     pub dashboard_tx_filter: DashboardTxFilter,
     pub money_tab: MoneyTab,
+    pub cashflow_sub_tab: CashFlowSubTab,
     pub commit_sub_tab: CommitSubTab,
     pub projects_filter: ProjectsFilter,
     pub money_cashflow_filter: MoneyCashflowFilter,
@@ -245,6 +246,7 @@ impl Default for AppState {
             dashboard_period: None,
             dashboard_tx_filter: DashboardTxFilter::All,
             money_tab: MoneyTab::Overview,
+            cashflow_sub_tab: CashFlowSubTab::CashFlow,
             commit_sub_tab: CommitSubTab::Loans,
             projects_filter: ProjectsFilter::All,
             money_cashflow_filter: MoneyCashflowFilter::All,
@@ -482,6 +484,7 @@ impl AppState {
         self.dashboard_period = None;
         self.dashboard_tx_filter = DashboardTxFilter::All;
         self.money_tab = MoneyTab::Overview;
+        self.cashflow_sub_tab = CashFlowSubTab::CashFlow;
         self.commit_sub_tab = CommitSubTab::Loans;
         self.projects_filter = ProjectsFilter::All;
         self.money_cashflow_filter = MoneyCashflowFilter::All;

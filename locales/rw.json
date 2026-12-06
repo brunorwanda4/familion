@@ -1055,6 +1055,8 @@
     "filter_repaid": "Byishyuwe",
     "filter_paused": "Bihagaze",
     "no_matching_entries": "Nta byanditswe bihuye n'ibyo ushakisha byabonetse.",
+    "subtab_cashflow": "Ayinjiye/Sohoka",
+    "subtab_categories": "Ibyiciro",
     "subtab_loans": "Inguzanyo",
     "subtab_handovers": "Ihererekanya",
     "subtab_recurring": "Bihoraho",

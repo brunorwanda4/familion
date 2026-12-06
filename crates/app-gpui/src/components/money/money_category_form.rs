@@ -635,6 +635,7 @@ impl RootView {
             .state
             .transactions
             .iter()
+            .chain(self.state.report_transactions.iter())
             .any(|tx| tx.category.trim().eq_ignore_ascii_case(cat.name.trim()));
         if has_relationship {
             let msg = t_args(

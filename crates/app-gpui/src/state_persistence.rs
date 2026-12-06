@@ -17,7 +17,7 @@ use crate::db_facade::{
     SyncQueueRepository,
 };
 use crate::state::{
-    AppState, AuthViewMode, CommitSubTab, MoneyCashflowFilter, MoneyLoanFilter,
+    AppState, AuthViewMode, CashFlowSubTab, CommitSubTab, MoneyCashflowFilter, MoneyLoanFilter,
     MoneyRecurringFilter, MoneyTab, OnboardingStep, ProjectsFilter, ReportPeriod, Screen,
     SettingsSubpage,
 };
@@ -375,6 +375,7 @@ impl AppState {
         self.command_query.clear();
         self.dashboard_period = None;
         self.money_tab = MoneyTab::Overview;
+        self.cashflow_sub_tab = CashFlowSubTab::CashFlow;
         self.commit_sub_tab = CommitSubTab::Loans;
         self.projects_filter = ProjectsFilter::All;
         self.money_cashflow_filter = MoneyCashflowFilter::All;

@@ -118,6 +118,7 @@ fn build_kind_breakdown_rows(
                 || state
                     .transactions
                     .iter()
+                    .chain(state.report_transactions.iter())
                     .any(|tx| tx.category.trim().eq_ignore_ascii_case(name.trim()));
 
             CategoryBreakdownRow {

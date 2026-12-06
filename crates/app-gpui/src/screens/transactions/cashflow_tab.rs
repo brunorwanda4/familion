@@ -1,6 +1,6 @@
-//! Cash Flow tab for the Money page (`Screen::Transactions`), displaying both:
-//! - Income & Expenses searchable, filterable transaction ledger
-//! - Combined Income/Expense Category Share & Categories Breakdown management
+//! Cash Flow tab for the Money page (`Screen::Transactions`) with 2 sub-tabs:
+//! - Cash Flow (Income & Expenses searchable, filterable transaction ledger)
+//! - Categories (Combined Income/Expense category share breakdown & category management)
 
 use std::rc::Rc;
 
@@ -15,11 +15,13 @@ use crate::RootView;
 use crate::common::{Button, ButtonSize, ButtonVariant, PresetRadius};
 use crate::components::dashboard::render_tx_item;
 use crate::components::icon::AppIcon;
-use crate::components::money::{MoneyCategoryInputs, SearchFilterBar, SearchFilterMenuItem};
+use crate::components::money::{
+    MoneyCategoryInputs, SearchFilterBar, SearchFilterMenuItem, SegmentedTabBar,
+};
 use crate::screens::transactions::categories::render_categories_tab;
 use crate::screens::transactions::inputs::MoneyScreenInputs;
 use crate::screens::transactions::metrics::{CashFlowRowItem, MoneyPageSnapshot};
-use crate::state::{AppState, MoneyCashflowFilter};
+use crate::state::{AppState, CashFlowSubTab, MoneyCashflowFilter};
 use crate::theme::SemanticTheme;
 
 pub fn render_cashflow_tab(
@@ -31,22 +33,40 @@ pub fn render_cashflow_tab(
     theme: &SemanticTheme,
     cx: &Context<RootView>,
 ) -> impl IntoElement {
+    let locale = state.locale;
+    let labels = [
+        t(locale, "money_page.subtab_cashflow"),
+        t(locale, "money_page.subtab_categories"),
+    ];
+
+    let sub_nav = SegmentedTabBar::render(
+        "money-cashflow-subtabs",
+        &labels,
+        state.cashflow_sub_tab.to_index(),
+        theme,
+        cx,
+        |idx, this, _, cx| {
+            this.set_cashflow_sub_tab(CashFlowSubTab::from_index(idx), cx);
+        },
+    );
+
+    let body = match state.cashflow_sub_tab {
+        CashFlowSubTab::CashFlow => {
+            render_all_cashflow_ledger(snap, state, inputs, is_mobile, theme, cx).into_any_element()
+        }
+        CashFlowSubTab::Categories => {
+            render_categories_tab(state, category_inputs, snap.is_family, is_mobile, theme, cx)
+                .into_any_element()
+        }
+    };
+
     div()
         .w_full()
         .flex()
         .flex_col()
         .gap(px(14.0))
-        .child(render_all_cashflow_ledger(
-            snap, state, inputs, is_mobile, theme, cx,
-        ))
-        .child(render_categories_tab(
-            state,
-            category_inputs,
-            snap.is_family,
-            is_mobile,
-            theme,
-            cx,
-        ))
+        .child(sub_nav)
+        .child(body)
 }
 
 fn render_all_cashflow_ledger(
@@ -113,11 +133,22 @@ fn render_all_cashflow_ledger(
     }
 
     menu_items.push(SearchFilterMenuItem {
+        id: "cf-action-manage-categories".to_string(),
+        label: t(locale, "money_page.manage_categories_btn"),
+        checked: false,
+        icon: Some(AppIcon::Transactions),
+        separator_before: true,
+        on_select: Rc::new(|this, _, cx| {
+            this.open_money_categories_tab(cx);
+        }),
+    });
+
+    menu_items.push(SearchFilterMenuItem {
         id: "cf-action-log-tx".to_string(),
         label: t(locale, "dashboard.quick_log_btn"),
         checked: false,
         icon: Some(AppIcon::Add),
-        separator_before: true,
+        separator_before: false,
         on_select: Rc::new(|this, window, cx| {
             this.open_quick_entry(window, cx);
         }),

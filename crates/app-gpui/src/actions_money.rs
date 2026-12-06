@@ -14,7 +14,8 @@ use crate::RootView;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::db_facade::RecurringRepository;
 use crate::state::{
-    CommitSubTab, MoneyCashflowFilter, MoneyLoanFilter, MoneyRecurringFilter, MoneyTab,
+    CashFlowSubTab, CommitSubTab, MoneyCashflowFilter, MoneyLoanFilter, MoneyRecurringFilter,
+    MoneyTab,
 };
 
 impl RootView {
@@ -24,6 +25,28 @@ impl RootView {
             self.state.money_filter_menu_open = false;
             cx.notify();
         }
+    }
+
+    pub fn set_cashflow_sub_tab(&mut self, tab: CashFlowSubTab, cx: &mut Context<Self>) {
+        if self.state.cashflow_sub_tab != tab {
+            self.state.cashflow_sub_tab = tab;
+            self.state.money_filter_menu_open = false;
+            cx.notify();
+        }
+    }
+
+    pub fn open_money_cashflow_ledger_tab(&mut self, cx: &mut Context<Self>) {
+        self.state.money_tab = MoneyTab::CashFlow;
+        self.state.cashflow_sub_tab = CashFlowSubTab::CashFlow;
+        self.state.money_filter_menu_open = false;
+        cx.notify();
+    }
+
+    pub fn open_money_categories_tab(&mut self, cx: &mut Context<Self>) {
+        self.state.money_tab = MoneyTab::CashFlow;
+        self.state.cashflow_sub_tab = CashFlowSubTab::Categories;
+        self.state.money_filter_menu_open = false;
+        cx.notify();
     }
 
     pub fn set_commit_sub_tab(&mut self, tab: CommitSubTab, cx: &mut Context<Self>) {

@@ -24,6 +24,7 @@ fn test_default_state_has_no_fake_seed_data() {
     assert_eq!(state.settings_family_setup_tab, 0);
     assert!(!state.pending_onboarding_inputs_clear);
     assert!(state.active_category_dialog.is_none());
+    assert_eq!(state.cashflow_sub_tab, CashFlowSubTab::CashFlow);
     assert_eq!(state.category_form_kind, CategoryKind::Expense);
     assert!(state.dashboard_period.is_none());
     assert_eq!(state.current_screen, Screen::Auth);
@@ -723,4 +724,39 @@ fn notifications_screen_remembers_and_restores_return_route() {
     assert_eq!(state.notifications_return_screen, Some(Screen::Projects));
     assert_eq!(state.close_notifications_screen(), Screen::Projects);
     assert!(state.notifications_return_screen.is_none());
+}
+
+#[test]
+fn cashflow_sub_tab_roundtrips_and_resets_on_scope_switch_and_logout() {
+    assert_eq!(CashFlowSubTab::default(), CashFlowSubTab::CashFlow);
+    assert_eq!(CashFlowSubTab::CashFlow.to_index(), 0);
+    assert_eq!(CashFlowSubTab::Categories.to_index(), 1);
+    assert_eq!(CashFlowSubTab::from_index(0), CashFlowSubTab::CashFlow);
+    assert_eq!(CashFlowSubTab::from_index(1), CashFlowSubTab::Categories);
+    assert_eq!(CashFlowSubTab::from_index(99), CashFlowSubTab::CashFlow);
+
+    let uid = Uuid::new_v4();
+    let mut state = AppState {
+        user_id: uid,
+        is_authenticated: true,
+        money_tab: MoneyTab::CashFlow,
+        cashflow_sub_tab: CashFlowSubTab::Categories,
+        ..Default::default()
+    };
+
+    state.switch_scope(
+        LedgerScope::Personal { user_id: uid },
+        None,
+        None,
+        FamilyRole::Member,
+        None,
+    );
+    assert_eq!(state.money_tab, MoneyTab::Overview);
+    assert_eq!(state.cashflow_sub_tab, CashFlowSubTab::CashFlow);
+
+    state.money_tab = MoneyTab::CashFlow;
+    state.cashflow_sub_tab = CashFlowSubTab::Categories;
+    state.reset_session();
+    assert_eq!(state.money_tab, MoneyTab::Overview);
+    assert_eq!(state.cashflow_sub_tab, CashFlowSubTab::CashFlow);
 }
