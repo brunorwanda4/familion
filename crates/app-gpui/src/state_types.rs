@@ -2,7 +2,8 @@ use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use umuryango_core_domain::models::{
-    FamilyRole, LoanDirection, ProjectItemKind, RecurringFrequency, TransactionType, WalletChannel,
+    FamilyRole, LoanDirection, ProjectItemKind, RecurringFrequency, TimeMeridiem, TransactionType,
+    WalletChannel,
 };
 use umuryango_core_domain::realtime::RealtimeEvent;
 use umuryango_i18n::{Locale, Translator, terms};
@@ -302,6 +303,8 @@ pub struct EntityFormState {
     pub date_text: String,
     pub task_hour_text: String,
     pub task_minute_text: String,
+    pub task_time_use_12h: bool,
+    pub task_time_period: TimeMeridiem,
     pub project_date_picker_open: bool,
     pub project_kind: ProjectItemKind,
     pub project_connect_savings: bool,
@@ -331,6 +334,8 @@ impl Default for EntityFormState {
             date_text: String::new(),
             task_hour_text: String::new(),
             task_minute_text: String::new(),
+            task_time_use_12h: false,
+            task_time_period: TimeMeridiem::Am,
             project_date_picker_open: false,
             project_kind: ProjectItemKind::Savings,
             project_connect_savings: true,

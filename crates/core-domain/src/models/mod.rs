@@ -17,8 +17,9 @@ pub use family::{
 pub use loan::{Loan, LoanDirection, LoanStatus};
 pub use plan::FuturePlan;
 pub use project::{
-    InvalidTimeError, Project, ProjectItemKind, ProjectStatus, normalize_target_time,
-    parse_hour_minute_inputs,
+    InvalidTimeError, Project, ProjectItemKind, ProjectStatus, TimeMeridiem,
+    convert_hour_between_formats, is_valid_hour_input, is_valid_minute_input,
+    normalize_target_time, parse_formatted_hour_minute_inputs, parse_hour_minute_inputs,
 };
 pub use recurring::{RecurringFrequency, RecurringRule};
 pub use settings::{

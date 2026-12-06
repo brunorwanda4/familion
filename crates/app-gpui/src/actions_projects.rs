@@ -13,7 +13,10 @@ use rust_decimal::Decimal;
 use umuryango_core_domain::SyncStatus;
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_core_domain::models::Project;
-use umuryango_core_domain::models::{ProjectItemKind, ProjectStatus, parse_hour_minute_inputs};
+use umuryango_core_domain::models::{
+    ProjectItemKind, ProjectStatus, TimeMeridiem, convert_hour_between_formats,
+    parse_formatted_hour_minute_inputs,
+};
 use uuid::Uuid;
 
 use crate::RootView;
@@ -47,6 +50,37 @@ impl RootView {
     pub fn set_project_modal_date(&mut self, iso_date: &str, cx: &mut Context<Self>) {
         self.state.entity_form.date_text = iso_date.to_string();
         self.state.entity_form.project_date_picker_open = false;
+        cx.notify();
+    }
+
+    pub fn set_project_time_format(
+        &mut self,
+        use_12h: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.state.entity_form.task_time_use_12h == use_12h {
+            return;
+        }
+        let (converted_hour, converted_period) = convert_hour_between_formats(
+            &self.state.entity_form.task_hour_text,
+            use_12h,
+            self.state.entity_form.task_time_period,
+        );
+        self.state.entity_form.task_time_use_12h = use_12h;
+        self.state.entity_form.task_time_period = converted_period;
+        self.state.entity_form.task_hour_text = converted_hour.clone();
+        self.entity_modal_inputs
+            .task_hour
+            .update(cx, |input, cx| input.set_value(converted_hour, window, cx));
+        cx.notify();
+    }
+
+    pub fn set_project_time_period(&mut self, period: TimeMeridiem, cx: &mut Context<Self>) {
+        if self.state.entity_form.task_time_period == period {
+            return;
+        }
+        self.state.entity_form.task_time_period = period;
         cx.notify();
     }
 
@@ -85,6 +119,7 @@ impl RootView {
             }
         }
 
+        self.sync_android_local_reminders();
         let toast_key = if next_completed {
             "projects.task_completed_toast"
         } else {
@@ -189,7 +224,12 @@ impl RootView {
 
         let item_kind = form.project_kind;
         let target_time = if item_kind == ProjectItemKind::Task {
-            match parse_hour_minute_inputs(&form.task_hour_text, &form.task_minute_text) {
+            match parse_formatted_hour_minute_inputs(
+                &form.task_hour_text,
+                &form.task_minute_text,
+                form.task_time_use_12h,
+                form.task_time_period,
+            ) {
                 Ok(t_opt) => t_opt,
                 Err(_) => {
                     self.state.set_toast(
@@ -314,6 +354,7 @@ impl RootView {
                                 let repo = ProjectRepository::new(&db_lock);
                                 let _ = repo.save_project(&created);
                             }
+                            this.sync_android_local_reminders();
                             this.state.active_modal = None;
                             this.state.set_toast(
                                 umuryango_i18n::t(locale, "projects.project_created"),
@@ -464,6 +505,7 @@ impl RootView {
         } else {
             self.state.projects.insert(0, project);
         }
+        self.sync_android_local_reminders();
         self.state.active_modal = None;
         self.state
             .set_toast(umuryango_i18n::t(locale, "projects.project_created"), false);

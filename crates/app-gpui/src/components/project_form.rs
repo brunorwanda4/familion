@@ -1,23 +1,25 @@
 //! Dedicated creation form for Projects, Events & Birthdays, and Household To-Do Tasks.
 
 use chrono::{Datelike, Duration, Months, NaiveDate, Utc};
-use gpui_kit::{Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, px};
-use umuryango_core_domain::models::ProjectItemKind;
+use gpui_kit::{
+    Context, ElementId, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, px,
+};
+use umuryango_core_domain::models::{ProjectItemKind, TimeMeridiem};
 use umuryango_i18n::{Locale, t};
 use uuid::Uuid;
 
 use crate::RootView;
 use crate::common::{
-    Button, ButtonGroup, ButtonSize, ButtonVariant, Calendar, CalendarSelection, Field, Input,
-    Label, NativeSelect, NativeSelectOption, Popover, PopoverAlign, PopoverContent, PopoverSide,
-    Switch,
+    Button, ButtonSize, ButtonVariant, Calendar, CalendarSelection, Field, Input, Label,
+    NativeSelect, NativeSelectOption, Popover, PopoverAlign, PopoverContent, PopoverSide, Select,
+    SelectItem, Switch,
 };
 use crate::components::entity_modal_inputs::EntityModalInputs;
 use crate::components::entity_modals::EntityModalDialog;
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::screens::dashboard::formatters::{month_full_name, month_short_name};
 use crate::state::AppState;
-use crate::theme::SemanticTheme;
+use crate::theme::{SemanticTheme, ThemeMode};
 
 pub struct ProjectForm;
 
@@ -71,7 +73,7 @@ impl ProjectForm {
             .child(Self::render_date_section(state, locale, theme, cx))
             .children(
                 (kind == ProjectItemKind::Task)
-                    .then(|| Self::render_task_time_section(inputs, locale, theme)),
+                    .then(|| Self::render_task_time_section(state, inputs, locale, theme, cx)),
             )
             .children(is_family.then(|| Self::render_organizer_picker(state, locale, theme, cx)))
             .child(EntityModalDialog::render_textarea_input(
@@ -105,30 +107,39 @@ impl ProjectForm {
             ),
         ];
 
+        let border_color = control_border_color(theme);
+
+        let view = cx.entity().clone();
+        let select = Select::new("modal-project-kind-select")
+            .w_full()
+            .outlined(true)
+            .radius(theme.radius_lg())
+            .height_px(40.0)
+            .trigger_bg(theme.bg_canvas)
+            .border_color(border_color)
+            .focus_border_color(theme.primary_hover)
+            .max_content_height(200.0)
+            .theme(theme)
+            .value(selected.as_str())
+            .items(kinds.into_iter().map(|(slug, kind, label)| {
+                SelectItem::new(
+                    ElementId::Name(format!("modal-project-kind-{slug}").into()),
+                    kind.as_str(),
+                    label,
+                )
+            }))
+            .on_value_change(move |val: &SharedString, window, cx| {
+                let kind = ProjectItemKind::from_str_lossy(val.as_ref());
+                view.update(cx, |this, cx| {
+                    this.set_project_modal_kind(kind, window, cx);
+                });
+            });
+
         Field::new()
             .gap(px(6.0))
             .theme(theme)
             .child(Label::new(t(locale, "projects.kind_label")).theme(theme))
-            .child(
-                ButtonGroup::horizontal()
-                    .w_full()
-                    .children(kinds.into_iter().map(|(slug, kind, label)| {
-                        let is_sel = selected == kind;
-                        Button::new(format!("modal-project-kind-{slug}"))
-                            .variant(if is_sel {
-                                ButtonVariant::Default
-                            } else {
-                                ButtonVariant::Outline
-                            })
-                            .size(ButtonSize::Xs)
-                            .label(label)
-                            .flex_1()
-                            .theme(theme)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.set_project_modal_kind(kind, window, cx);
-                            }))
-                    })),
-            )
+            .child(select)
     }
 
     fn render_connect_savings_toggle(
@@ -430,10 +441,47 @@ impl ProjectForm {
     }
 
     fn render_task_time_section(
+        state: &AppState,
         inputs: &EntityModalInputs,
         locale: Locale,
         theme: &SemanticTheme,
+        cx: &Context<RootView>,
     ) -> impl IntoElement {
+        let use_12h = state.entity_form.task_time_use_12h;
+        let period = state.entity_form.task_time_period;
+        let border_color = control_border_color(theme);
+
+        let view_fmt = cx.entity().clone();
+        let format_select = Select::new("modal-project-time-format-select")
+            .w(px(116.0))
+            .outlined(true)
+            .radius(theme.radius_md())
+            .height_px(30.0)
+            .trigger_bg(theme.bg_canvas)
+            .border_color(border_color)
+            .focus_border_color(theme.primary_hover)
+            .max_content_height(140.0)
+            .theme(theme)
+            .value(if use_12h { "12h" } else { "24h" })
+            .items([
+                SelectItem::new(
+                    ElementId::Name("modal-project-time-fmt-24h".into()),
+                    "24h",
+                    t(locale, "projects.time_format_24h"),
+                ),
+                SelectItem::new(
+                    ElementId::Name("modal-project-time-fmt-12h".into()),
+                    "12h",
+                    t(locale, "projects.time_format_12h"),
+                ),
+            ])
+            .on_value_change(move |val: &SharedString, window, cx| {
+                let next_12h = val.as_ref() == "12h";
+                view_fmt.update(cx, |this, cx| {
+                    this.set_project_time_format(next_12h, window, cx);
+                });
+            });
+
         let time_box = |label_text: String, child_input: Input| {
             div()
                 .flex_1()
@@ -455,15 +503,73 @@ impl ProjectForm {
                         .rounded(theme.radius_md())
                         .bg(theme.bg_canvas)
                         .border_1()
-                        .border_color(theme.border_subtle)
+                        .border_color(border_color)
                         .child(child_input),
                 )
         };
 
+        let view_period = cx.entity().clone();
+        let period_picker = use_12h.then(|| {
+            let period_select = Select::new("modal-project-time-period-select")
+                .w_full()
+                .outlined(true)
+                .radius(theme.radius_md())
+                .height_px(40.0)
+                .trigger_bg(theme.bg_canvas)
+                .border_color(border_color)
+                .focus_border_color(theme.primary_hover)
+                .max_content_height(140.0)
+                .theme(theme)
+                .value(period.as_str())
+                .items([
+                    SelectItem::new(
+                        ElementId::Name("modal-project-time-am".into()),
+                        TimeMeridiem::Am.as_str(),
+                        t(locale, "projects.time_am"),
+                    ),
+                    SelectItem::new(
+                        ElementId::Name("modal-project-time-pm".into()),
+                        TimeMeridiem::Pm.as_str(),
+                        t(locale, "projects.time_pm"),
+                    ),
+                ])
+                .on_value_change(move |val: &SharedString, _window, cx| {
+                    let next_period = TimeMeridiem::from_str_lossy(val.as_ref());
+                    view_period.update(cx, |this, cx| {
+                        this.set_project_time_period(next_period, cx);
+                    });
+                });
+
+            div()
+                .w(px(96.0))
+                .flex_shrink_0()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme.text_muted)
+                        .child(t(locale, "projects.time_period_label")),
+                )
+                .child(period_select)
+        });
+
         Field::new()
             .gap(px(6.0))
             .theme(theme)
-            .child(Label::new(t(locale, "projects.task_time_label")).theme(theme))
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.0))
+                    .child(Label::new(t(locale, "projects.task_time_label")).theme(theme))
+                    .child(format_select),
+            )
             .child(
                 div()
                     .w_full()
@@ -495,7 +601,8 @@ impl ProjectForm {
                             .id("modal-project-task-minute")
                             .borderless(true)
                             .theme(theme),
-                    )),
+                    ))
+                    .children(period_picker),
             )
     }
 
@@ -546,5 +653,13 @@ impl ProjectForm {
             .theme(theme)
             .child(Label::new(t(locale, "projects.organizer_label")).theme(theme))
             .child(select)
+    }
+}
+
+fn control_border_color(theme: &SemanticTheme) -> gpui_kit::Hsla {
+    if theme.mode == ThemeMode::Dark {
+        theme.text_primary.opacity(0.16)
+    } else {
+        theme.border_subtle
     }
 }

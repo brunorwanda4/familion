@@ -3,6 +3,7 @@
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
+use umuryango_core_domain::models::{is_valid_hour_input, is_valid_minute_input};
 use umuryango_i18n::Locale;
 
 use crate::RootView;
@@ -18,6 +19,16 @@ fn two_digit_ascii_state(
     InputState::new(window, cx)
         .placeholder(placeholder)
         .validate(|text, _| text.len() <= 2 && text.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn minute_ascii_state(
+    placeholder: String,
+    window: &mut Window,
+    cx: &mut Context<InputState>,
+) -> InputState {
+    InputState::new(window, cx)
+        .placeholder(placeholder)
+        .validate(|text, _| is_valid_minute_input(text))
 }
 
 pub struct EntityModalInputs {
@@ -42,7 +53,7 @@ impl EntityModalInputs {
         let hour_ph = umuryango_i18n::t(locale, "projects.hour_placeholder");
         let minute_ph = umuryango_i18n::t(locale, "projects.minute_placeholder");
         let task_hour = cx.new(|cx| two_digit_ascii_state(hour_ph, window, cx));
-        let task_minute = cx.new(|cx| two_digit_ascii_state(minute_ph, window, cx));
+        let task_minute = cx.new(|cx| minute_ascii_state(minute_ph, window, cx));
         let phone_ph = umuryango_i18n::t(locale, "onboarding.phone_placeholder");
         let invite_phone = cx.new(|cx| phone_input_state(phone_ph, window, cx));
 
@@ -90,22 +101,35 @@ impl EntityModalInputs {
                     InputEvent::Focus | InputEvent::Blur => cx.notify(),
                 },
             ),
-            cx.subscribe(
+            cx.subscribe_in(
                 &task_hour,
-                |this, input, event: &InputEvent, cx| match event {
+                window,
+                |this, input, event: &InputEvent, window, cx| match event {
                     InputEvent::Change => {
-                        this.state.entity_form.task_hour_text = input.read(cx).value().to_string();
+                        let val = input.read(cx).value().to_string();
+                        if is_valid_hour_input(&val, this.state.entity_form.task_time_use_12h) {
+                            this.state.entity_form.task_hour_text = val;
+                        } else {
+                            let prev = this.state.entity_form.task_hour_text.clone();
+                            input.update(cx, |state, cx| state.set_value(prev, window, cx));
+                        }
                     }
                     InputEvent::PressEnter { .. } => this.submit_entity_modal(cx),
                     InputEvent::Focus | InputEvent::Blur => cx.notify(),
                 },
             ),
-            cx.subscribe(
+            cx.subscribe_in(
                 &task_minute,
-                |this, input, event: &InputEvent, cx| match event {
+                window,
+                |this, input, event: &InputEvent, window, cx| match event {
                     InputEvent::Change => {
-                        this.state.entity_form.task_minute_text =
-                            input.read(cx).value().to_string();
+                        let val = input.read(cx).value().to_string();
+                        if is_valid_minute_input(&val) {
+                            this.state.entity_form.task_minute_text = val;
+                        } else {
+                            let prev = this.state.entity_form.task_minute_text.clone();
+                            input.update(cx, |state, cx| state.set_value(prev, window, cx));
+                        }
                     }
                     InputEvent::PressEnter { .. } => this.submit_entity_modal(cx),
                     InputEvent::Focus | InputEvent::Blur => cx.notify(),
