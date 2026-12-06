@@ -29,10 +29,18 @@ pub async fn health_check() -> impl Responder {
     }))
 }
 
+async fn redirect_to_api_docs() -> HttpResponse {
+    HttpResponse::MovedPermanently()
+        .insert_header((actix_web::http::header::LOCATION, "/api/docs/"))
+        .finish()
+}
+
 pub fn configure_app(cfg: &mut web::ServiceConfig) {
     cfg.service(
-        SwaggerUi::new("/swagger-ui/{_:.*}").url("/api-docs/openapi.json", ApiDoc::openapi()),
+        SwaggerUi::new("/api/docs/{_:.*}").url("/api-docs/openapi.json", ApiDoc::openapi()),
     )
+    .route("/api/docs", web::get().to(redirect_to_api_docs))
+    .route("/swagger-ui", web::get().to(redirect_to_api_docs))
     .route("/health", web::get().to(health_check))
     .route(
         "/releases/artifacts/{filename}",
@@ -249,4 +257,32 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
                     ),
             ),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::configure_app;
+    use actix_web::{App, http::StatusCode, test};
+
+    #[actix_web::test]
+    async fn api_docs_route_redirects_to_ui_and_legacy_path() {
+        let app = test::init_service(App::new().configure(configure_app)).await;
+        for path in ["/api/docs", "/swagger-ui"] {
+            let request = test::TestRequest::get().uri(path).to_request();
+            let response = test::call_service(&app, request).await;
+
+            assert_eq!(response.status(), StatusCode::MOVED_PERMANENTLY);
+            assert_eq!(
+                response
+                    .headers()
+                    .get(actix_web::http::header::LOCATION)
+                    .unwrap(),
+                "/api/docs/"
+            );
+        }
+
+        let request = test::TestRequest::get().uri("/api/docs/").to_request();
+        let response = test::call_service(&app, request).await;
+        assert_eq!(response.status(), StatusCode::OK);
+    }
 }

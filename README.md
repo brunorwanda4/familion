@@ -111,7 +111,7 @@ The repository includes a Render Blueprint (`render.yaml`), a multi-stage `Docke
 2. **Push the repository to GitHub.** Render deploys from the connected branch.
 3. **Create the service.** In Render, choose **New → Blueprint**, select this repository and branch, then apply `render.yaml`. Set `DATABASE_URL`, `PUBLIC_WEB_URL` (the report website origin, no trailing slash), and `PUBLIC_BASE_URL` (the API's `onrender.com` URL). You do not need a Render-hosted database; the service uses Neon.
 4. **Use generated secrets.** `render.yaml` generates `JWT_SECRET`, `ADMIN_SECRET`, and `RELEASE_TOKEN`. Find or rotate them under the Render service's **Environment** page. Do not paste them into the example file or commit them.
-5. **Deploy and verify.** When the deploy is healthy, open `https://<your-api-service>.onrender.com/health`; interactive API docs are at `/swagger-ui/`.
+5. **Deploy and verify.** When the deploy is healthy, open `https://<your-api-service>.onrender.com/health`; interactive API docs are at `/api/docs/`. `/api/docs` redirects to the UI, and the old `/swagger-ui` path redirects there too.
 
 Google sign-in is optional. Create an OAuth client in Google Cloud Console under **APIs & Services → Credentials**, then set its client ID and secret in Render. Add `https://<your-api-service>.onrender.com/api/v1/auth/google/callback` as an authorized redirect URI. Render provides `PORT` automatically. Its free web service has ephemeral local storage, so uploaded release artifacts are not durable across deploys; use a persistent disk or external object storage before relying on artifact hosting.
 
