@@ -20,6 +20,8 @@
     "dev:native:all": "node init && bun run scripts/dev-all.js --native",
     "dev:app:all": "node init && bun run scripts/dev-all.js --app",
     "dev:no-web": "node init && bun run scripts/dev-all.js --no-web",
+    "seed": "node init && cargo run -p umuryango-api-server --bin seed",
+    "seed:reset": "node init && cargo run -p umuryango-api-server --bin seed -- --reset",
     "release": "bun run scripts/release.js",
     "release:mobile": "bun run scripts/release.js --mobile",
     "release:all": "bun run scripts/release.js --build",

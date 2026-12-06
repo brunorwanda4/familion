@@ -10,6 +10,7 @@ pub mod handlers;
 pub mod middleware;
 pub mod openapi;
 pub mod realtime;
+pub mod seed;
 pub mod state;
 
 pub use error::ApiError;
