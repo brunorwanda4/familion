@@ -2,8 +2,12 @@ use actix_cors::Cors;
 use actix_web::{App, HttpServer, middleware::from_fn, web};
 use sqlx::postgres::PgPoolOptions;
 use std::env;
+use std::time::Duration;
 use tracing_actix_web::TracingLogger;
-use umuryango_api_server::{AppState, configure_app, middleware::request_log, run_migrations};
+use umuryango_api_server::{
+    AppState, birthday_notifications::sync_birthday_notifications_all, configure_app,
+    middleware::request_log, run_migrations,
+};
 
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
@@ -52,6 +56,15 @@ async fn main() -> std::io::Result<()> {
     })?;
 
     let app_state = AppState::new(pool, jwt_secret, public_web_url);
+
+    let birthday_state = app_state.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(3600));
+        loop {
+            interval.tick().await;
+            sync_birthday_notifications_all(&birthday_state).await;
+        }
+    });
 
     println!("[Familion] API server starting on http://{}:{}", host, port);
     println!(

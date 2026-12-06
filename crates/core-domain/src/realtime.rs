@@ -1,8 +1,10 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use umuryango_i18n::{Locale, Translator, terms};
 use uuid::Uuid;
+
+use crate::birthdays::BirthdayReminderStage;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "payload")]
@@ -83,6 +85,17 @@ pub enum RealtimeEvent {
         #[serde(default)]
         actor_avatar_url: Option<String>,
     },
+    BirthdayReminder {
+        family_id: Uuid,
+        member_user_id: Uuid,
+        member_name: String,
+        #[serde(default)]
+        member_avatar_url: Option<String>,
+        birthday_date: NaiveDate,
+        stage: BirthdayReminderStage,
+        #[serde(default)]
+        turning_age: Option<u32>,
+    },
     AppUpdateAvailable {
         version: String,
         platform: String,
@@ -100,7 +113,8 @@ impl RealtimeEvent {
             | RealtimeEvent::FamilyJoinRequested { family_id, .. }
             | RealtimeEvent::FamilyJoinApproved { family_id, .. }
             | RealtimeEvent::FamilyJoinDeclined { family_id, .. }
-            | RealtimeEvent::FamilyActivity { family_id, .. } => Some(*family_id),
+            | RealtimeEvent::FamilyActivity { family_id, .. }
+            | RealtimeEvent::BirthdayReminder { family_id, .. } => Some(*family_id),
             RealtimeEvent::AppUpdateAvailable { .. } => None,
         }
     }
@@ -153,6 +167,11 @@ impl RealtimeEvent {
                 actor_avatar_url,
                 ..
             } => Some((actor_name.as_str(), actor_avatar_url.as_deref())),
+            RealtimeEvent::BirthdayReminder {
+                member_name,
+                member_avatar_url,
+                ..
+            } => Some((member_name.as_str(), member_avatar_url.as_deref())),
             RealtimeEvent::AppUpdateAvailable { .. } => None,
         }
     }
@@ -255,6 +274,15 @@ impl RealtimeEvent {
                 actor_name,
                 ..
             } => format_family_activity(locale, activity_kind, actor_name, target_name),
+            RealtimeEvent::BirthdayReminder {
+                member_name,
+                birthday_date,
+                stage,
+                turning_age,
+                ..
+            } => {
+                format_birthday_reminder(locale, member_name, *birthday_date, *stage, *turning_age)
+            }
             RealtimeEvent::AppUpdateAvailable {
                 version,
                 is_mandatory,
@@ -269,6 +297,47 @@ impl RealtimeEvent {
                 Translator::t(locale, term, Some(&args))
             }
         }
+    }
+}
+
+fn format_birthday_date(locale: Locale, date: NaiveDate) -> String {
+    let month_key = format!("auth.month_{}", date.month());
+    let month_str = Translator::t(locale, &month_key, None);
+    format!("{month_str} {:02}", date.day())
+}
+
+fn format_birthday_reminder(
+    locale: Locale,
+    member_name: &str,
+    birthday_date: NaiveDate,
+    stage: BirthdayReminderStage,
+    turning_age: Option<u32>,
+) -> String {
+    let date_str = format_birthday_date(locale, birthday_date);
+    let age_str = turning_age.filter(|&a| a > 0).map(|a| a.to_string());
+    let key = match (stage, age_str.is_some()) {
+        (BirthdayReminderStage::OneMonth, true) => "notifications.birthday_one_month_age",
+        (BirthdayReminderStage::OneMonth, false) => "notifications.birthday_one_month",
+        (BirthdayReminderStage::TwoWeeks, true) => "notifications.birthday_two_weeks_age",
+        (BirthdayReminderStage::TwoWeeks, false) => "notifications.birthday_two_weeks",
+        (BirthdayReminderStage::FiveDays, true) => "notifications.birthday_five_days_age",
+        (BirthdayReminderStage::FiveDays, false) => "notifications.birthday_five_days",
+        (BirthdayReminderStage::OneDay, true) => "notifications.birthday_one_day_age",
+        (BirthdayReminderStage::OneDay, false) => "notifications.birthday_one_day",
+        (BirthdayReminderStage::DayOf, true) => "notifications.birthday_day_of_age",
+        (BirthdayReminderStage::DayOf, false) => "notifications.birthday_day_of",
+    };
+
+    if let Some(ref age) = age_str {
+        let args = [
+            ("name", member_name),
+            ("date", date_str.as_str()),
+            ("age", age.as_str()),
+        ];
+        Translator::t(locale, key, Some(&args))
+    } else {
+        let args = [("name", member_name), ("date", date_str.as_str())];
+        Translator::t(locale, key, Some(&args))
     }
 }
 
@@ -502,5 +571,72 @@ mod tests {
         let parsed: RealtimeEvent =
             serde_json::from_value(legacy_json).expect("legacy json parses");
         assert_eq!(parsed.actor_profile(), Some(("Mama", None)));
+    }
+
+    #[test]
+    fn test_birthday_reminder_notifications_bilingual_all_stages() {
+        let fid = Uuid::new_v4();
+        let uid = Uuid::new_v4();
+        let date = NaiveDate::from_ymd_opt(2027, 5, 14).unwrap();
+
+        for (stage, en_needle, rw_needle) in [
+            (
+                BirthdayReminderStage::OneMonth,
+                "next month (May 14) — turning 29",
+                "mu kwezi gutaha (Gic 14) — azuzuza imyaka 29",
+            ),
+            (
+                BirthdayReminderStage::TwoWeeks,
+                "in 2 weeks (May 14) — turning 29",
+                "mu byumweru 2 (Gic 14) — azuzuza imyaka 29",
+            ),
+            (
+                BirthdayReminderStage::FiveDays,
+                "in 5 days (May 14) — turning 29",
+                "iri mu minsi 5 (Gic 14) — azuzuza imyaka 29",
+            ),
+            (
+                BirthdayReminderStage::OneDay,
+                "tomorrow (May 14) — turning 29",
+                "ni ejo (Gic 14) — azuzuza imyaka 29",
+            ),
+            (
+                BirthdayReminderStage::DayOf,
+                "Happy Birthday to Keza — turning 29 today (May 14)!",
+                "Isabukuru nziza kuri Keza — yujuje imyaka 29 uyu munsi (Gic 14)!",
+            ),
+        ] {
+            let ev = RealtimeEvent::BirthdayReminder {
+                family_id: fid,
+                member_user_id: uid,
+                member_name: "Keza".to_string(),
+                member_avatar_url: Some("https://example.com/keza.png".to_string()),
+                birthday_date: date,
+                stage,
+                turning_age: Some(29),
+            };
+            assert_eq!(ev.family_id(), Some(fid));
+            assert_eq!(
+                ev.actor_profile(),
+                Some(("Keza", Some("https://example.com/keza.png")))
+            );
+            assert!(
+                ev.format_notification(Locale::En).contains(en_needle),
+                "EN mismatch for {:?}: {}",
+                stage,
+                ev.format_notification(Locale::En)
+            );
+            assert!(
+                ev.format_notification(Locale::Rw).contains(rw_needle),
+                "RW mismatch for {:?}: {}",
+                stage,
+                ev.format_notification(Locale::Rw)
+            );
+
+            let serialized = serde_json::to_value(&ev).expect("serializes");
+            let deserialized: RealtimeEvent =
+                serde_json::from_value(serialized).expect("deserializes");
+            assert_eq!(deserialized, ev);
+        }
     }
 }

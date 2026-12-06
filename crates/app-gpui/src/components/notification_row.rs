@@ -6,12 +6,13 @@ use gpui_kit::{
     Context, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, px,
 };
+use umuryango_core_domain::BirthdayReminderStage;
 use umuryango_core_domain::realtime::RealtimeEvent;
 
 use crate::RootView;
 use crate::common::{Avatar, AvatarSize, PresetRadius};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::state::{AppState, NotificationItem, Screen, SettingsSubpage};
+use crate::state::{AppState, NotificationItem, ProjectsFilter, Screen, SettingsSubpage};
 use crate::theme::SemanticTheme;
 use crate::updater::UpdateStatus;
 
@@ -24,6 +25,7 @@ pub struct NotificationEventMeta {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotificationTarget {
     Screen(Screen),
+    ProjectsFilter(Screen, ProjectsFilter),
     SettingsSubpage(SettingsSubpage),
     AppUpdate,
 }
@@ -62,6 +64,17 @@ pub fn notification_event_meta(event: &RealtimeEvent) -> NotificationEventMeta {
             "family_updated" => (AppIcon::FamilyLedger, IconTone::AccentPrimary),
             _ => (AppIcon::Bell, IconTone::Muted),
         },
+        RealtimeEvent::BirthdayReminder { stage, .. } => (
+            AppIcon::Calendar,
+            if matches!(
+                stage,
+                BirthdayReminderStage::DayOf | BirthdayReminderStage::OneDay
+            ) {
+                IconTone::AccentPrimary
+            } else {
+                IconTone::AccentSecondary
+            },
+        ),
         RealtimeEvent::AppUpdateAvailable { is_mandatory, .. } => (
             AppIcon::UpdateAvailable,
             if *is_mandatory {
@@ -109,6 +122,9 @@ pub fn notification_target(event: &RealtimeEvent) -> NotificationTarget {
             "family_updated" => NotificationTarget::SettingsSubpage(SettingsSubpage::Family),
             _ => NotificationTarget::Screen(Screen::Dashboard),
         },
+        RealtimeEvent::BirthdayReminder { .. } => {
+            NotificationTarget::ProjectsFilter(Screen::Projects, ProjectsFilter::Events)
+        }
         RealtimeEvent::AppUpdateAvailable { .. } => NotificationTarget::AppUpdate,
     }
 }
@@ -216,6 +232,10 @@ impl NotificationRow {
                 NotificationTarget::Screen(screen) => {
                     this.select_screen(screen, cx);
                 }
+                NotificationTarget::ProjectsFilter(screen, filter) => {
+                    this.set_projects_filter(filter, cx);
+                    this.select_screen(screen, cx);
+                }
                 NotificationTarget::SettingsSubpage(subpage) => {
                     this.select_screen(Screen::Settings, cx);
                     this.open_settings_subpage(subpage, cx);
@@ -293,5 +313,58 @@ impl NotificationRow {
                             .child(item.message.clone()),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::NaiveDate;
+    use uuid::Uuid;
+
+    use super::*;
+
+    #[test]
+    fn birthday_reminder_uses_calendar_icon_and_routes_to_events_tab() {
+        let day_of_event = RealtimeEvent::BirthdayReminder {
+            family_id: Uuid::new_v4(),
+            member_user_id: Uuid::new_v4(),
+            member_name: "Mama".to_string(),
+            member_avatar_url: None,
+            birthday_date: NaiveDate::from_ymd_opt(2026, 12, 6).unwrap(),
+            stage: BirthdayReminderStage::DayOf,
+            turning_age: Some(50),
+        };
+        assert_eq!(
+            notification_event_meta(&day_of_event),
+            NotificationEventMeta {
+                icon: AppIcon::Calendar,
+                tone: IconTone::AccentPrimary,
+            }
+        );
+        assert_eq!(
+            notification_target(&day_of_event),
+            NotificationTarget::ProjectsFilter(Screen::Projects, ProjectsFilter::Events)
+        );
+
+        let one_month_event = RealtimeEvent::BirthdayReminder {
+            family_id: Uuid::new_v4(),
+            member_user_id: Uuid::new_v4(),
+            member_name: "Keza".to_string(),
+            member_avatar_url: None,
+            birthday_date: NaiveDate::from_ymd_opt(2027, 1, 6).unwrap(),
+            stage: BirthdayReminderStage::OneMonth,
+            turning_age: Some(25),
+        };
+        assert_eq!(
+            notification_event_meta(&one_month_event),
+            NotificationEventMeta {
+                icon: AppIcon::Calendar,
+                tone: IconTone::AccentSecondary,
+            }
+        );
+        assert_eq!(
+            notification_target(&one_month_event),
+            NotificationTarget::ProjectsFilter(Screen::Projects, ProjectsFilter::Events)
+        );
     }
 }

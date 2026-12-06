@@ -1,3 +1,4 @@
+pub mod birthdays;
 pub mod error;
 pub mod ledger;
 pub mod models;
@@ -7,6 +8,10 @@ pub mod scope;
 pub mod sync_types;
 pub mod window;
 
+pub use birthdays::{
+    BirthdayOccurrence, BirthdayReminderStage, birthday_on_year, determine_birthday_reminder_stage,
+    next_birthday_occurrence,
+};
 pub use error::DomainError;
 pub use realtime::RealtimeEvent;
 pub use scope::LedgerScope;

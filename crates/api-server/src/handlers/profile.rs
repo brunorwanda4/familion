@@ -1,5 +1,5 @@
 use actix_web::{HttpResponse, web};
-use chrono::Utc;
+use chrono::{Datelike, Utc};
 use sqlx::PgPool;
 use std::str::FromStr;
 use umuryango_core_domain::models::{UpdateProfileRequest, User};
@@ -7,6 +7,9 @@ use umuryango_i18n::{Locale, Translator, terms};
 use uuid::Uuid;
 
 use crate::avatar::generate_default_avatar_uri;
+use crate::birthday_notifications::{
+    reset_future_birthday_dispatches_for_user, sync_birthday_notifications_for_user,
+};
 use crate::error::{ApiError, LocalizedErrorResponse};
 use crate::handlers::auth::{
     AuthUserRecord, is_valid_birth_date, normalize_phone, normalize_user_gender,
@@ -334,6 +337,13 @@ pub async fn update_profile(
     .fetch_one(&data.db)
     .await
     .map_err(|e| ApiError::database(e, loc))?;
+
+    if next_birth_date != current.birth_date {
+        reset_future_birthday_dispatches_for_user(&data.db, user.user_id, Utc::now().year()).await;
+    }
+    if next_birth_date.is_some() {
+        sync_birthday_notifications_for_user(&data, user.user_id).await;
+    }
 
     Ok(HttpResponse::Ok().json(user_from_record(updated, loc)))
 }

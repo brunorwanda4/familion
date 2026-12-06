@@ -369,6 +369,8 @@ impl RootView {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn apply_updated_user_profile(&mut self, user: umuryango_core_domain::models::User) {
+        let user_id = user.id;
+        let birth_date = user.birth_date;
         self.state.user_name = user.full_name;
         self.state.user_phone = user.phone;
         self.state.user_email = user
@@ -377,7 +379,7 @@ impl RootView {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned);
-        self.state.user_birth_date = user.birth_date;
+        self.state.user_birth_date = birth_date;
         self.state.user_gender =
             umuryango_core_domain::models::FamilyRelationship::normalize_gender(&user.gender)
                 .to_string();
@@ -387,6 +389,18 @@ impl RootView {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned);
+        for member in self
+            .state
+            .family_members
+            .iter_mut()
+            .chain(self.state.settings_family_members.iter_mut())
+            .filter(|m| m.user_id == user_id)
+        {
+            member.full_name = self.state.user_name.clone();
+            member.phone = self.state.user_phone.clone();
+            member.avatar_url = self.state.user_avatar_url.clone();
+            member.birth_date = birth_date;
+        }
         self.state.settings_inputs_dirty = true;
         if let Some(ref db_arc) = self.db
             && let Ok(locked) = db_arc.lock()

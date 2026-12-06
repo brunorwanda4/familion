@@ -1,5 +1,9 @@
 {
-  "meta": { "code": "rw", "name": "Kinyarwanda", "direction": "ltr" },
+  "meta": {
+    "code": "rw",
+    "name": "Kinyarwanda",
+    "direction": "ltr"
+  },
   "common": {
     "app_name": "Familion",
     "save": "Bika",
@@ -627,7 +631,13 @@
     "weekday_thu": "Kuwa Kane",
     "weekday_fri": "Kuwa Gatanu",
     "weekday_sat": "Kuwa Gatandatu",
-    "weekday_sun": "Ku Cyumweru"
+    "weekday_sun": "Ku Cyumweru",
+    "birthday_event_title": "Isabukuru ya {name}",
+    "birthday_my_title": "Isabukuru Yanjye",
+    "birthday_badge": "Amavuko",
+    "birthday_today_badge": "Uyu Munsi",
+    "birthday_turning_age": "Azuzuza imyaka {age}",
+    "birthday_turned_age_today": "Yujuje imyaka {age} uyu munsi"
   },
   "loans": {
     "title": "Amadeni n'Inguzanyo",
@@ -851,7 +861,17 @@
     "kind_role": "inshingano",
     "activity_completed": "{actor} yarangije {kind} '{target}'.",
     "kind_event": "ibirori",
-    "kind_task": "igikorwa"
+    "kind_task": "igikorwa",
+    "birthday_one_month": "Isabukuru ya {name} izaba mu kwezi gutaha ({date}).",
+    "birthday_one_month_age": "Isabukuru ya {name} izaba mu kwezi gutaha ({date}) — azuzuza imyaka {age}.",
+    "birthday_two_weeks": "Isabukuru ya {name} izaba mu byumweru 2 ({date}).",
+    "birthday_two_weeks_age": "Isabukuru ya {name} izaba mu byumweru 2 ({date}) — azuzuza imyaka {age}.",
+    "birthday_five_days": "Isabukuru ya {name} iri mu minsi 5 ({date}).",
+    "birthday_five_days_age": "Isabukuru ya {name} iri mu minsi 5 ({date}) — azuzuza imyaka {age}.",
+    "birthday_one_day": "Isabukuru ya {name} ni ejo ({date})!",
+    "birthday_one_day_age": "Isabukuru ya {name} ni ejo ({date}) — azuzuza imyaka {age}.",
+    "birthday_day_of": "Isabukuru nziza kuri {name} uyu munsi ({date})!",
+    "birthday_day_of_age": "Isabukuru nziza kuri {name} — yujuje imyaka {age} uyu munsi ({date})!"
   },
   "updater": {
     "update_ready": "Verisiyo nshya ({version}) yateguwe. Kanda hano uvugurure.",
@@ -877,7 +897,8 @@
     "later": "Nyuma",
     "retry": "Ongera ugerageze",
     "build_label": "Build #{build}",
-    "mandatory_desc": "Amavugurura akomeye ({version}) arakenewe kugira ngo ukomeze. Amakuru yawe yose aragumaho."
+    "mandatory_desc": "Amavugurura akomeye ({version}) arakenewe kugira ngo ukomeze. Amakuru yawe yose aragumaho.",
+    "android_permission_required": "Nyamuneka wemerere Familion gushyiramo amavugurura muri Settings ya Android, hanyuma wongere ukande Shyiramo Ubu."
   },
   "errors": {
     "insufficient_custody": "Konti '{wallet}' ifite {available} RWF gusa; ntihagije ngo ukoreshe {requested} RWF.",

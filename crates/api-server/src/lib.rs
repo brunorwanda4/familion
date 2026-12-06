@@ -4,6 +4,7 @@ use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
 pub mod avatar;
+pub mod birthday_notifications;
 pub mod error;
 pub mod handlers;
 pub mod middleware;

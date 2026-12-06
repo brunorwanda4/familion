@@ -1,5 +1,9 @@
 {
-  "meta": { "code": "en", "name": "English", "direction": "ltr" },
+  "meta": {
+    "code": "en",
+    "name": "English",
+    "direction": "ltr"
+  },
   "common": {
     "app_name": "Familion",
     "save": "Save",
@@ -627,7 +631,13 @@
     "weekday_thu": "Thursday",
     "weekday_fri": "Friday",
     "weekday_sat": "Saturday",
-    "weekday_sun": "Sunday"
+    "weekday_sun": "Sunday",
+    "birthday_event_title": "{name}'s Birthday",
+    "birthday_my_title": "My Birthday",
+    "birthday_badge": "Birthday",
+    "birthday_today_badge": "Today",
+    "birthday_turning_age": "Turning {age}",
+    "birthday_turned_age_today": "Turns {age} today"
   },
   "loans": {
     "title": "Loans & Debts",
@@ -851,7 +861,17 @@
     "kind_role": "member role",
     "activity_completed": "{actor} completed {kind} '{target}'.",
     "kind_event": "event",
-    "kind_task": "task"
+    "kind_task": "task",
+    "birthday_one_month": "{name}'s birthday is next month ({date}).",
+    "birthday_one_month_age": "{name}'s birthday is next month ({date}) — turning {age}.",
+    "birthday_two_weeks": "{name}'s birthday is in 2 weeks ({date}).",
+    "birthday_two_weeks_age": "{name}'s birthday is in 2 weeks ({date}) — turning {age}.",
+    "birthday_five_days": "{name}'s birthday is in 5 days ({date}).",
+    "birthday_five_days_age": "{name}'s birthday is in 5 days ({date}) — turning {age}.",
+    "birthday_one_day": "{name}'s birthday is tomorrow ({date})!",
+    "birthday_one_day_age": "{name}'s birthday is tomorrow ({date}) — turning {age}.",
+    "birthday_day_of": "Happy Birthday to {name} today ({date})!",
+    "birthday_day_of_age": "Happy Birthday to {name} — turning {age} today ({date})!"
   },
   "updater": {
     "update_ready": "New version ({version}) is ready. Click to restart and update.",
@@ -877,7 +897,8 @@
     "later": "Later",
     "retry": "Retry",
     "build_label": "Build #{build}",
-    "mandatory_desc": "A critical update ({version}) is required before continuing. Your wallets and local data stay preserved."
+    "mandatory_desc": "A critical update ({version}) is required before continuing. Your wallets and local data stay preserved.",
+    "android_permission_required": "Please allow installing updates from Familion in Android Settings, then tap Install Now again."
   },
   "errors": {
     "insufficient_custody": "Wallet '{wallet}' only holds {available} RWF, which is not enough for {requested} RWF.",

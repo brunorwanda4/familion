@@ -1,5 +1,5 @@
 use actix_web::{HttpResponse, web};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use umuryango_core_domain::models::{Family, FamilyRelationship, FamilyRole, PendingFamilyInvite};
@@ -8,6 +8,7 @@ use umuryango_i18n::{Locale, Translator, terms};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::birthday_notifications::sync_birthday_notifications_for_user;
 use crate::error::{ApiError, LocalizedErrorResponse};
 use crate::handlers::auth::normalize_phone;
 use crate::middleware::{AuthenticatedUser, require_family_membership, require_role};
@@ -199,6 +200,7 @@ pub async fn list_family_members(
         user_id: Uuid,
         full_name: String,
         avatar_url: Option<String>,
+        birth_date: Option<NaiveDate>,
         phone: String,
         display_name: Option<String>,
         role: String,
@@ -215,6 +217,7 @@ pub async fn list_family_members(
             fm.user_id,
             u.full_name,
             u.avatar_url,
+            u.birth_date,
             u.phone,
             fm.display_name,
             fm.role::TEXT as role,
@@ -246,6 +249,7 @@ pub async fn list_family_members(
                 user_id: r.user_id,
                 full_name: r.full_name,
                 avatar_url: r.avatar_url,
+                birth_date: r.birth_date,
                 phone: r.phone,
                 display_name: r.display_name,
                 role,
@@ -598,6 +602,8 @@ pub async fn create_family(
         .await
         .map_err(|e| ApiError::database(e, user.locale))?;
 
+    sync_birthday_notifications_for_user(&data, user.user_id).await;
+
     let family = Family {
         id: family_id,
         name: family_name.to_string(),
@@ -870,6 +876,8 @@ pub async fn join_family(
         None,
     )
     .await;
+
+    sync_birthday_notifications_for_user(&data, user.user_id).await;
 
     let full_family = Family {
         id: family.id,

@@ -312,6 +312,8 @@ fn render_event_row(
 ) -> impl IntoElement {
     let project_id = item.id;
     let is_linked = item.is_linked;
+    let is_birthday = item.is_birthday;
+    let is_birthday_today = item.is_birthday_today;
     let title_for_modal = item.title.clone();
     let remaining = item.remaining;
     let wallet_name = item.wallet_name.clone();
@@ -323,7 +325,11 @@ fn render_event_row(
         .rounded(theme.radius_md())
         .bg(theme.bg_canvas)
         .border_1()
-        .border_color(theme.border_subtle)
+        .border_color(if is_birthday_today {
+            theme.primary.opacity(0.65)
+        } else {
+            theme.border_subtle
+        })
         .flex()
         .flex_row()
         .items_center()
@@ -336,7 +342,11 @@ fn render_event_row(
                 .h(px(38.0))
                 .flex_shrink_0()
                 .rounded(theme.radius_md())
-                .bg(theme.primary)
+                .bg(if is_birthday_today {
+                    theme.primary_hover
+                } else {
+                    theme.primary
+                })
                 .flex()
                 .flex_col()
                 .items_center()
@@ -356,7 +366,7 @@ fn render_event_row(
                         .child(item.day_badge.clone()),
                 ),
         )
-        // Event Title + optional organizer
+        // Event Title + optional organizer/birthday details
         .child(
             div()
                 .flex_1()
@@ -382,22 +392,45 @@ fn render_event_row(
                         .child(sub.clone())
                 })),
         )
-        // Right Status: Linked X% Funded (green) or No Money Needed (muted)
+        // Right Status: Linked X% Funded (green), Birthday countdown/Today, or No Money Needed
         .child(
             div()
                 .flex_shrink_0()
-                .text_xs()
-                .font_weight(if is_linked {
-                    FontWeight::SEMIBOLD
-                } else {
-                    FontWeight::MEDIUM
-                })
-                .text_color(if is_linked {
-                    theme.income_color
-                } else {
-                    theme.text_muted
-                })
-                .child(item.status_text.clone()),
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(5.0))
+                .children(is_birthday.then(|| {
+                    app_icon(
+                        AppIcon::Calendar,
+                        IconSize::Xs,
+                        if is_birthday_today {
+                            IconTone::AccentPrimary
+                        } else {
+                            IconTone::Muted
+                        },
+                        theme,
+                    )
+                }))
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(if is_birthday_today {
+                            FontWeight::BOLD
+                        } else if is_linked {
+                            FontWeight::SEMIBOLD
+                        } else {
+                            FontWeight::MEDIUM
+                        })
+                        .text_color(if is_linked {
+                            theme.income_color
+                        } else if is_birthday_today {
+                            theme.primary
+                        } else {
+                            theme.text_muted
+                        })
+                        .child(item.status_text.clone()),
+                ),
         );
 
     if is_linked {

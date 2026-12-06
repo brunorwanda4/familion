@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -241,6 +241,9 @@ pub struct FamilyMemberView {
     #[serde(default)]
     #[schema(example = "https://lh3.googleusercontent.com/a/example")]
     pub avatar_url: Option<String>,
+    #[serde(default)]
+    #[schema(example = "1998-05-14")]
+    pub birth_date: Option<NaiveDate>,
     #[schema(example = "+250788123456")]
     pub phone: String,
     #[schema(example = "Papa")]

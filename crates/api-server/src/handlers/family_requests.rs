@@ -9,6 +9,7 @@ use umuryango_i18n::Locale;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::birthday_notifications::sync_birthday_notifications_for_user;
 use crate::error::{ApiError, LocalizedErrorResponse};
 use crate::handlers::auth::normalize_phone;
 use crate::handlers::families::{JoinFamilyResponse, TargetFamilyRow};
@@ -437,6 +438,7 @@ pub async fn accept_join_request(
 
     data.family_hub.send_to_user(req.user_id, approved_event);
     data.family_hub.broadcast(req.family_id, joined_event);
+    sync_birthday_notifications_for_user(&data, req.user_id).await;
 
     Ok(HttpResponse::Ok().json(JoinRequestActionResponse {
         status: "accepted".to_string(),
@@ -557,6 +559,8 @@ pub async fn list_user_notifications(
     data: web::Data<AppState>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
+    sync_birthday_notifications_for_user(&data, user.user_id).await;
+
     let rows = sqlx::query_as::<_, UserNotificationRow>(
         r#"
         SELECT id, event_json, is_read, created_at
