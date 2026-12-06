@@ -21,7 +21,7 @@ tasks.register<Exec>("buildRustRelease") {
         "cargo", "ndk",
         "-t", "arm64-v8a",
         "-o", "crates/mobile/android/app/src/main/jniLibs",
-        "--platform", "31",
+        "--platform", "26",
         "build", "--release", "-p", "umuryango-mobile"
     )
 }
@@ -34,7 +34,7 @@ tasks.register<Exec>("buildRustDebug") {
         "cargo", "ndk",
         "-t", "arm64-v8a",
         "-o", "crates/mobile/android/app/src/main/jniLibs",
-        "--platform", "31",
+        "--platform", "26",
         "build", "-p", "umuryango-mobile"
     )
 }

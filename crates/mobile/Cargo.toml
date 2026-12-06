@@ -17,9 +17,8 @@ gpui-mobile = { workspace = true }
 umuryango-app = { workspace = true }
 gpui = { workspace = true }
 gpui-kit = { workspace = true }
-tracing = { workspace = true }
+tracing = { workspace = true, features = ["log"] }
 android_logger = "0.15"
 android-activity = { version = "0.6", features = ["native-activity"] }
 jni = "0.21"
 log = "0.4"
-ndk-context = "0.1.1"

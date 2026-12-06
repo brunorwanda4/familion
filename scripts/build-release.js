@@ -216,7 +216,7 @@ function buildAndroid() {
       "-o",
       jniLibsDir,
       "--platform",
-      "31",
+      "26",
       "build",
       "--release",
       "-p",

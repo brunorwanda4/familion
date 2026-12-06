@@ -5,6 +5,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.KeyEvent;
 import android.view.WindowManager;
 
@@ -24,6 +25,7 @@ import java.io.IOException;
 
 public class MainActivity extends GpuiActivity implements LifecycleOwner, OnBackPressedDispatcherOwner {
 
+    private static final String TAG = "Familion";
     private boolean keepScreenOnRequested;
     private final LifecycleRegistry mLifecycleRegistry = new LifecycleRegistry(this);
     private final OnBackPressedDispatcher mBackPressedDispatcher = new OnBackPressedDispatcher(new Runnable() {
@@ -140,6 +142,7 @@ public class MainActivity extends GpuiActivity implements LifecycleOwner, OnBack
             });
             return 0;
         } catch (IOException | RuntimeException error) {
+            Log.e(TAG, "Failed to launch APK update installer", error);
             return -1;
         }
     }

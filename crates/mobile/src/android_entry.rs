@@ -5,7 +5,7 @@ use gpui::{App, AppContext, Application, WindowAppearance, WindowOptions};
 use gpui_mobile::android::jni as mobile_jni;
 use jni::objects::{JObject, JString, JValue};
 use jni::{JNIEnv, JavaVM};
-use tracing::{info, warn};
+use log::{error, info, warn};
 use umuryango_app::RootView;
 use umuryango_app::assets::AppAssets;
 use umuryango_app::db_facade::LocalDatabase;
@@ -32,7 +32,16 @@ impl AndroidPlatformBridge {
             .attach_current_thread()
             .map_err(|e| format!("Failed to attach Android JNI thread: {e}"))?;
         let activity = unsafe { JObject::from_raw(self.app.activity_as_ptr().cast()) };
-        operation(&mut env, &activity).map_err(|e| format!("Android JNI call failed: {e}"))
+        match operation(&mut env, &activity) {
+            Ok(value) => Ok(value),
+            Err(err) => {
+                if env.exception_check().unwrap_or(false) {
+                    let _ = env.exception_describe();
+                    let _ = env.exception_clear();
+                }
+                Err(format!("Android JNI call failed: {err}"))
+            }
+        }
     }
 
     fn set_system_bars_contrast(&self, dark_icons: bool) {
@@ -133,6 +142,41 @@ pub extern "C" fn Java_dev_gpui_mobile_GpuiActivity_nativeOnBack(
     u8::from(umuryango_app::safe_area::platform::request_android_back())
 }
 
+fn open_mobile_database(app: &android_activity::AndroidApp) -> LocalDatabase {
+    if let Some(data_dir) = app.internal_data_path() {
+        if let Err(err) = std::fs::create_dir_all(&data_dir) {
+            warn!(
+                "Failed to create internal data directory {}: {err:?}; falling back to in-memory SQLite",
+                data_dir.display()
+            );
+        } else {
+            let db_path = data_dir.join("umuryango_offline.db");
+            match LocalDatabase::open(&db_path) {
+                Ok(db) => {
+                    info!(
+                        "Opened persistent mobile SQLite database at {}",
+                        db_path.display()
+                    );
+                    return db;
+                }
+                Err(err) => {
+                    warn!(
+                        "Failed to open persistent mobile SQLite database {}: {err:?}; falling back to in-memory",
+                        db_path.display()
+                    );
+                }
+            }
+        }
+    } else {
+        warn!("Android internal_data_path() returned None; falling back to in-memory SQLite");
+    }
+
+    LocalDatabase::open_in_memory().unwrap_or_else(|err| {
+        error!("Failed to open in-memory SQLite database on Android: {err:?}");
+        panic!("in-memory SQLite should open: {err:?}")
+    })
+}
+
 #[unsafe(no_mangle)]
 #[allow(improper_ctypes_definitions)]
 pub extern "C" fn android_main(app: android_activity::AndroidApp) {
@@ -145,13 +189,8 @@ pub extern "C" fn android_main(app: android_activity::AndroidApp) {
     mobile_jni::install_panic_hook();
     info!("android_main: initializing Familion mobile runtime");
 
-    unsafe {
-        ndk_context::initialize_android_context(
-            app.vm_as_ptr().cast(),
-            app.activity_as_ptr().cast(),
-        );
-    }
-
+    // Note: `android-activity` already initializes `ndk_context` before calling `android_main`.
+    // Calling `ndk_context::initialize_android_context` again would panic on `assert!(previous.is_none())`.
     let bridge = Arc::new(AndroidPlatformBridge { app: app.clone() });
     if !register_android_update_bridge(Arc::clone(&bridge) as Arc<dyn AndroidUpdateBridge>) {
         warn!("Android update bridge was already registered");
@@ -161,35 +200,27 @@ pub extern "C" fn android_main(app: android_activity::AndroidApp) {
         move |dark_icons| contrast_bridge.set_system_bars_contrast(dark_icons),
     ));
 
-    let data_dir = app
-        .internal_data_path()
-        .unwrap_or_else(|| PathBuf::from("/data/data/rw.umuryango.app/files"));
-    let db_path = data_dir.join("umuryango_offline.db");
-
-    let db = LocalDatabase::open(&db_path).unwrap_or_else(|err| {
-        warn!(
-            path = %db_path.display(),
-            error = ?err,
-            "Failed to open persistent mobile SQLite database; falling back to in-memory"
-        );
-        LocalDatabase::open_in_memory().expect("in-memory SQLite should open")
-    });
+    let db = open_mobile_database(&app);
     let db_arc = Arc::new(Mutex::new(db));
 
     let _platform = mobile_jni::init_platform(&app);
+    info!("android_main: gpui-mobile AndroidPlatform initialized");
+
     let initial_system_dark = mobile_jni::query_night_mode_via_jni();
     let Some(shared) = mobile_jni::shared_platform() else {
-        warn!("android_main: gpui_mobile shared_platform() returned None");
+        error!("android_main: gpui_mobile shared_platform() returned None");
         return;
     };
 
+    info!("android_main: starting GPUI Application event loop");
     Application::with_platform(shared.into_rc())
         .with_assets(AppAssets)
         .with_http_client(Arc::new(ReqwestHttpClient::with_db(Arc::clone(&db_arc))))
         .run(move |cx: &mut App| {
+            info!("android_main: GPUI surface ready, initializing UI");
             gpui_kit::init(cx);
             if let Err(err) = cx.text_system().add_fonts(archivo_font_bytes()) {
-                warn!("Failed to load bundled Archivo fonts on Android: {:?}", err);
+                warn!("Failed to load bundled Archivo fonts on Android: {err:?}");
             }
 
             let mut state = AppState::default();
@@ -203,20 +234,34 @@ pub extern "C" fn android_main(app: android_activity::AndroidApp) {
             }
 
             let db_for_window = Arc::clone(&db_arc);
-            let _ = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-                let appearance_dark = matches!(
-                    window.appearance(),
-                    WindowAppearance::Dark | WindowAppearance::VibrantDark
-                );
-                if state.theme_preference == ThemePreferenceMode::System {
-                    let target_mode = if appearance_dark {
-                        ThemeMode::Dark
-                    } else {
-                        ThemeMode::Light
-                    };
-                    state.set_theme_mode(target_mode, None);
-                }
-                cx.new(|cx| RootView::new(state, Some(db_for_window), window, cx))
-            });
+            match gpui_kit::open_window(
+                WindowOptions {
+                    window_bounds: None,
+                    ..Default::default()
+                },
+                cx,
+                |window, cx| {
+                    let appearance_dark = matches!(
+                        window.appearance(),
+                        WindowAppearance::Dark | WindowAppearance::VibrantDark
+                    );
+                    if state.theme_preference == ThemePreferenceMode::System {
+                        let target_mode = if appearance_dark {
+                            ThemeMode::Dark
+                        } else {
+                            ThemeMode::Light
+                        };
+                        state.set_theme_mode(target_mode, None);
+                    }
+                    cx.new(|cx| RootView::new(state, Some(db_for_window), window, cx))
+                },
+            ) {
+                Ok(_handle) => info!("android_main: RootView window opened"),
+                Err(err) => error!("android_main: failed to open RootView window: {err:#}"),
+            }
+
+            cx.activate(true);
         });
+
+    info!("android_main: GPUI Application event loop exited");
 }

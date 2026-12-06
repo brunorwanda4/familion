@@ -17,6 +17,7 @@ import androidx.core.view.WindowInsetsCompat;
 
 public class GpuiActivity extends GpuiInputActivity {
 
+    private static final String TAG = "Familion";
     private static volatile boolean sNativeLibLoaded = false;
 
     @Override
@@ -27,15 +28,19 @@ public class GpuiActivity extends GpuiInputActivity {
             try {
                 ActivityInfo ai = getPackageManager().getActivityInfo(
                         getComponentName(), PackageManager.GET_META_DATA);
-                String libName = ai.metaData.getString("android.app.lib_name");
+                String libName = ai.metaData != null
+                        ? ai.metaData.getString("android.app.lib_name")
+                        : null;
                 if (libName != null) {
                     System.loadLibrary(libName);
                     sNativeLibLoaded = true;
+                } else {
+                    Log.w(TAG, "android.app.lib_name metadata missing on activity");
                 }
             } catch (PackageManager.NameNotFoundException e) {
-                // Component metadata missing
+                Log.e(TAG, "Activity metadata lookup failed while loading native library", e);
             } catch (UnsatisfiedLinkError e) {
-                sNativeLibLoaded = true;
+                Log.e(TAG, "Failed to load native library in GpuiActivity.onCreate", e);
             }
         }
 
