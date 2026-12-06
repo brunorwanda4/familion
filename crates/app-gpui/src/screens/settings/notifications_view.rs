@@ -1,4 +1,4 @@
-//! Notifications subpage: persistent toggle switches and recent activity alerts.
+//! Notifications subpage: persistent toggle switches, OS permission banner, and recent alerts.
 
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, FontWeight, IntoElement, ParentElement, Styled, div, px};
@@ -21,18 +21,38 @@ pub(super) fn render(
     let prefs = state.notification_prefs;
     let toggles = [
         (
+            "phone_notifications_enabled",
+            "settings-notif-phone",
+            prefs.phone_notifications_enabled,
+            t(loc, "notifications_settings.enable_phone_notifications"),
+            t(
+                loc,
+                "notifications_settings.enable_phone_notifications_desc",
+            ),
+        ),
+        (
             "transaction_alerts",
             "settings-notif-tx",
             prefs.transaction_alerts,
-            t(loc, "settings.notif_transactions"),
-            t(loc, "settings.notif_transactions_desc"),
+            t(loc, "notifications_settings.family_activity_alerts"),
+            t(loc, "notifications_settings.family_activity_alerts_desc"),
         ),
         (
-            "loan_and_handover_reminders",
+            "reminders_enabled",
             "settings-notif-reminders",
-            prefs.loan_and_handover_reminders,
-            t(loc, "settings.notif_reminders"),
-            t(loc, "settings.notif_reminders_desc"),
+            prefs.reminders_enabled,
+            t(loc, "notifications_settings.upcoming_reminders"),
+            t(loc, "notifications_settings.upcoming_reminders_desc"),
+        ),
+        (
+            "hide_balances_on_lock_screen",
+            "settings-notif-hide-balances",
+            prefs.hide_balances_on_lock_screen,
+            t(loc, "notifications_settings.hide_balances_on_lock_screen"),
+            t(
+                loc,
+                "notifications_settings.hide_balances_on_lock_screen_desc",
+            ),
         ),
         (
             "update_alerts",
@@ -66,7 +86,7 @@ pub(super) fn render(
                 .theme(theme)
                 .child(
                     CardHeader::new().size(CardSize::Sm).theme(theme).child(
-                        CardTitle::new(t(loc, "settings.notifications_prefs"))
+                        CardTitle::new(t(loc, "notifications_settings.title"))
                             .text_base()
                             .theme(theme),
                     ),
@@ -77,6 +97,37 @@ pub(super) fn render(
                         .flex()
                         .flex_col()
                         .gap(px(10.0))
+                        .children((!state.android_notifications_permitted).then(|| {
+                            div()
+                                .id("settings-notif-permission-banner")
+                                .w_full()
+                                .p(px(12.0))
+                                .rounded(theme.radius_lg())
+                                .bg(theme.warning_color.opacity(0.10))
+                                .border_1()
+                                .border_color(theme.warning_color.opacity(0.45))
+                                .flex()
+                                .flex_col()
+                                .gap(px(10.0))
+                                .child(div().text_xs().text_color(theme.text_primary).child(t(
+                                    loc,
+                                    "notifications_settings.permission_required_banner",
+                                )))
+                                .child(
+                                    div().flex().flex_row().justify_end().child(
+                                        Button::new("settings-notif-request-permission")
+                                            .size(ButtonSize::Xs)
+                                            .label(t(
+                                                loc,
+                                                "notifications_settings.enable_phone_notifications",
+                                            ))
+                                            .theme(theme)
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.request_android_notification_permission(cx);
+                                            })),
+                                    ),
+                                )
+                        }))
                         .children(toggles.into_iter().map(
                             |(key, switch_id, checked, title, desc)| {
                                 div()

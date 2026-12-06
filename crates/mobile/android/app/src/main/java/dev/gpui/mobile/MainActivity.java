@@ -1,6 +1,8 @@
 package dev.gpui.mobile;
 
+import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -13,6 +15,9 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.activity.OnBackPressedDispatcher;
 import androidx.activity.OnBackPressedDispatcherOwner;
 import androidx.annotation.NonNull;
+import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -20,12 +25,16 @@ import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleOwner;
 import androidx.lifecycle.LifecycleRegistry;
 
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.messaging.FirebaseMessaging;
+
 import java.io.File;
 import java.io.IOException;
 
 public class MainActivity extends GpuiActivity implements LifecycleOwner, OnBackPressedDispatcherOwner {
 
     private static final String TAG = "Familion";
+    private static final int REQ_POST_NOTIFICATIONS = 9021;
     private boolean keepScreenOnRequested;
     private final LifecycleRegistry mLifecycleRegistry = new LifecycleRegistry(this);
     private final OnBackPressedDispatcher mBackPressedDispatcher = new OnBackPressedDispatcher(new Runnable() {
@@ -157,6 +166,74 @@ public class MainActivity extends GpuiActivity implements LifecycleOwner, OnBack
 
     public void launchGoogleSignIn(String webClientId) {
         GoogleAuthBridge.signIn(this, webClientId);
+    }
+
+    public boolean hasNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                    == PackageManager.PERMISSION_GRANTED;
+        }
+        return NotificationManagerCompat.from(this).areNotificationsEnabled();
+    }
+
+    public void requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (hasNotificationPermission()) {
+                GpuiActivity.notifyPermissionResult(true);
+                return;
+            }
+            runOnUiThread(() -> ActivityCompat.requestPermissions(
+                    this,
+                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    REQ_POST_NOTIFICATIONS
+            ));
+        } else {
+            GpuiActivity.notifyPermissionResult(hasNotificationPermission());
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+            int requestCode,
+            @NonNull String[] permissions,
+            @NonNull int[] grantResults
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_POST_NOTIFICATIONS) {
+            boolean granted = grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            GpuiActivity.notifyPermissionResult(granted);
+        }
+    }
+
+    public void fetchFcmToken() {
+        try {
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                return;
+            }
+            FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+                if (task.isSuccessful()) {
+                    String token = task.getResult();
+                    if (token != null && !token.trim().isEmpty()) {
+                        GpuiActivity.notifyFcmToken(token.trim());
+                    }
+                }
+            });
+        } catch (Throwable err) {
+            Log.d(TAG, "FCM token retrieval skipped (Firebase not configured): " + err.getMessage());
+        }
+    }
+
+    public void syncLocalReminders(String remindersJson) {
+        LocalReminderBridge.syncReminders(this, remindersJson != null ? remindersJson : "[]");
+    }
+
+    public void cancelAllLocalReminders() {
+        LocalReminderBridge.cancelAllReminders(this);
+    }
+
+    public String consumePendingNotificationTapJson() {
+        return GpuiActivity.takePendingNotificationTapJson();
     }
 
     @Override

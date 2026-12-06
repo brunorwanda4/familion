@@ -193,22 +193,39 @@ impl RootView {
     #[cfg(all(target_os = "android", feature = "native"))]
     pub(crate) fn spawn_android_ui_listener(&self, cx: &mut Context<Self>) -> gpui_kit::Task<()> {
         let mut rx = crate::safe_area::platform::install_android_ui_channel();
+        let mut notif_rx = crate::notifications_native::install_android_notification_channel();
         cx.spawn(async move |this, cx| {
-            while let Some(signal) = rx.recv().await {
-                let keep_going = this
-                    .update(cx, |this, cx| match signal {
-                        crate::safe_area::AndroidUiSignal::Back => {
-                            this.handle_android_back(cx);
+            loop {
+                tokio::select! {
+                    maybe_signal = rx.recv() => {
+                        let Some(signal) = maybe_signal else { break; };
+                        let keep_going = this
+                            .update(cx, |this, cx| match signal {
+                                crate::safe_area::AndroidUiSignal::Back => {
+                                    this.handle_android_back(cx);
+                                }
+                                crate::safe_area::AndroidUiSignal::InsetsChanged => {
+                                    let insets = crate::safe_area::platform::query_system_window_insets();
+                                    this.state.update_safe_area(insets);
+                                    cx.notify();
+                                }
+                            })
+                            .is_ok();
+                        if !keep_going {
+                            break;
                         }
-                        crate::safe_area::AndroidUiSignal::InsetsChanged => {
-                            let insets = crate::safe_area::platform::query_system_window_insets();
-                            this.state.update_safe_area(insets);
-                            cx.notify();
+                    }
+                    maybe_notif = notif_rx.recv() => {
+                        let Some(signal) = maybe_notif else { break; };
+                        let keep_going = this
+                            .update(cx, |this, cx| {
+                                this.handle_android_notification_signal(signal, cx);
+                            })
+                            .is_ok();
+                        if !keep_going {
+                            break;
                         }
-                    })
-                    .is_ok();
-                if !keep_going {
-                    break;
+                    }
                 }
             }
         })
@@ -292,6 +309,7 @@ impl RootView {
                     let _ = repo.save_recurring_rule(&rule);
                 }
                 self.state.recurring_rules.insert(0, rule);
+                self.sync_android_local_reminders();
                 self.state.active_modal = None;
                 self.state.entity_form.recurring_date_picker_open = false;
                 self.state.set_toast(
@@ -457,6 +475,7 @@ impl RootView {
                                 {
                                     let _ = CacheRepository::new(&db_lock).save_loan(&loan);
                                 }
+                                this.sync_android_local_reminders();
                                 this.state.active_modal = None;
                                 this.state.set_toast(
                                     umuryango_i18n::t(locale, "loans.loan_created"),

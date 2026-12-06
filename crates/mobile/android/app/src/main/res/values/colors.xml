@@ -2,4 +2,5 @@
 <resources>
     <color name="gpui_surface">#FF0b090a</color>
     <color name="ic_launcher_background">#FF0b090a</color>
+    <color name="notification_accent">#FFba181b</color>
 </resources>

@@ -4,6 +4,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <uses-feature
         android:name="android.hardware.vulkan.level"
@@ -36,6 +39,18 @@
         android:theme="@style/GpuiTheme"
         android:enableOnBackInvokedCallback="true"
     >
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="money_activity"
+        />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_accent"
+        />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_launcher_foreground"
+        />
 
         <activity
             android:name="dev.gpui.mobile.MainActivity"
@@ -70,6 +85,31 @@
             android:targetActivity="dev.gpui.mobile.MainActivity"
             android:exported="true"
         />
+
+        <service
+            android:name="dev.gpui.mobile.UmuryangoFirebaseMessagingService"
+            android:exported="false"
+        >
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name="dev.gpui.mobile.ReminderAlarmReceiver"
+            android:exported="false"
+        />
+
+        <receiver
+            android:name="dev.gpui.mobile.ReminderBootReceiver"
+            android:enabled="true"
+            android:exported="true"
+        >
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 

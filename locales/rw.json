@@ -1042,7 +1042,16 @@
     "birthday_one_day": "Isabukuru ya {name} ni ejo ({date})!",
     "birthday_one_day_age": "Isabukuru ya {name} ni ejo ({date}) — azuzuza imyaka {age}.",
     "birthday_day_of": "Isabukuru nziza kuri {name} uyu munsi ({date})!",
-    "birthday_day_of_age": "Isabukuru nziza kuri {name} — yujuje imyaka {age} uyu munsi ({date})!"
+    "birthday_day_of_age": "Isabukuru nziza kuri {name} — yujuje imyaka {age} uyu munsi ({date})!",
+    "push_title_family_approvals": "Kwemeza mu Muryango - Familion",
+    "push_title_money_activity": "Imikoreshereze y'Imari - Familion",
+    "push_title_plans_reminders": "Kwibutsa - Familion",
+    "push_income_hidden": "{actor} yanditse amafaranga mashya yinjiye kuri {wallet}.",
+    "push_expense_hidden": "{actor} yanditse ayasohotse kuri {wallet} ({category}).",
+    "push_handover_hidden": "{actor} yanditse ihererekanya ry'umutungo kuva kuri {from_wallet} ajya kuri {to_wallet}.",
+    "push_reminder_project": "{title} iteganyijwe uyu munsi.",
+    "push_reminder_recurring": "Igikorwa gihoraho kigeze: {title}.",
+    "push_reminder_loan": "Itariki yo kwishyura ideni: {counterparty}."
   },
   "updater": {
     "update_ready": "Verisiyo nshya ({version}) yateguwe. Kanda hano uvugurure.",
@@ -1279,5 +1288,19 @@
     "close": "Funga",
     "toggle_fullscreen": "Ecran Yose",
     "toggle_sidebar": "Erekana / Hisha Ibikubiye Ibumoso"
+  },
+  "notifications_settings": {
+    "title": "Integuza kuri Telefoni",
+    "enable_phone_notifications": "Fungura Integuza za Telefoni",
+    "enable_phone_notifications_desc": "Erekana integuza hejuru kuri ecran na telefoni ifunze niyo porogaramu idafunguye",
+    "family_activity_alerts": "Integuza z'Ibikorwa by'Umuryango",
+    "family_activity_alerts_desc": "Menyeshwa igihe amafaranga yinjijwe, asohotse, ahererekanyijwe cyangwa hari usaba kwinjira",
+    "upcoming_reminders": "Ibibutsa Bitegereje",
+    "upcoming_reminders_desc": "Tegura ibibutsa kuri telefoni nta murandasi ku birori, imirimo, ibihoraho n'amatariki y'inguzanyo",
+    "hide_balances_on_lock_screen": "Hisha Imibare y'Amafaranga kuri Ecran Ifunze",
+    "hide_balances_on_lock_screen_desc": "Hisha umubare nyakuri w'amafaranga mu nteguza ziza kuri telefoni igihe ifunze",
+    "permission_granted_toast": "Integuza za telefoni zafunguwe.",
+    "permission_denied_toast": "Uruhushya rw'integuza rurafunze muri igenamiterere rya Android.",
+    "permission_required_banner": "Emerera integuza muri Android settings kugira ngo ubone amakuru y'umuryango igihe porogaramu ifunze."
   }
 }

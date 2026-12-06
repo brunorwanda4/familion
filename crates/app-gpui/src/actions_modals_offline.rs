@@ -77,6 +77,7 @@ impl RootView {
             }
         }
         self.state.loans.insert(0, loan);
+        self.sync_android_local_reminders();
         self.state.active_modal = None;
         self.state
             .set_toast(umuryango_i18n::t(locale, "loans.loan_created"), false);
@@ -118,6 +119,7 @@ impl RootView {
                 self.state.sync_status = st;
             }
         }
+        self.sync_android_local_reminders();
         self.state.active_modal = None;
         self.state
             .set_toast(umuryango_i18n::t(locale, "loans.repayment_recorded"), false);

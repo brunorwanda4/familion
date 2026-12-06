@@ -43,6 +43,7 @@ impl RootView {
         crate::safe_area::platform::set_system_bars_contrast(
             self.state.theme_mode != ThemeMode::Dark,
         );
+        self.apply_pending_notification_deep_link(cx);
         cx.notify();
     }
 
@@ -195,6 +196,7 @@ impl RootView {
                                             }
                                             this.refresh_active_scope(cx);
                                             this.register_current_device(cx);
+                                            this.sync_android_fcm_token_to_server(cx);
                                             cx.notify();
                                         }
                                         Err(err) if err.is_unauthorized() => {

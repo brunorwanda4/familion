@@ -15,6 +15,7 @@ use uuid::Uuid;
 use crate::error::{ApiError, LocalizedErrorResponse};
 use crate::handlers::notifications_helper::{fetch_actor_profile_pool, notify_family_event};
 use crate::middleware::{AuthenticatedUser, require_family_membership, set_current_user_context};
+use crate::services::push::PushTrigger;
 use crate::state::AppState;
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -502,6 +503,15 @@ pub async fn create_transaction(
             .destination_wallet_id
             .and_then(|did| domain_wallets.iter().find(|w| w.id == did));
         let dest_name = dest_wallet.map(|w| w.name.clone()).unwrap_or_default();
+        let source_desc = payload
+            .description
+            .clone()
+            .unwrap_or_else(|| payload.category.clone());
+
+        let actor_name_for_push = actor.full_name.clone();
+        let source_name_for_push = source_name.clone();
+        let dest_name_for_push = dest_name.clone();
+        let source_desc_for_push = source_desc.clone();
 
         let event = match payload.tx_type {
             TransactionType::Income => RealtimeEvent::IncomeAdded {
@@ -512,10 +522,7 @@ pub async fn create_transaction(
                 currency: "RWF".to_string(),
                 added_by_name: actor.full_name,
                 added_by_avatar_url: actor.avatar_url,
-                source_description: payload
-                    .description
-                    .clone()
-                    .unwrap_or_else(|| payload.category.clone()),
+                source_description: source_desc,
                 new_wallet_balance: src_balance,
                 occurred_at: tx_date,
             },
@@ -544,6 +551,88 @@ pub async fn create_transaction(
         };
 
         notify_family_event(&data, family_id, event, None).await;
+
+        if data.push_service.is_enabled() {
+            let recipient_user_ids: Vec<Uuid> = match payload.tx_type {
+                TransactionType::Handover => match dest_wallet.and_then(|w| w.custodian_id) {
+                    Some(cid) => {
+                        if cid != user.user_id && cid != effective_user_id {
+                            vec![cid]
+                        } else {
+                            Vec::new()
+                        }
+                    }
+                    None => sqlx::query_scalar::<_, Uuid>(
+                        r#"
+                        SELECT user_id
+                        FROM family_members
+                        WHERE family_id = $1
+                          AND is_active = TRUE
+                          AND user_id <> $2
+                          AND user_id <> $3
+                        "#,
+                    )
+                    .bind(family_id)
+                    .bind(user.user_id)
+                    .bind(effective_user_id)
+                    .fetch_all(&data.db)
+                    .await
+                    .unwrap_or_default(),
+                },
+                TransactionType::Income | TransactionType::Expense => {
+                    sqlx::query_scalar::<_, Uuid>(
+                        r#"
+                    SELECT user_id
+                    FROM family_members
+                    WHERE family_id = $1
+                      AND is_active = TRUE
+                      AND user_id <> $2
+                      AND user_id <> $3
+                    "#,
+                    )
+                    .bind(family_id)
+                    .bind(user.user_id)
+                    .bind(effective_user_id)
+                    .fetch_all(&data.db)
+                    .await
+                    .unwrap_or_default()
+                }
+            };
+
+            if !recipient_user_ids.is_empty() {
+                let amount_formatted = payload.amount.normalize().to_string();
+                let trigger = match payload.tx_type {
+                    TransactionType::Handover => PushTrigger::CustodyHandover {
+                        tx_id,
+                        actor_name: actor_name_for_push,
+                        from_wallet: source_name_for_push,
+                        to_wallet: dest_name_for_push,
+                        amount_formatted,
+                    },
+                    TransactionType::Income => PushTrigger::FamilyIncomeAdded {
+                        tx_id,
+                        actor_name: actor_name_for_push,
+                        wallet_name: source_name_for_push,
+                        source_desc: source_desc_for_push,
+                        amount_formatted,
+                    },
+                    TransactionType::Expense => PushTrigger::FamilyExpenseLogged {
+                        tx_id,
+                        actor_name: actor_name_for_push,
+                        wallet_name: source_name_for_push,
+                        category: payload.category.clone(),
+                        amount_formatted,
+                    },
+                };
+                let push = data.push_service.clone();
+                let db = data.db.clone();
+                let http = data.http_client.clone();
+                tokio::spawn(async move {
+                    push.dispatch_to_users(&db, &http, &recipient_user_ids, &trigger)
+                        .await;
+                });
+            }
+        }
     }
 
     Ok(HttpResponse::Created().json(TransactionExecutionResult {

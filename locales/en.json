@@ -1042,7 +1042,16 @@
     "birthday_one_day": "{name}'s birthday is tomorrow ({date})!",
     "birthday_one_day_age": "{name}'s birthday is tomorrow ({date}) — turning {age}.",
     "birthday_day_of": "Happy Birthday to {name} today ({date})!",
-    "birthday_day_of_age": "Happy Birthday to {name} — turning {age} today ({date})!"
+    "birthday_day_of_age": "Happy Birthday to {name} — turning {age} today ({date})!",
+    "push_title_family_approvals": "Familion Family Approval",
+    "push_title_money_activity": "Familion Money Activity",
+    "push_title_plans_reminders": "Familion Reminder",
+    "push_income_hidden": "{actor} recorded new income in {wallet}.",
+    "push_expense_hidden": "{actor} logged an expense in {wallet} ({category}).",
+    "push_handover_hidden": "{actor} recorded a custody handover from {from_wallet} to {to_wallet}.",
+    "push_reminder_project": "{title} is scheduled today.",
+    "push_reminder_recurring": "Recurring schedule due: {title}.",
+    "push_reminder_loan": "Loan due date: {counterparty}."
   },
   "updater": {
     "update_ready": "New version ({version}) is ready. Click to restart and update.",
@@ -1279,5 +1288,19 @@
     "close": "Close",
     "toggle_fullscreen": "Toggle Fullscreen",
     "toggle_sidebar": "Toggle Sidebar"
+  },
+  "notifications_settings": {
+    "title": "Phone Notifications",
+    "enable_phone_notifications": "Enable Phone Notifications",
+    "enable_phone_notifications_desc": "Show status bar and lock screen alerts even when the app is closed",
+    "family_activity_alerts": "Family Activity Alerts",
+    "family_activity_alerts_desc": "Notify when family income, expenses, handovers, or join requests happen",
+    "upcoming_reminders": "Upcoming Reminders",
+    "upcoming_reminders_desc": "Schedule offline phone alerts for events, tasks, recurring bills, and loan due dates",
+    "hide_balances_on_lock_screen": "Hide Balances on Lock Screen",
+    "hide_balances_on_lock_screen_desc": "Mask exact wallet amounts and balances in lock screen notifications",
+    "permission_granted_toast": "Phone notifications enabled.",
+    "permission_denied_toast": "Notification permission is turned off in Android settings.",
+    "permission_required_banner": "Allow notifications in Android settings to receive background family alerts."
   }
 }

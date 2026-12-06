@@ -25,6 +25,7 @@ pub mod http_client;
 pub mod image_prefetch;
 pub mod mobile;
 mod navigation_persistence;
+pub mod notifications_native;
 mod offline_sync;
 pub mod safe_area;
 pub mod screens;

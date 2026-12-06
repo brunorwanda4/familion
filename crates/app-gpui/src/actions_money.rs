@@ -115,6 +115,8 @@ impl RootView {
             let _ = repo.set_recurring_active(rule_id, next_active);
         }
 
+        self.sync_android_local_reminders();
+
         let key = if next_active {
             "money_page.recurring_resumed_toast"
         } else {
@@ -136,6 +138,8 @@ impl RootView {
             let repo = RecurringRepository::new(&db_lock);
             let _ = repo.delete_recurring_rule(rule_id);
         }
+
+        self.sync_android_local_reminders();
 
         self.state.set_toast(
             t(self.state.locale, "money_page.recurring_deleted_toast"),
@@ -307,5 +311,7 @@ impl RootView {
         }
         #[cfg(target_arch = "wasm32")]
         let _ = updated;
+
+        self.sync_android_local_reminders();
     }
 }

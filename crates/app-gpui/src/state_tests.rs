@@ -620,8 +620,11 @@ fn settings_preferences_and_device_fingerprint_persist_to_sqlite() {
     state.theme_preference = crate::state::ThemePreferenceMode::Dark;
     state.set_radius_preset(crate::state::CornerRadiusPreset::Rounded);
     state.notification_prefs = crate::state::NotificationPreferences {
+        phone_notifications_enabled: false,
         transaction_alerts: false,
+        reminders_enabled: true,
         loan_and_handover_reminders: true,
+        hide_balances_on_lock_screen: false,
         update_alerts: false,
         sound_enabled: true,
     };

@@ -71,6 +71,8 @@ impl RootView {
                 fut.await;
             })
             .detach();
+            self.sync_android_fcm_token_to_server(cx);
+            self.sync_android_local_reminders();
         }
 
         cx.notify();
@@ -167,6 +169,8 @@ impl RootView {
         let locale = self.state.locale;
         self.stop_realtime_listener();
         #[cfg(not(target_arch = "wasm32"))]
+        let push_token_to_unregister = self.take_android_fcm_token_and_cancel_alarms();
+        #[cfg(not(target_arch = "wasm32"))]
         {
             self._offline_sync_task = None;
         }
@@ -182,6 +186,12 @@ impl RootView {
             }
             let client = self.api.client.clone();
             let fut = self.api.run(async move {
+                #[cfg(all(target_os = "android", feature = "native"))]
+                let _ = client
+                    .delete_push_token(push_token_to_unregister.as_deref())
+                    .await;
+                #[cfg(not(all(target_os = "android", feature = "native")))]
+                let _ = push_token_to_unregister;
                 client.set_token(None).await;
             });
             cx.spawn(async move |_, _| {
@@ -204,6 +214,7 @@ impl RootView {
     pub(crate) fn handle_session_expired(&mut self, cx: &mut Context<Self>) {
         let locale = self.state.locale;
         self.stop_realtime_listener();
+        let _ = self.take_android_fcm_token_and_cancel_alarms();
         self._offline_sync_task = None;
         self.state.reset_session();
 
@@ -250,6 +261,7 @@ impl RootView {
                         Ok(snap) => {
                             this.state.apply_scope_snapshot(snap);
                             this.sync_default_wallets();
+                            this.sync_android_local_reminders();
                             if let Some(ref db_arc) = this.db
                                 && let Ok(locked) = db_arc.lock()
                             {
@@ -309,6 +321,7 @@ impl RootView {
                         this.start_realtime_listener(cx);
                         this.start_offline_sync_loop(cx);
                         this.register_current_device(cx);
+                        this.sync_android_notifications_after_auth(cx);
                     }
                     Err(err) => {
                         if err.is_unauthorized() {
@@ -322,6 +335,7 @@ impl RootView {
                             this.state.sync_status = SyncStatus::Offline;
                         }
                         this.start_offline_sync_loop(cx);
+                        this.sync_android_notifications_after_auth(cx);
                     }
                 }
                 if this.startup_min_elapsed {
@@ -636,6 +650,7 @@ impl RootView {
         self.start_realtime_listener(cx);
         self.start_offline_sync_loop(cx);
         self.refresh_active_scope(cx);
+        self.sync_android_notifications_after_auth(cx);
     }
 
     pub fn add_onboarding_phone(&mut self, cx: &mut Context<Self>) -> bool {

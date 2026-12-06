@@ -18,6 +18,7 @@ use crate::handlers::notifications_helper::{
     persist_user_notification_in_tx,
 };
 use crate::middleware::{AuthenticatedUser, require_family_membership, require_role};
+use crate::services::push::PushTrigger;
 use crate::state::AppState;
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -83,7 +84,7 @@ pub(crate) async fn handle_invite_code_join(
         .await
         .map_err(|e| ApiError::database(e, user.locale))?;
 
-    sqlx::query(
+    let request_id: Uuid = sqlx::query_scalar(
         r#"
         INSERT INTO family_join_requests (
             id, family_id, user_id, relationship_role, status, reviewed_by_user_id, reviewed_at, created_at
@@ -95,6 +96,7 @@ pub(crate) async fn handle_invite_code_join(
             reviewed_by_user_id = NULL,
             reviewed_at = NULL,
             created_at = excluded.created_at
+        RETURNING id
         "#,
     )
     .bind(Uuid::new_v4())
@@ -102,11 +104,12 @@ pub(crate) async fn handle_invite_code_join(
     .bind(user.user_id)
     .bind(relationship_role)
     .bind(now)
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|e| ApiError::database(e, user.locale))?;
 
     let requester = fetch_actor_profile_tx(&mut tx, user.user_id).await;
+    let requester_name_for_push = requester.full_name.clone();
     let event = RealtimeEvent::FamilyJoinRequested {
         family_id: family.id,
         family_name: family.name.clone(),
@@ -121,6 +124,39 @@ pub(crate) async fn handle_invite_code_join(
         .map_err(|e| ApiError::database(e, user.locale))?;
 
     data.family_hub.broadcast(family.id, event);
+
+    if data.push_service.is_enabled() {
+        let head_ids: Vec<Uuid> = sqlx::query_scalar(
+            r#"
+            SELECT user_id
+            FROM family_members
+            WHERE family_id = $1
+              AND is_active = TRUE
+              AND LOWER(role::TEXT) = 'head'
+              AND user_id <> $2
+            "#,
+        )
+        .bind(family.id)
+        .bind(user.user_id)
+        .fetch_all(&data.db)
+        .await
+        .unwrap_or_default();
+
+        if !head_ids.is_empty() {
+            let trigger = PushTrigger::JoinRequestSubmitted {
+                family_name: family.name.clone(),
+                requester_name: requester_name_for_push,
+                request_id: Some(request_id),
+            };
+            let push = data.push_service.clone();
+            let db = data.db.clone();
+            let http = data.http_client.clone();
+            tokio::spawn(async move {
+                push.dispatch_to_users(&db, &http, &head_ids, &trigger)
+                    .await;
+            });
+        }
+    }
 
     Ok(HttpResponse::Ok().json(JoinFamilyResponse {
         status: "requested".to_string(),
@@ -406,6 +442,7 @@ pub async fn accept_join_request(
         .await;
     }
 
+    let actor_name_for_push = actor.full_name.clone();
     let approved_event = RealtimeEvent::FamilyJoinApproved {
         family_id: req.family_id,
         family_name: req.family_name.clone(),
@@ -439,6 +476,22 @@ pub async fn accept_join_request(
     data.family_hub.send_to_user(req.user_id, approved_event);
     data.family_hub.broadcast(req.family_id, joined_event);
     sync_birthday_notifications_for_user(&data, req.user_id).await;
+
+    if data.push_service.is_enabled() {
+        let trigger = PushTrigger::JoinRequestApproved {
+            family_name: req.family_name.clone(),
+            actor_name: actor_name_for_push,
+            family_id: req.family_id,
+        };
+        let push = data.push_service.clone();
+        let db = data.db.clone();
+        let http = data.http_client.clone();
+        let recipient = req.user_id;
+        tokio::spawn(async move {
+            push.dispatch_to_users(&db, &http, &[recipient], &trigger)
+                .await;
+        });
+    }
 
     Ok(HttpResponse::Ok().json(JoinRequestActionResponse {
         status: "accepted".to_string(),
@@ -497,6 +550,7 @@ pub async fn decline_join_request(
     .await
     .map_err(|e| ApiError::database(e, user.locale))?;
 
+    let actor_name_for_push = actor.full_name.clone();
     let declined_event = RealtimeEvent::FamilyJoinDeclined {
         family_id: req.family_id,
         family_name: req.family_name.clone(),
@@ -529,6 +583,22 @@ pub async fn decline_join_request(
 
     data.family_hub.send_to_user(req.user_id, declined_event);
     data.family_hub.broadcast(req.family_id, activity_event);
+
+    if data.push_service.is_enabled() {
+        let trigger = PushTrigger::JoinRequestDeclined {
+            family_name: req.family_name.clone(),
+            actor_name: actor_name_for_push,
+            family_id: req.family_id,
+        };
+        let push = data.push_service.clone();
+        let db = data.db.clone();
+        let http = data.http_client.clone();
+        let recipient = req.user_id;
+        tokio::spawn(async move {
+            push.dispatch_to_users(&db, &http, &[recipient], &trigger)
+                .await;
+        });
+    }
 
     Ok(HttpResponse::Ok().json(JoinRequestActionResponse {
         status: "declined".to_string(),

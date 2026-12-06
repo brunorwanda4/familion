@@ -11,6 +11,7 @@ pub mod middleware;
 pub mod openapi;
 pub mod realtime;
 pub mod seed;
+pub mod services;
 pub mod state;
 
 pub use error::ApiError;
@@ -52,6 +53,17 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
         web::scope("/api/v1")
             .route("/health", web::get().to(health_check))
             .route("/ws", web::get().to(realtime::ws_handler))
+            .service(
+                web::scope("/devices")
+                    .route(
+                        "/push-token",
+                        web::post().to(handlers::push_tokens::register_push_token),
+                    )
+                    .route(
+                        "/push-token",
+                        web::delete().to(handlers::push_tokens::delete_push_token),
+                    ),
+            )
             .service(
                 web::scope("/auth")
                     .route("/register", web::post().to(handlers::auth::register))

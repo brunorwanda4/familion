@@ -30,6 +30,7 @@ use crate::handlers::{
         self, AllocatePlanRequest, AllocatePlanResponse, CreateLoanRequest, CreatePlanRequest,
         ListLoansQuery, ListPlansQuery, RepayLoanRequest, RepayLoanResponse,
     },
+    push_tokens,
     releases::{
         self, CheckReleaseQuery, CheckReleaseResponse, LatestReleaseQuery, LatestReleaseResponse,
         OtaBundleResponse, PublishOtaPayload, PublishOtaResponse, PublishReleasePayload,
@@ -46,9 +47,10 @@ use crate::handlers::{
 };
 use crate::state::GoogleProfilePrefill;
 use umuryango_core_domain::models::{
-    CategoryKind, Family, FamilyJoinRequestView, FamilyMember, FamilyRole, FuturePlan, Loan,
-    LoanDirection, LoanStatus, MoneyCategory, PendingFamilyInvite, Project, ProjectItemKind,
-    ProjectStatus, RegisterDeviceRequest, Transaction, TransactionType, UpdateFamilyRequest,
+    CategoryKind, DeletePushTokenRequest, Family, FamilyJoinRequestView, FamilyMember, FamilyRole,
+    FuturePlan, Loan, LoanDirection, LoanStatus, MoneyCategory, PendingFamilyInvite, Project,
+    ProjectItemKind, ProjectStatus, PushTokenStatusResponse, RegisterDeviceRequest,
+    RegisterPushTokenRequest, Transaction, TransactionType, UpdateFamilyRequest,
     UpdateProfileRequest, User, UserDeviceView, UserNotificationView, Wallet, WalletChannel,
 };
 use umuryango_core_domain::reporting::{CustodianWalletSummary, MothersReport};
@@ -94,6 +96,8 @@ impl Modify for SecurityAddon {
         devices::list_devices,
         devices::register_device,
         devices::revoke_device,
+        push_tokens::register_push_token,
+        push_tokens::delete_push_token,
         auth_oauth::check_phone,
         auth_oauth::google_start,
         auth_oauth::google_callback,
@@ -163,6 +167,9 @@ impl Modify for SecurityAddon {
             UpdateProfileRequest,
             UpdateFamilyRequest,
             RegisterDeviceRequest,
+            RegisterPushTokenRequest,
+            DeletePushTokenRequest,
+            PushTokenStatusResponse,
             UserDeviceView,
             Family,
             FamilyMember,

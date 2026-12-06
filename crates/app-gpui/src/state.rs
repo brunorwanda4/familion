@@ -49,6 +49,8 @@ pub(crate) const SETTINGS_KEY_RADIUS_PRESET: &str = "settings.radius_preset";
 pub(crate) const SETTINGS_KEY_NOTIFICATION_PREFS: &str = "settings.notification_prefs";
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) const SETTINGS_KEY_DEVICE_FINGERPRINT: &str = "settings.device_fingerprint";
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const SETTINGS_KEY_ANDROID_PUSH_PROMPTED: &str = "settings.android_push_prompted";
 
 pub struct AppState {
     pub user_id: Uuid,
@@ -106,6 +108,10 @@ pub struct AppState {
     pub theme_config: ThemeConfig,
     pub theme: SemanticTheme,
     pub notification_prefs: NotificationPreferences,
+    pub android_fcm_token: Option<String>,
+    pub pending_notification_deep_link: Option<(String, Option<String>)>,
+    pub android_push_permission_prompted: bool,
+    pub android_notifications_permitted: bool,
     pub settings_subpage: SettingsSubpage,
     pub settings_return_screen: Option<Screen>,
     pub settings_inputs_dirty: bool,
@@ -274,6 +280,11 @@ impl Default for AppState {
             theme_config,
             theme,
             notification_prefs: NotificationPreferences::default(),
+            android_fcm_token: None,
+            pending_notification_deep_link: None,
+            android_push_permission_prompted: false,
+            android_notifications_permitted:
+                crate::notifications_native::has_notification_permission(),
             settings_subpage: SettingsSubpage::Main,
             settings_return_screen: None,
             settings_inputs_dirty: true,

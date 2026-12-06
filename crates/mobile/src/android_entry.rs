@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use gpui::{App, AppContext, Application, WindowAppearance, WindowOptions};
 use gpui_mobile::android::jni as mobile_jni;
 use jni::objects::{JClass, JObject, JString, JValue};
+use jni::sys::jboolean;
 use jni::{JNIEnv, JavaVM};
 use log::{error, info, warn};
 use umuryango_app::RootView;
@@ -14,6 +15,11 @@ use umuryango_app::auth_android::{
 };
 use umuryango_app::db_facade::LocalDatabase;
 use umuryango_app::http_client::ReqwestHttpClient;
+use umuryango_app::notifications_native::{
+    AndroidNotificationBridge, notify_android_fcm_token, notify_android_notification_tap,
+    notify_android_permission_result, parse_notification_tap_json,
+    register_android_notification_bridge,
+};
 use umuryango_app::safe_area::SafeAreaInsets;
 use umuryango_app::state::{AppState, ThemePreferenceMode};
 use umuryango_app::theme::{ThemeMode, archivo_font_bytes};
@@ -126,7 +132,69 @@ impl AndroidGoogleAuthBridge for AndroidPlatformBridge {
     }
 }
 
-fn jni_string_to_rust(mut env: JNIEnv<'_>, input: JString<'_>) -> String {
+impl AndroidNotificationBridge for AndroidPlatformBridge {
+    fn has_permission(&self) -> bool {
+        self.with_env(|env, activity| {
+            env.call_method(activity, "hasNotificationPermission", "()Z", &[])?
+                .z()
+        })
+        .unwrap_or(false)
+    }
+
+    fn request_permission(&self) -> Result<(), String> {
+        self.with_env(|env, activity| {
+            env.call_method(activity, "requestNotificationPermission", "()V", &[])?;
+            Ok(())
+        })
+    }
+
+    fn fetch_fcm_token(&self) -> Result<(), String> {
+        self.with_env(|env, activity| {
+            env.call_method(activity, "fetchFcmToken", "()V", &[])?;
+            Ok(())
+        })
+    }
+
+    fn sync_reminders_json(&self, reminders_json: &str) -> Result<(), String> {
+        let payload = reminders_json.to_owned();
+        self.with_env(|env, activity| {
+            let jpayload = env.new_string(payload)?;
+            env.call_method(
+                activity,
+                "syncLocalReminders",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&jpayload)],
+            )?;
+            Ok(())
+        })
+    }
+
+    fn cancel_all_reminders(&self) -> Result<(), String> {
+        self.with_env(|env, activity| {
+            env.call_method(activity, "cancelAllLocalReminders", "()V", &[])?;
+            Ok(())
+        })
+    }
+
+    fn consume_launch_deep_link(&self) -> Option<(String, Option<String>)> {
+        let raw = self
+            .with_env(|env, activity| {
+                let value = env
+                    .call_method(
+                        activity,
+                        "consumePendingNotificationTapJson",
+                        "()Ljava/lang/String;",
+                        &[],
+                    )?
+                    .l()?;
+                Ok(jni_string_to_rust(env, JString::from(value)))
+            })
+            .ok()?;
+        parse_notification_tap_json(&raw)
+    }
+}
+
+fn jni_string_to_rust(env: &mut JNIEnv<'_>, input: JString<'_>) -> String {
     if input.is_null() {
         return String::new();
     }
@@ -135,11 +203,11 @@ fn jni_string_to_rust(mut env: JNIEnv<'_>, input: JString<'_>) -> String {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn Java_dev_gpui_mobile_GoogleAuthBridge_nativeOnGoogleSignInSuccess(
-    env: JNIEnv<'_>,
+    mut env: JNIEnv<'_>,
     _class: JClass<'_>,
     id_token: JString<'_>,
 ) {
-    let token = jni_string_to_rust(env, id_token);
+    let token = jni_string_to_rust(&mut env, id_token);
     if token.trim().is_empty() {
         complete_android_google_sign_in(AndroidGoogleAuthOutcome::Error(
             "Empty Google ID token".to_string(),
@@ -159,22 +227,53 @@ pub extern "C" fn Java_dev_gpui_mobile_GoogleAuthBridge_nativeOnGoogleSignInCanc
 
 #[unsafe(no_mangle)]
 pub extern "C" fn Java_dev_gpui_mobile_GoogleAuthBridge_nativeOnGoogleSignInNoAccount(
-    env: JNIEnv<'_>,
+    mut env: JNIEnv<'_>,
     _class: JClass<'_>,
     message: JString<'_>,
 ) {
-    let msg = jni_string_to_rust(env, message);
+    let msg = jni_string_to_rust(&mut env, message);
     complete_android_google_sign_in(AndroidGoogleAuthOutcome::NoAccount(msg));
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn Java_dev_gpui_mobile_GoogleAuthBridge_nativeOnGoogleSignInError(
-    env: JNIEnv<'_>,
+    mut env: JNIEnv<'_>,
     _class: JClass<'_>,
     message: JString<'_>,
 ) {
-    let msg = jni_string_to_rust(env, message);
+    let msg = jni_string_to_rust(&mut env, message);
     complete_android_google_sign_in(AndroidGoogleAuthOutcome::Error(msg));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn Java_dev_gpui_mobile_GpuiActivity_nativeOnFcmToken(
+    mut env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    token: JString<'_>,
+) {
+    let value = jni_string_to_rust(&mut env, token);
+    notify_android_fcm_token(value);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn Java_dev_gpui_mobile_GpuiActivity_nativeOnNotificationPermissionResult(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    granted: jboolean,
+) {
+    notify_android_permission_result(granted != 0);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn Java_dev_gpui_mobile_GpuiActivity_nativeOnNotificationTap(
+    mut env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    target_screen: JString<'_>,
+    item_id: JString<'_>,
+) {
+    let target = jni_string_to_rust(&mut env, target_screen);
+    let item = jni_string_to_rust(&mut env, item_id);
+    notify_android_notification_tap(target, (!item.trim().is_empty()).then_some(item));
 }
 
 #[unsafe(no_mangle)]
@@ -269,6 +368,11 @@ pub extern "C" fn android_main(app: android_activity::AndroidApp) {
     if !register_android_google_auth_bridge(Arc::clone(&bridge) as Arc<dyn AndroidGoogleAuthBridge>)
     {
         warn!("Android Google Auth bridge was already registered");
+    }
+    if !register_android_notification_bridge(
+        Arc::clone(&bridge) as Arc<dyn AndroidNotificationBridge>
+    ) {
+        warn!("Android notification bridge was already registered");
     }
     let contrast_bridge = Arc::clone(&bridge);
     umuryango_app::safe_area::platform::register_system_bars_contrast_handler(Arc::new(

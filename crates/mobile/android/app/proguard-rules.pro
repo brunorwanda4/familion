@@ -6,4 +6,10 @@
 -keep class dev.gpui.mobile.GoogleAuthBridge { *; }
 -keep class dev.gpui.mobile.MainActivity { *; }
 -keep class dev.gpui.mobile.MainActivity$* { *; }
+-keep class dev.gpui.mobile.NotificationChannels { *; }
+-keep class dev.gpui.mobile.UmuryangoFirebaseMessagingService { *; }
+-keep class dev.gpui.mobile.LocalReminderBridge { *; }
+-keep class dev.gpui.mobile.ReminderAlarmReceiver { *; }
+-keep class dev.gpui.mobile.ReminderBootReceiver { *; }
 -keep class androidx.core.content.FileProvider { public static android.net.Uri getUriForFile(android.content.Context, java.lang.String, java.io.File); }
+-dontwarn com.google.firebase.**

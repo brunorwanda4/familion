@@ -466,9 +466,16 @@ impl RootView {
         cx: &mut Context<Self>,
     ) {
         match key {
+            "phone_notifications_enabled" => {
+                self.state.notification_prefs.phone_notifications_enabled = enabled;
+            }
             "transaction_alerts" => self.state.notification_prefs.transaction_alerts = enabled,
-            "loan_and_handover_reminders" => {
-                self.state.notification_prefs.loan_and_handover_reminders = enabled
+            "loan_and_handover_reminders" | "reminders_enabled" => {
+                self.state.notification_prefs.loan_and_handover_reminders = enabled;
+                self.state.notification_prefs.reminders_enabled = enabled;
+            }
+            "hide_balances_on_lock_screen" => {
+                self.state.notification_prefs.hide_balances_on_lock_screen = enabled;
             }
             "update_alerts" => self.state.notification_prefs.update_alerts = enabled,
             "sound_enabled" => self.state.notification_prefs.sound_enabled = enabled,
@@ -479,6 +486,22 @@ impl RootView {
             && let Ok(locked) = db_arc.lock()
         {
             self.state.save_settings_to_db(&locked);
+        }
+        match key {
+            "phone_notifications_enabled" => {
+                if enabled {
+                    self.sync_android_notifications_after_auth(cx);
+                } else {
+                    self.unregister_android_fcm_token(cx);
+                }
+            }
+            "reminders_enabled" | "loan_and_handover_reminders" => {
+                self.sync_android_local_reminders();
+            }
+            "hide_balances_on_lock_screen" => {
+                self.sync_android_fcm_token_to_server(cx);
+            }
+            _ => {}
         }
         cx.notify();
     }

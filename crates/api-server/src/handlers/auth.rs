@@ -824,6 +824,18 @@ pub async fn update_locale(
     .await
     .map_err(|e| ApiError::database(e, user.locale))?;
 
+    let _ = sqlx::query(
+        r#"
+        UPDATE device_push_tokens
+        SET locale = $1, updated_at = NOW()
+        WHERE user_id = $2
+        "#,
+    )
+    .bind(payload.locale.as_str())
+    .bind(user.user_id)
+    .execute(&data.db)
+    .await;
+
     Ok(HttpResponse::Ok().json(serde_json::json!({
         "status": "updated",
         "preferred_locale": payload.locale.as_str()

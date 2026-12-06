@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::handlers::auth::AuthResponse;
 use crate::realtime::FamilyHub;
+use crate::services::PushService;
 
 #[derive(Debug, Clone)]
 pub struct GoogleOAuthConfig {
@@ -95,6 +96,7 @@ pub struct AppState {
     pub jwt_secret: String,
     pub public_web_url: String,
     pub family_hub: Arc<FamilyHub>,
+    pub push_service: Arc<PushService>,
     pub google_oauth: Option<GoogleOAuthConfig>,
     pub google_web_client_id: Option<String>,
     pub google_jwks_cache: Arc<RwLock<Option<CachedGoogleJwks>>>,
@@ -118,6 +120,7 @@ impl AppState {
             jwt_secret,
             public_web_url,
             family_hub,
+            push_service: Arc::new(PushService::from_env()),
             google_oauth: GoogleOAuthConfig::from_env(),
             google_web_client_id: resolve_google_web_client_id_from_env(),
             google_jwks_cache: Arc::new(RwLock::new(None)),

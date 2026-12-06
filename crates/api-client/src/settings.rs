@@ -1,5 +1,6 @@
 use umuryango_core_domain::models::{
-    Family, RegisterDeviceRequest, UpdateFamilyRequest, UpdateProfileRequest, User, UserDeviceView,
+    DeletePushTokenRequest, Family, PushTokenStatusResponse, RegisterDeviceRequest,
+    RegisterPushTokenRequest, UpdateFamilyRequest, UpdateProfileRequest, User, UserDeviceView,
 };
 use uuid::Uuid;
 
@@ -103,6 +104,37 @@ impl ApiClient {
             .send()
             .await?;
         let _: serde_json::Value = Self::handle_response(resp).await?;
+        Ok(())
+    }
+
+    pub async fn register_push_token(
+        &self,
+        req: &RegisterPushTokenRequest,
+    ) -> Result<PushTokenStatusResponse, ApiClientError> {
+        let url = format!("{}{}", self.base_url, ApiEndpoints::DEVICE_PUSH_TOKEN);
+        let resp = self
+            .http
+            .post(&url)
+            .headers(self.build_headers(None).await)
+            .json(req)
+            .send()
+            .await?;
+        Self::handle_response(resp).await
+    }
+
+    pub async fn delete_push_token(&self, token: Option<&str>) -> Result<(), ApiClientError> {
+        let url = format!("{}{}", self.base_url, ApiEndpoints::DEVICE_PUSH_TOKEN);
+        let mut req = self
+            .http
+            .delete(&url)
+            .headers(self.build_headers(None).await);
+        if let Some(clean_token) = token.map(str::trim).filter(|t| !t.is_empty()) {
+            req = req.json(&DeletePushTokenRequest {
+                token: clean_token.to_string(),
+            });
+        }
+        let resp = req.send().await?;
+        let _: PushTokenStatusResponse = Self::handle_response(resp).await?;
         Ok(())
     }
 }

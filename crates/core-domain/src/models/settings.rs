@@ -3,6 +3,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
 pub struct UpdateProfileRequest {
     #[serde(default)]
@@ -42,6 +46,29 @@ pub struct RegisterDeviceRequest {
     pub platform: String,
     #[schema(example = "0.1.0")]
     pub app_version: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
+pub struct RegisterPushTokenRequest {
+    #[schema(example = "android")]
+    pub platform: String,
+    #[schema(example = "fcm_device_token_example")]
+    pub token: String,
+    #[serde(default)]
+    #[schema(example = "rw")]
+    pub locale: Option<String>,
+    #[serde(default = "default_true")]
+    pub hide_balances_on_lock_screen: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
+pub struct DeletePushTokenRequest {
+    pub token: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
+pub struct PushTokenStatusResponse {
+    pub status: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
@@ -121,17 +148,30 @@ impl CornerRadiusPreset {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NotificationPreferences {
+    #[serde(default = "default_true")]
+    pub phone_notifications_enabled: bool,
+    #[serde(default = "default_true")]
     pub transaction_alerts: bool,
+    #[serde(default = "default_true")]
     pub loan_and_handover_reminders: bool,
+    #[serde(default = "default_true")]
+    pub reminders_enabled: bool,
+    #[serde(default = "default_true")]
+    pub hide_balances_on_lock_screen: bool,
+    #[serde(default = "default_true")]
     pub update_alerts: bool,
+    #[serde(default = "default_true")]
     pub sound_enabled: bool,
 }
 
 impl Default for NotificationPreferences {
     fn default() -> Self {
         Self {
+            phone_notifications_enabled: true,
             transaction_alerts: true,
             loan_and_handover_reminders: true,
+            reminders_enabled: true,
+            hide_balances_on_lock_screen: true,
             update_alerts: true,
             sound_enabled: true,
         }

@@ -26,8 +26,9 @@ use crate::state::{
     CornerRadiusPreset, NotificationItem, NotificationPreferences, SESSION_KEY_FAMILY_ID,
     SESSION_KEY_LOCALE, SESSION_KEY_TOKEN, SESSION_KEY_USER_AVATAR, SESSION_KEY_USER_BIRTH_DATE,
     SESSION_KEY_USER_EMAIL, SESSION_KEY_USER_GENDER, SESSION_KEY_USER_ID, SESSION_KEY_USER_NAME,
-    SESSION_KEY_USER_PHONE, SETTINGS_KEY_DEVICE_FINGERPRINT, SETTINGS_KEY_NOTIFICATION_PREFS,
-    SETTINGS_KEY_RADIUS_PRESET, SETTINGS_KEY_THEME_PREFERENCE, ThemePreferenceMode,
+    SESSION_KEY_USER_PHONE, SETTINGS_KEY_ANDROID_PUSH_PROMPTED, SETTINGS_KEY_DEVICE_FINGERPRINT,
+    SETTINGS_KEY_NOTIFICATION_PREFS, SETTINGS_KEY_RADIUS_PRESET, SETTINGS_KEY_THEME_PREFERENCE,
+    ThemePreferenceMode,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::theme::{SemanticTheme, ThemeConfig, ThemeMode};
@@ -422,6 +423,8 @@ impl AppState {
         self.onboarding_member_phones.clear();
         self.onboarding_join_code.clear();
         self.pending_onboarding_inputs_clear = true;
+        self.android_fcm_token = None;
+        self.pending_notification_deep_link = None;
         self.current_screen = Screen::Auth;
     }
 
@@ -651,6 +654,14 @@ impl AppState {
         if let Ok(notif_json) = serde_json::to_string(&self.notification_prefs) {
             let _ = db.set_config(SETTINGS_KEY_NOTIFICATION_PREFS, &notif_json);
         }
+        let _ = db.set_config(
+            SETTINGS_KEY_ANDROID_PUSH_PROMPTED,
+            if self.android_push_permission_prompted {
+                "true"
+            } else {
+                "false"
+            },
+        );
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -687,6 +698,9 @@ impl AppState {
             && let Ok(parsed) = serde_json::from_str::<NotificationPreferences>(&raw)
         {
             self.notification_prefs = parsed;
+        }
+        if let Ok(Some(prompted)) = db.get_config(SETTINGS_KEY_ANDROID_PUSH_PROMPTED) {
+            self.android_push_permission_prompted = prompted.trim().eq_ignore_ascii_case("true");
         }
     }
 }
