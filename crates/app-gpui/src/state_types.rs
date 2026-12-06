@@ -62,6 +62,29 @@ impl MoneyTab {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum CashFlowSubTab {
+    #[default]
+    All,
+    Categories,
+}
+
+impl CashFlowSubTab {
+    pub const fn to_index(self) -> usize {
+        match self {
+            Self::All => 0,
+            Self::Categories => 1,
+        }
+    }
+
+    pub const fn from_index(index: usize) -> Self {
+        match index {
+            1 => Self::Categories,
+            _ => Self::All,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum CommitSubTab {
     #[default]
     Loans,

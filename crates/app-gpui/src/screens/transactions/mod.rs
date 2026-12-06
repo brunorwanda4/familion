@@ -1,8 +1,8 @@
 //! Unified Money page (`Screen::Transactions`) supporting both Family and Personal scopes
 //! across Mobile (single-column stack) and Tablet/Desktop (2-column bento grid).
 //!
-//! 4 primary tabs (`Overview | Cash Flow | Commit | Savings`), with secondary Commit tabs
-//! (`Loans & Debts | Handovers | Recurring`) and an overlay Categories Management modal.
+//! 4 primary tabs (`Overview | Cash Flow | Commit | Savings`), with secondary Cash Flow tabs
+//! (`All | Categories`) and secondary Commit tabs (`Loans & Debts | Handovers | Recurring`).
 
 pub mod cashflow_tab;
 pub mod categories;
@@ -20,11 +20,9 @@ use gpui_kit::{
 use umuryango_i18n::t;
 
 use crate::RootView;
-use crate::common::{
-    Button, ButtonSize, DialogContent, DialogHeader, DialogOverlay, DialogPortal, DialogTitle,
-};
+use crate::common::{Button, ButtonSize};
 use crate::components::dashboard::BalanceHeroCard;
-use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
+use crate::components::icon::AppIcon;
 use crate::components::money::{MoneyCategoryInputs, PeriodDropdown, SegmentedTabBar};
 use crate::components::quick_entry::QuickEntryMode;
 use crate::hooks::use_mobile::viewport_width;
@@ -33,7 +31,6 @@ use crate::state::{AppState, MoneyTab};
 use crate::theme::SemanticTheme;
 
 use self::cashflow_tab::render_cashflow_tab;
-use self::categories::render_categories_tab;
 use self::commit_tab::render_commit_tab;
 use self::inputs::MoneyScreenInputs;
 use self::metrics::MoneyPageSnapshot;
@@ -117,7 +114,8 @@ impl TransactionsScreen {
                 render_overview_tab(&snap, state, tier, theme, cx).into_any_element()
             }
             MoneyTab::CashFlow => {
-                render_cashflow_tab(&snap, state, inputs, is_mobile, theme, cx).into_any_element()
+                render_cashflow_tab(&snap, state, inputs, category_inputs, is_mobile, theme, cx)
+                    .into_any_element()
             }
             MoneyTab::Commit => {
                 render_commit_tab(&snap, state, inputs, is_mobile, theme, cx).into_any_element()
@@ -138,7 +136,7 @@ impl TransactionsScreen {
             .child(primary_tabs)
             .child(active_tab_content);
 
-        let mut root = div()
+        div()
             .id(id)
             .flex_1()
             .h_full()
@@ -156,20 +154,7 @@ impl TransactionsScreen {
                     .flex_col()
                     .items_center()
                     .child(content),
-            );
-
-        if state.show_categories_sheet {
-            root = root.child(Self::render_categories_sheet(
-                state,
-                category_inputs,
-                snap.is_family,
-                is_mobile,
-                theme,
-                cx,
-            ));
-        }
-
-        root
+            )
     }
 
     fn render_desktop_header(
@@ -239,7 +224,7 @@ impl TransactionsScreen {
                             .label(t(locale, "money_page.manage_categories_btn"))
                             .theme(theme)
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.set_show_categories_sheet(true, cx);
+                                this.open_money_categories_tab(cx);
                             })),
                     )
                     .children(snap.is_family.then(|| {
@@ -275,75 +260,5 @@ impl TransactionsScreen {
                             })),
                     ),
             )
-    }
-
-    fn render_categories_sheet(
-        state: &AppState,
-        category_inputs: &MoneyCategoryInputs,
-        is_family: bool,
-        is_mobile: bool,
-        theme: &SemanticTheme,
-        cx: &Context<RootView>,
-    ) -> impl IntoElement {
-        let locale = state.locale;
-        let view_for_close = cx.entity().clone();
-
-        DialogPortal::new().priority(18).child(
-            DialogOverlay::new("money-categories-overlay")
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.set_show_categories_sheet(false, cx);
-                }))
-                .child(
-                    DialogContent::new("money-categories-dialog")
-                        .show_close_button(true)
-                        .on_close(move |_window, cx| {
-                            view_for_close.update(cx, |this, cx| {
-                                this.set_show_categories_sheet(false, cx);
-                            });
-                        })
-                        .w(px(if is_mobile { 360.0 } else { 880.0 }))
-                        .max_h(px(660.0))
-                        .gap(px(14.0))
-                        .theme(theme)
-                        .child(
-                            DialogHeader::new().pr(px(40.0)).child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(8.0))
-                                    .child(app_icon(
-                                        AppIcon::Transactions,
-                                        IconSize::Md,
-                                        IconTone::AccentPrimary,
-                                        theme,
-                                    ))
-                                    .child(
-                                        DialogTitle::new(t(
-                                            locale,
-                                            "money_page.manage_categories_btn",
-                                        ))
-                                        .text_base()
-                                        .theme(theme),
-                                    ),
-                            ),
-                        )
-                        .child(
-                            div()
-                                .id("money-categories-sheet-scroll")
-                                .w_full()
-                                .flex_1()
-                                .min_h(px(0.0))
-                                .overflow_y_scroll()
-                                .child(render_categories_tab(
-                                    state,
-                                    category_inputs,
-                                    is_family,
-                                    is_mobile,
-                                    theme,
-                                    cx,
-                                )),
-                        ),
-                ),
-        )
     }
 }

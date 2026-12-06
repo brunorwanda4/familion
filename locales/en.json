@@ -1055,6 +1055,8 @@
     "filter_repaid": "Repaid",
     "filter_paused": "Paused",
     "no_matching_entries": "No matching entries found.",
+    "subtab_all": "All",
+    "subtab_categories": "Categories",
     "subtab_loans": "Loans & Debts",
     "subtab_handovers": "Handovers",
     "subtab_recurring": "Recurring",

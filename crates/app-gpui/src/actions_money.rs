@@ -1,4 +1,4 @@
-//! Money page tab switching, filters, period menu, category sheet, and recurring schedule actions.
+//! Money page tab switching, filters, period menu, category sub-tab, and recurring schedule actions.
 
 use chrono::Utc;
 use gpui_kit::Context;
@@ -14,7 +14,8 @@ use crate::RootView;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::db_facade::RecurringRepository;
 use crate::state::{
-    CommitSubTab, MoneyCashflowFilter, MoneyLoanFilter, MoneyRecurringFilter, MoneyTab,
+    CashFlowSubTab, CommitSubTab, MoneyCashflowFilter, MoneyLoanFilter, MoneyRecurringFilter,
+    MoneyTab,
 };
 
 impl RootView {
@@ -24,6 +25,28 @@ impl RootView {
             self.state.money_filter_menu_open = false;
             cx.notify();
         }
+    }
+
+    pub fn set_cashflow_sub_tab(&mut self, tab: CashFlowSubTab, cx: &mut Context<Self>) {
+        if self.state.cashflow_sub_tab != tab {
+            self.state.cashflow_sub_tab = tab;
+            self.state.money_filter_menu_open = false;
+            cx.notify();
+        }
+    }
+
+    pub fn open_money_cashflow_all_tab(&mut self, cx: &mut Context<Self>) {
+        self.state.money_tab = MoneyTab::CashFlow;
+        self.state.cashflow_sub_tab = CashFlowSubTab::All;
+        self.state.money_filter_menu_open = false;
+        cx.notify();
+    }
+
+    pub fn open_money_categories_tab(&mut self, cx: &mut Context<Self>) {
+        self.state.money_tab = MoneyTab::CashFlow;
+        self.state.cashflow_sub_tab = CashFlowSubTab::Categories;
+        self.state.money_filter_menu_open = false;
+        cx.notify();
     }
 
     pub fn set_commit_sub_tab(&mut self, tab: CommitSubTab, cx: &mut Context<Self>) {
@@ -79,12 +102,6 @@ impl RootView {
             self.state.money_filter_menu_open = open;
             cx.notify();
         }
-    }
-
-    pub fn set_show_categories_sheet(&mut self, show: bool, cx: &mut Context<Self>) {
-        self.state.show_categories_sheet = show;
-        self.state.money_filter_menu_open = false;
-        cx.notify();
     }
 
     pub fn toggle_recurring_rule_active(&mut self, rule_id: Uuid, cx: &mut Context<Self>) {

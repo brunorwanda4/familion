@@ -76,7 +76,6 @@ impl RootView {
         self.state.show_command_palette
             || self.state.show_quick_entry
             || self.state.active_modal.is_some()
-            || self.state.show_categories_sheet
             || self.state.user_menu_open
             || self.state.families_menu_open
             || self.state.period_menu_open
@@ -114,11 +113,6 @@ impl RootView {
         }
         if self.state.active_modal.is_some() {
             self.close_modal(cx);
-            return;
-        }
-        if self.state.show_categories_sheet {
-            self.state.show_categories_sheet = false;
-            cx.notify();
             return;
         }
         if self.state.user_menu_open

@@ -17,7 +17,7 @@ use crate::db_facade::{
     SyncQueueRepository,
 };
 use crate::state::{
-    AppState, AuthViewMode, CommitSubTab, MoneyCashflowFilter, MoneyLoanFilter,
+    AppState, AuthViewMode, CashFlowSubTab, CommitSubTab, MoneyCashflowFilter, MoneyLoanFilter,
     MoneyRecurringFilter, MoneyTab, OnboardingStep, ProjectsFilter, Screen, SettingsSubpage,
 };
 #[cfg(not(target_arch = "wasm32"))]
@@ -370,6 +370,7 @@ impl AppState {
         self.command_query.clear();
         self.dashboard_period = None;
         self.money_tab = MoneyTab::Overview;
+        self.cashflow_sub_tab = CashFlowSubTab::All;
         self.commit_sub_tab = CommitSubTab::Loans;
         self.projects_filter = ProjectsFilter::All;
         self.money_cashflow_filter = MoneyCashflowFilter::All;
@@ -381,7 +382,6 @@ impl AppState {
         self.money_recurring_search.clear();
         self.period_menu_open = false;
         self.money_filter_menu_open = false;
-        self.show_categories_sheet = false;
         self.money_share_kind = CategoryKind::Expense;
         self.is_busy = false;
         self.auth_password.clear();

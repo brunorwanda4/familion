@@ -77,6 +77,7 @@ pub struct AppState {
     pub dashboard_period: Option<DashboardPeriod>,
     pub dashboard_tx_filter: DashboardTxFilter,
     pub money_tab: MoneyTab,
+    pub cashflow_sub_tab: CashFlowSubTab,
     pub commit_sub_tab: CommitSubTab,
     pub projects_filter: ProjectsFilter,
     pub money_cashflow_filter: MoneyCashflowFilter,
@@ -88,7 +89,6 @@ pub struct AppState {
     pub money_recurring_search: String,
     pub period_menu_open: bool,
     pub money_filter_menu_open: bool,
-    pub show_categories_sheet: bool,
     pub money_share_kind: CategoryKind,
 
     pub locale: Locale,
@@ -237,6 +237,7 @@ impl Default for AppState {
             dashboard_period: None,
             dashboard_tx_filter: DashboardTxFilter::All,
             money_tab: MoneyTab::Overview,
+            cashflow_sub_tab: CashFlowSubTab::All,
             commit_sub_tab: CommitSubTab::Loans,
             projects_filter: ProjectsFilter::All,
             money_cashflow_filter: MoneyCashflowFilter::All,
@@ -248,7 +249,6 @@ impl Default for AppState {
             money_recurring_search: String::new(),
             period_menu_open: false,
             money_filter_menu_open: false,
-            show_categories_sheet: false,
             money_share_kind: CategoryKind::Expense,
 
             locale: Locale::Rw,
@@ -466,6 +466,7 @@ impl AppState {
         self.dashboard_period = None;
         self.dashboard_tx_filter = DashboardTxFilter::All;
         self.money_tab = MoneyTab::Overview;
+        self.cashflow_sub_tab = CashFlowSubTab::All;
         self.commit_sub_tab = CommitSubTab::Loans;
         self.projects_filter = ProjectsFilter::All;
         self.money_cashflow_filter = MoneyCashflowFilter::All;
@@ -477,7 +478,6 @@ impl AppState {
         self.money_recurring_search.clear();
         self.period_menu_open = false;
         self.money_filter_menu_open = false;
-        self.show_categories_sheet = false;
         self.money_share_kind = CategoryKind::Expense;
         self.wallets.clear();
         self.wallet_custodian_names.clear();
@@ -520,7 +520,6 @@ impl AppState {
         self.families_menu_open = false;
         self.period_menu_open = false;
         self.money_filter_menu_open = false;
-        self.show_categories_sheet = false;
         self.auth_prefs_open = false;
         self.show_command_palette = false;
         self.current_screen = screen;
