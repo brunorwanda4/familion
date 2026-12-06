@@ -11,9 +11,10 @@ use super::inputs::SettingsScreenInputs;
 use crate::RootView;
 use crate::common::{
     Avatar, AvatarSize, Badge, Button, ButtonSize, Card, CardContent, CardHeader, CardSize,
-    CardTitle, Input, Label, PhoneInput,
+    CardTitle, Label, PhoneInput, Textarea,
 };
 use crate::components::icon::AppIcon;
+use crate::screens::auth_views::render_floating_text_input;
 use crate::screens::onboarding_inputs::OnboardingInputs;
 use crate::screens::onboarding_invites::{render_my_join_requests, render_pending_invites};
 use crate::state::AppState;
@@ -245,20 +246,15 @@ pub(super) fn render(
                                 .flex_col()
                                 .gap(px(12.0))
                                 .child(
-                                    div()
-                                        .flex()
-                                        .flex_col()
-                                        .gap(px(6.0))
-                                        .child(
-                                            Label::new(t(loc, "onboarding.family_name"))
-                                                .theme(theme),
-                                        )
-                                        .child(
-                                            Input::new(&inputs.family_name)
-                                                .id("settings-fam-name-input")
-                                                .disabled(busy)
-                                                .theme(theme),
-                                        ),
+                                    render_floating_text_input(
+                                        "settings-fam-name-input",
+                                        t(loc, "onboarding.family_name"),
+                                        &inputs.family_name,
+                                        busy,
+                                        theme,
+                                    )
+                                    .on_surface()
+                                    .label_bg(theme.bg_surface),
                                 )
                                 .child(
                                     div()
@@ -269,8 +265,8 @@ pub(super) fn render(
                                             Label::new(t(loc, "common.description")).theme(theme),
                                         )
                                         .child(
-                                            Input::new(&inputs.family_desc)
-                                                .id("settings-fam-desc-input")
+                                            Textarea::new(&inputs.family_desc)
+                                                .outlined(true)
                                                 .disabled(busy)
                                                 .theme(theme),
                                         ),
