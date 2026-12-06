@@ -105,7 +105,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libfontconfig1-dev libx11-dev libxkbcommon-dev libwayland-dev libxcursor-dev libxrandr-dev libxi-dev libasound2-dev libssl-dev
+          sudo apt-get install -y libfontconfig1-dev libfreetype6-dev libx11-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcursor-dev libxrandr-dev libxi-dev libasound2-dev libssl-dev
 
       - name: Build release binary
         run: cargo build --release -p umuryango-app --bin familion
@@ -187,13 +187,14 @@ jobs:
           KS_PATH="${{ github.workspace }}/android/keystore/umuryango-release.jks"
           KS_PASS="${ANDROID_KEYSTORE_PASSWORD:-umuryango-dev-store}"
           KEY_ALIAS="${ANDROID_KEY_ALIAS:-umuryango}"
-          KEY_PASS="${ANDROID_KEY_PASSWORD:-umuryango-dev-key}"
+          KEY_PASS="${ANDROID_KEY_PASSWORD:-$KS_PASS}"
 
           if [ -n "${ANDROID_KEYSTORE_BASE64}" ]; then
             echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "${KS_PATH}"
           elif [ ! -f "${KS_PATH}" ]; then
-            echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set; generating temporary keystore."
-            keytool -genkeypair -v -keystore "${KS_PATH}" -storepass "${KS_PASS}" \
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set; using ephemeral keystore (phones cannot upgrade in-place across changing keys)."
+            KEY_PASS="${KS_PASS}"
+            keytool -genkeypair -v -keystore "${KS_PATH}" -storetype PKCS12 -storepass "${KS_PASS}" \
               -alias "${KEY_ALIAS}" -keypass "${KEY_PASS}" -keyalg RSA -keysize 2048 \
               -validity 10000 -dname "CN=Umuryango Ledger, O=Umuryango, C=RW"
           fi
@@ -278,6 +279,7 @@ jobs:
           name: Release ${{ needs.prepare.outputs.tag_name }}
           draft: false
           prerelease: false
+          make_latest: true
           generate_release_notes: true
 
       - name: Publish Release to Familion Backend (optional)

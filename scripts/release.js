@@ -32,6 +32,32 @@ const rootDir = process.cwd();
 const cargoPath = path.join(rootDir, "Cargo.toml");
 const pkgPath = path.join(rootDir, "package.json");
 
+function runGitCapture(args) {
+  return spawnSync("git", args, { cwd: rootDir, encoding: "utf8" });
+}
+
+function runGit(args) {
+  const res = spawnSync("git", args, { cwd: rootDir, stdio: "inherit" });
+  if (res.status !== 0) {
+    console.error(`git ${args.join(" ")} failed with exit code ${res.status}`);
+    process.exit(res.status ?? 1);
+  }
+}
+
+const stagedRes = runGitCapture(["diff", "--cached", "--name-only"]);
+if (stagedRes.status === 0) {
+  const unexpectedStaged = stagedRes.stdout
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter((s) => s && s !== "Cargo.toml" && s !== "package.json");
+  if (unexpectedStaged.length > 0) {
+    console.error(
+      `Refusing to release with unrelated staged files:\n  ${unexpectedStaged.join("\n  ")}\nCommit or unstage them first.`,
+    );
+    process.exit(1);
+  }
+}
+
 const cargoToml = readFileSync(cargoPath, "utf8");
 const versionMatch = cargoToml.match(/^version\s*=\s*"(\d+)\.(\d+)\.(\d+)"/m);
 
@@ -60,6 +86,23 @@ if (arg === "patch") {
 }
 
 const tag = `v${nextVersion}`;
+
+const localTagCheck = runGitCapture(["rev-parse", "-q", "--verify", `refs/tags/${tag}`]);
+if (localTagCheck.status === 0) {
+  console.error(
+    `Tag '${tag}' already exists locally. Bump to a newer version (e.g. 'bun run release patch').`,
+  );
+  process.exit(1);
+}
+
+const remoteTagCheck = runGitCapture(["ls-remote", "--tags", "origin", `refs/tags/${tag}`]);
+if (remoteTagCheck.status === 0 && remoteTagCheck.stdout.trim().length > 0) {
+  console.error(
+    `Tag '${tag}' already exists on origin. Bump to a newer version (e.g. 'bun run release patch').`,
+  );
+  process.exit(1);
+}
+
 console.log(`Bumping Familion version: v${currentVersion} -> ${tag}`);
 
 const updatedCargo = cargoToml.replace(
@@ -98,19 +141,17 @@ if (wantMobile || wantWindows) {
   }
 }
 
-function runGit(args) {
-  const res = spawnSync("git", args, { stdio: "inherit" });
-  if (res.status !== 0) {
-    console.error(`git ${args.join(" ")} failed with exit code ${res.status}`);
-    process.exit(res.status ?? 1);
-  }
-}
-
 runGit(["add", "Cargo.toml", "package.json"]);
-runGit(["commit", "-m", `chore(release): ${tag}`]);
+const hasStagedChanges = runGitCapture(["diff", "--cached", "--quiet"]).status !== 0;
+if (hasStagedChanges) {
+  runGit(["commit", "-m", `chore(release): ${tag}`]);
+}
 runGit(["tag", "-a", tag, "-m", `Release ${tag}`]);
 runGit(["push", "origin", "HEAD", "--follow-tags"]);
 
 console.log(
-  `\nPublished ${tag}! GitHub Actions will build both Windows (familion-windows-x86_64.exe) and Android (familion-android-arm64.apk) and attach them to the GitHub Release so running desktop and mobile apps self-update.`,
+  `\nPublished tag ${tag}!\n` +
+    `GitHub Actions will build Windows, Linux, macOS, and Android APK and create the GitHub Release.\n` +
+    `  Actions: https://github.com/brunorwanda4/familion/actions\n` +
+    `  Release: https://github.com/brunorwanda4/familion/releases/tag/${tag}`,
 );

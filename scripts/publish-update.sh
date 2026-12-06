@@ -217,7 +217,7 @@ ensure_android_keystore() {
   local ks_path="${ANDROID_KEYSTORE_PATH:-${ks_dir}/umuryango-release.jks}"
   local ks_pass="${ANDROID_KEYSTORE_PASSWORD:-umuryango-dev-store}"
   local key_alias="${ANDROID_KEY_ALIAS:-umuryango}"
-  local key_pass="${ANDROID_KEY_PASSWORD:-umuryango-dev-key}"
+  local key_pass="${ANDROID_KEY_PASSWORD:-${ks_pass}}"
 
   mkdir -p "${ks_dir}"
   if [[ ! -f "${ks_path}" ]]; then
@@ -226,8 +226,10 @@ ensure_android_keystore() {
       exit 1
     fi
     echo "--> Creating persistent Android signing keystore at ${ks_path}..."
+    key_pass="${ks_pass}"
     keytool -genkeypair -v \
       -keystore "${ks_path}" \
+      -storetype PKCS12 \
       -storepass "${ks_pass}" \
       -alias "${key_alias}" \
       -keypass "${key_pass}" \
@@ -267,7 +269,7 @@ build_and_publish_android() {
   export ANDROID_KEYSTORE_PATH="${ks_path}"
   export ANDROID_KEYSTORE_PASSWORD="${ANDROID_KEYSTORE_PASSWORD:-umuryango-dev-store}"
   export ANDROID_KEY_ALIAS="${ANDROID_KEY_ALIAS:-umuryango}"
-  export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-umuryango-dev-key}"
+  export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-${ANDROID_KEYSTORE_PASSWORD}}"
 
   echo "--> Building Android APK (build #${BUILD_NUMBER}) via cargo-ndk + Gradle..."
   sync_android_icons
