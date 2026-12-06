@@ -197,6 +197,134 @@ fn session_persistence_normalizes_lowercase_gender_on_save_and_restore() {
     assert_eq!(restored.user_gender, "MALE");
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn load_from_db_restores_family_avatars_custodians_notifications_and_offline_status() {
+    let db = LocalDatabase::open_in_memory().unwrap();
+    let user_id = Uuid::new_v4();
+    let family_id = Uuid::new_v4();
+    let wallet_id = Uuid::new_v4();
+    let scope = LedgerScope::Family { family_id };
+    let member_avatar = "https://cdn.example.com/members/mama.png";
+    let requester_avatar = "https://cdn.example.com/members/bob.png";
+
+    let fam_repo = crate::db_facade::FamilyCacheRepository::new(&db);
+    fam_repo
+        .replace_families_for_user(
+            user_id,
+            &[FamilyWithRole {
+                id: family_id,
+                name: "Umuryango".to_string(),
+                description: None,
+                currency: "RWF".to_string(),
+                invite_code: Some("FAM777".to_string()),
+                role: FamilyRole::Head,
+                relationship_role: Some("Father".to_string()),
+                created_by: Some(user_id),
+                joined_at: Utc::now(),
+            }],
+        )
+        .unwrap();
+    fam_repo
+        .replace_family_members(
+            family_id,
+            &[FamilyMemberView {
+                id: Uuid::new_v4(),
+                family_id,
+                user_id: Uuid::new_v4(),
+                full_name: "Mama Keza".to_string(),
+                avatar_url: Some(member_avatar.to_string()),
+                birth_date: None,
+                phone: "+250788111222".to_string(),
+                display_name: Some("Mama".to_string()),
+                role: FamilyRole::Member,
+                relationship_role: Some("Mother".to_string()),
+                is_active: true,
+                joined_at: Utc::now(),
+            }],
+        )
+        .unwrap();
+    fam_repo
+        .replace_join_requests(
+            family_id,
+            &[FamilyJoinRequestView {
+                id: Uuid::new_v4(),
+                family_id,
+                family_name: "Umuryango".to_string(),
+                user_id: Uuid::new_v4(),
+                full_name: "Bob".to_string(),
+                avatar_url: Some(requester_avatar.to_string()),
+                phone: "+250788333444".to_string(),
+                gender: "MALE".to_string(),
+                relationship_role: Some("Brother".to_string()),
+                status: "pending".to_string(),
+                created_at: Utc::now(),
+            }],
+        )
+        .unwrap();
+    let mut custodian_names = HashMap::new();
+    custodian_names.insert(wallet_id, "Mama Keza".to_string());
+    fam_repo
+        .replace_wallet_custodian_names(&scope, &custodian_names)
+        .unwrap();
+    fam_repo
+        .replace_notifications(
+            user_id,
+            &[UserNotificationView {
+                id: Uuid::new_v4(),
+                event: RealtimeEvent::FamilyActivity {
+                    family_id,
+                    activity_kind: "project_created".to_string(),
+                    target_name: "Roof".to_string(),
+                    actor_name: "Mama Keza".to_string(),
+                    actor_avatar_url: Some(member_avatar.to_string()),
+                },
+                is_read: false,
+                created_at: Utc::now(),
+            }],
+        )
+        .unwrap();
+
+    let mut state = AppState {
+        user_id,
+        active_scope: scope,
+        active_family_id: Some(family_id),
+        is_authenticated: true,
+        sync_status: SyncStatus::Offline,
+        locale: Locale::En,
+        ..Default::default()
+    };
+    state.load_from_db(&db);
+
+    assert_eq!(state.sync_status, SyncStatus::Offline);
+    assert_eq!(state.families.len(), 1);
+    assert_eq!(state.active_family_name.as_deref(), Some("Umuryango"));
+    assert_eq!(state.active_family_invite_code.as_deref(), Some("FAM777"));
+    assert_eq!(state.active_role, FamilyRole::Head);
+    assert_eq!(state.family_members.len(), 1);
+    assert_eq!(
+        state.family_members[0].avatar_url.as_deref(),
+        Some(member_avatar)
+    );
+    assert_eq!(state.settings_family_members.len(), 1);
+    assert_eq!(state.family_join_requests.len(), 1);
+    assert_eq!(
+        state.family_join_requests[0].avatar_url.as_deref(),
+        Some(requester_avatar)
+    );
+    assert_eq!(state.settings_family_join_requests.len(), 1);
+    assert_eq!(
+        state
+            .wallet_custodian_names
+            .get(&wallet_id)
+            .map(String::as_str),
+        Some("Mama Keza")
+    );
+    assert_eq!(state.notifications.len(), 1);
+    assert_eq!(state.unread_notifications_count, 1);
+    assert_eq!(state.resolve_actor_avatar("Mama"), Some(member_avatar));
+}
+
 #[test]
 fn reset_session_resets_auth_gender_to_male_and_user_gender_to_other() {
     let mut state = AppState {

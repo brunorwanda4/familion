@@ -1,12 +1,16 @@
 //! WebSocket real-time notification listener and backend notification sync for `RootView` and `AppState`.
 
 use gpui_kit::Context;
+#[cfg(not(target_arch = "wasm32"))]
+use umuryango_core_domain::SyncStatus;
 use umuryango_core_domain::models::UserNotificationView;
 use umuryango_core_domain::realtime::RealtimeEvent;
 
 use crate::RootView;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::api_bridge::resolve_api_urls;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::db_facade::{FamilyCacheRepository, SyncMutation, SyncQueueRepository};
 use crate::state::{AppState, NotificationItem};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::state::{Screen, SettingsSubpage};
@@ -137,6 +141,10 @@ impl RootView {
                         break;
                     }
                 }
+
+                let _ = this.update(cx, |this, _| {
+                    this._realtime_handle = None;
+                });
             }));
         }
         #[cfg(target_arch = "wasm32")]
@@ -159,12 +167,43 @@ impl RootView {
             if !self.state.is_authenticated {
                 return;
             }
+            if let Some(ref db_arc) = self.db
+                && let Ok(locked) = db_arc.lock()
+            {
+                let uid = self.state.user_id;
+                if !uid.is_nil() {
+                    let _ = FamilyCacheRepository::new(&locked).mark_all_notifications_read(uid);
+                }
+                if self.state.sync_status == SyncStatus::Offline || self.state.auth_token.is_none()
+                {
+                    let queue = SyncQueueRepository::new(&locked);
+                    let _ = queue.enqueue(&SyncMutation::MarkNotificationsRead);
+                    if let Ok(st) = queue.sync_status(false) {
+                        self.state.sync_status = st;
+                    }
+                    return;
+                }
+            }
             let client = self.api.client.clone();
-            let fut = self.api.run(async move {
-                let _ = client.mark_all_notifications_read().await;
-            });
-            cx.spawn(async move |_, _| {
-                fut.await;
+            let fut = self
+                .api
+                .run(async move { client.mark_all_notifications_read().await });
+            cx.spawn(async move |this, cx| {
+                let res = fut.await;
+                if let Err(err) = res
+                    && err.is_network_error()
+                {
+                    let _ = this.update(cx, |this, cx| {
+                        if let Some(ref db_arc) = this.db
+                            && let Ok(locked) = db_arc.lock()
+                        {
+                            let queue = SyncQueueRepository::new(&locked);
+                            let _ = queue.enqueue(&SyncMutation::MarkNotificationsRead);
+                        }
+                        this.state.sync_status = SyncStatus::Offline;
+                        cx.notify();
+                    });
+                }
             })
             .detach();
         }

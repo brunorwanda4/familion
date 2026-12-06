@@ -4,6 +4,8 @@
 use gpui_kit::{Context, Window};
 use rust_decimal::Decimal;
 use umuryango_core_domain::DomainError;
+#[cfg(not(target_arch = "wasm32"))]
+use umuryango_core_domain::SyncStatus;
 use umuryango_core_domain::ledger::LedgerValidator;
 use umuryango_core_domain::models::{CategoryKind, Transaction, TransactionType};
 use uuid::Uuid;
@@ -213,6 +215,29 @@ impl RootView {
         }
 
         #[cfg(not(target_arch = "wasm32"))]
+        if self.state.auth_token.is_none() || self.state.sync_status == SyncStatus::Offline {
+            let actor_role = self.state.active_role;
+            let db_lock = self.db.as_ref().and_then(|d| d.lock().ok());
+            match self
+                .state
+                .log_transaction_offline(tx, actor_role, db_lock.as_deref())
+            {
+                Ok(()) => {
+                    self.state.show_quick_entry = false;
+                    self.state.set_toast(
+                        umuryango_i18n::t(locale, "transactions.saved_offline"),
+                        false,
+                    );
+                }
+                Err(dom_err) => {
+                    self.state.set_toast(dom_err.to_string(), true);
+                }
+            }
+            cx.notify();
+            return;
+        }
+
+        #[cfg(not(target_arch = "wasm32"))]
         {
             self.state.is_busy = true;
             cx.notify();
@@ -279,6 +304,7 @@ impl RootView {
                                 return;
                             }
                             if err.is_network_error() {
+                                this.state.sync_status = SyncStatus::Offline;
                                 let db_lock = this.db.as_ref().and_then(|d| d.lock().ok());
                                 match this.state.log_transaction_offline(
                                     tx,
@@ -344,7 +370,13 @@ impl RootView {
         draft_tx.tx_date = existing.tx_date;
         draft_tx.created_at = existing.created_at;
 
-        if self.state.auth_token.is_none() {
+        #[cfg(not(target_arch = "wasm32"))]
+        let is_offline_now =
+            self.state.auth_token.is_none() || self.state.sync_status == SyncStatus::Offline;
+        #[cfg(target_arch = "wasm32")]
+        let is_offline_now = self.state.auth_token.is_none();
+
+        if is_offline_now {
             match self.apply_transaction_update_offline(&existing, draft_tx, true) {
                 Ok(()) => {
                     self.quick_entry_form.editing_tx_id = None;
@@ -402,6 +434,7 @@ impl RootView {
                         }
                         Err(err) if err.is_unauthorized() => this.handle_session_expired(cx),
                         Err(err) if err.is_network_error() => {
+                            this.state.sync_status = SyncStatus::Offline;
                             match this.apply_transaction_update_offline(&existing, draft_tx, true) {
                                 Ok(()) => {
                                     this.quick_entry_form.editing_tx_id = None;
@@ -455,7 +488,13 @@ impl RootView {
             cx.notify();
             return;
         }
-        if self.state.auth_token.is_none() {
+        #[cfg(not(target_arch = "wasm32"))]
+        let is_offline_now =
+            self.state.auth_token.is_none() || self.state.sync_status == SyncStatus::Offline;
+        #[cfg(target_arch = "wasm32")]
+        let is_offline_now = self.state.auth_token.is_none();
+
+        if is_offline_now {
             match self.apply_transaction_delete_offline(&existing, true) {
                 Ok(()) => self.state.set_toast(
                     umuryango_i18n::t(locale, "money_page.entry_removed_toast"),
@@ -507,6 +546,7 @@ impl RootView {
                         }
                         Err(err) if err.is_unauthorized() => this.handle_session_expired(cx),
                         Err(err) if err.is_network_error() => {
+                            this.state.sync_status = SyncStatus::Offline;
                             match this.apply_transaction_delete_offline(&existing, true) {
                                 Ok(()) => this.state.set_toast(
                                     umuryango_i18n::t(locale, "money_page.entry_removed_toast"),

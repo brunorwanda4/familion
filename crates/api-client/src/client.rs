@@ -4,6 +4,7 @@ use reqwest::header::{ACCEPT_LANGUAGE, AUTHORIZATION, HeaderMap, HeaderValue};
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use std::sync::Arc;
+use std::time::Duration;
 use thiserror::Error;
 use tokio::sync::RwLock;
 use umuryango_core_domain::models::{
@@ -78,7 +79,11 @@ impl ApiClient {
         Self {
             base_url: base_url.trim_end_matches('/').to_string(),
             ws_url: ws_url.trim_end_matches('/').to_string(),
-            http: Client::builder().build().unwrap_or_default(),
+            http: Client::builder()
+                .connect_timeout(Duration::from_secs(5))
+                .timeout(Duration::from_secs(20))
+                .build()
+                .unwrap_or_default(),
             auth_token: Arc::new(RwLock::new(None)),
             locale: Arc::new(RwLock::new(locale)),
         }

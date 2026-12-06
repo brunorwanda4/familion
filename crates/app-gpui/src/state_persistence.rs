@@ -1,4 +1,6 @@
 use umuryango_core_domain::DomainError;
+#[cfg(not(target_arch = "wasm32"))]
+use umuryango_core_domain::SyncStatus;
 use umuryango_core_domain::ledger::LedgerValidator;
 use umuryango_core_domain::models::{CategoryKind, FamilyRole, MoneyCategory, Transaction};
 #[cfg(not(target_arch = "wasm32"))]
@@ -11,7 +13,8 @@ use uuid::Uuid;
 use crate::db_facade::LocalDatabase;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::db_facade::{
-    CacheRepository, ProjectRepository, RecurringRepository, SyncMutation, SyncQueueRepository,
+    CacheRepository, FamilyCacheRepository, ProjectRepository, RecurringRepository, SyncMutation,
+    SyncQueueRepository,
 };
 use crate::state::{
     AppState, AuthViewMode, CommitSubTab, MoneyCashflowFilter, MoneyLoanFilter,
@@ -19,8 +22,8 @@ use crate::state::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::state::{
-    CornerRadiusPreset, NotificationPreferences, SESSION_KEY_FAMILY_ID, SESSION_KEY_LOCALE,
-    SESSION_KEY_TOKEN, SESSION_KEY_USER_AVATAR, SESSION_KEY_USER_BIRTH_DATE,
+    CornerRadiusPreset, NotificationItem, NotificationPreferences, SESSION_KEY_FAMILY_ID,
+    SESSION_KEY_LOCALE, SESSION_KEY_TOKEN, SESSION_KEY_USER_AVATAR, SESSION_KEY_USER_BIRTH_DATE,
     SESSION_KEY_USER_EMAIL, SESSION_KEY_USER_GENDER, SESSION_KEY_USER_ID, SESSION_KEY_USER_NAME,
     SESSION_KEY_USER_PHONE, SETTINGS_KEY_DEVICE_FINGERPRINT, SETTINGS_KEY_NOTIFICATION_PREFS,
     SETTINGS_KEY_RADIUS_PRESET, SETTINGS_KEY_THEME_PREFERENCE, ThemePreferenceMode,
@@ -40,6 +43,7 @@ impl AppState {
         let repo = CacheRepository::new(db);
         let project_repo = ProjectRepository::new(db);
         let recurring_repo = RecurringRepository::new(db);
+        let fam_repo = FamilyCacheRepository::new(db);
         let queue = SyncQueueRepository::new(db);
 
         if !self.user_id.is_nil()
@@ -61,7 +65,8 @@ impl AppState {
             );
         }
 
-        if let Ok(st) = queue.sync_status(true) {
+        let currently_online = self.sync_status != SyncStatus::Offline;
+        if let Ok(st) = queue.sync_status(currently_online) {
             self.sync_status = st;
         }
 
@@ -69,7 +74,50 @@ impl AppState {
             return;
         }
 
+        if !self.user_id.is_nil() {
+            let cached_families = fam_repo
+                .list_families_for_user(self.user_id)
+                .unwrap_or_default();
+            if !cached_families.is_empty() {
+                self.families = cached_families;
+            }
+        }
+
+        if let LedgerScope::Family { family_id } = self.active_scope {
+            if let Some(fam) = self.families.iter().find(|f| f.id == family_id) {
+                self.active_family_id = Some(fam.id);
+                self.active_family_name = Some(fam.name.clone());
+                self.active_family_invite_code = fam.invite_code.clone();
+                self.active_role = fam.role;
+            }
+            self.family_members = fam_repo.list_family_members(family_id).unwrap_or_default();
+            self.family_join_requests = fam_repo.list_join_requests(family_id).unwrap_or_default();
+        } else {
+            self.family_members.clear();
+            self.family_join_requests.clear();
+        }
+
+        if let Some(settings_fid) = self
+            .settings_family_id
+            .or(self.active_family_id)
+            .or_else(|| self.families.first().map(|f| f.id))
+        {
+            if self.settings_family_members.is_empty() {
+                self.settings_family_members = fam_repo
+                    .list_family_members(settings_fid)
+                    .unwrap_or_default();
+            }
+            if self.settings_family_join_requests.is_empty() {
+                self.settings_family_join_requests = fam_repo
+                    .list_join_requests(settings_fid)
+                    .unwrap_or_default();
+            }
+        }
+
         self.wallets = repo.list_wallets(&self.active_scope).unwrap_or_default();
+        self.wallet_custodian_names = fam_repo
+            .list_wallet_custodian_names(&self.active_scope)
+            .unwrap_or_default();
         self.categories = repo
             .list_money_categories(&self.active_scope)
             .unwrap_or_default();
@@ -86,6 +134,29 @@ impl AppState {
         self.projects = project_repo
             .list_projects(&self.active_scope)
             .unwrap_or_default();
+
+        if !self.user_id.is_nil() {
+            let cached_notifs = fam_repo
+                .list_notifications(self.user_id, 200)
+                .unwrap_or_default();
+            if !cached_notifs.is_empty() {
+                for row in &cached_notifs {
+                    self.shown_db_notification_ids.insert(row.id);
+                }
+                self.notifications = cached_notifs
+                    .into_iter()
+                    .map(|row| NotificationItem {
+                        id: row.id,
+                        event: row.event.clone(),
+                        message: row.event.format_notification(self.locale),
+                        timestamp: row.created_at,
+                        is_read: row.is_read,
+                    })
+                    .collect();
+                self.unread_notifications_count =
+                    self.notifications.iter().filter(|n| !n.is_read).count();
+            }
+        }
     }
 
     /// Persists active authenticated session metadata into local SQLite `app_config`.
@@ -122,6 +193,10 @@ impl AppState {
                 .map(|id| id.to_string())
                 .unwrap_or_default();
             let _ = db.set_config(SESSION_KEY_FAMILY_ID, &fam_val);
+            if !self.user_id.is_nil() && !self.families.is_empty() {
+                let _ = FamilyCacheRepository::new(db)
+                    .replace_families_for_user(self.user_id, &self.families);
+            }
         }
     }
 
@@ -210,6 +285,11 @@ impl AppState {
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn clear_session_in_db(db: &LocalDatabase) {
+        if let Ok(Some(uid_str)) = db.get_config(SESSION_KEY_USER_ID)
+            && let Ok(uid) = Uuid::parse_str(&uid_str)
+        {
+            let _ = FamilyCacheRepository::new(db).clear_user_caches(uid);
+        }
         for key in [
             SESSION_KEY_TOKEN,
             SESSION_KEY_USER_ID,
@@ -357,7 +437,8 @@ impl AppState {
                     kind: category.kind,
                     name: category.name.clone(),
                 });
-                if let Ok(st) = queue.sync_status(false) {
+                let online = self.sync_status != SyncStatus::Offline;
+                if let Ok(st) = queue.sync_status(online) {
                     self.sync_status = st;
                 }
             }
@@ -408,7 +489,8 @@ impl AppState {
                     name: category.name.clone(),
                     is_active: category.is_active,
                 });
-                if let Ok(st) = queue.sync_status(false) {
+                let online = self.sync_status != SyncStatus::Offline;
+                if let Ok(st) = queue.sync_status(online) {
                     self.sync_status = st;
                 }
             }
@@ -437,7 +519,8 @@ impl AppState {
             if enqueue_sync {
                 let queue = SyncQueueRepository::new(database);
                 let _ = queue.enqueue(&SyncMutation::DeleteCategory { category_id });
-                if let Ok(st) = queue.sync_status(false) {
+                let online = self.sync_status != SyncStatus::Offline;
+                if let Ok(st) = queue.sync_status(online) {
                     self.sync_status = st;
                 }
             }
@@ -495,7 +578,8 @@ impl AppState {
             };
 
             let _ = queue.enqueue(&mutation);
-            if let Ok(st) = queue.sync_status(false) {
+            let online = self.sync_status != SyncStatus::Offline;
+            if let Ok(st) = queue.sync_status(online) {
                 self.sync_status = st;
             }
         }

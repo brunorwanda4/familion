@@ -185,7 +185,7 @@ pub extern "C" fn android_main(app: android_activity::AndroidApp) {
 
     Application::with_platform(shared.into_rc())
         .with_assets(AppAssets)
-        .with_http_client(Arc::new(ReqwestHttpClient::new()))
+        .with_http_client(Arc::new(ReqwestHttpClient::with_db(Arc::clone(&db_arc))))
         .run(move |cx: &mut App| {
             gpui_kit::init(cx);
             if let Err(err) = cx.text_system().add_fonts(archivo_font_bytes()) {

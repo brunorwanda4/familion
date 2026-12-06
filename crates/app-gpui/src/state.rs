@@ -18,9 +18,9 @@ use umuryango_i18n::Locale;
 use uuid::Uuid;
 
 use crate::api_bridge::{ScopeSnapshot, resolve_api_urls};
-#[cfg(not(target_arch = "wasm32"))]
-use crate::db_facade::CacheRepository;
 use crate::db_facade::LocalDatabase;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::db_facade::{CacheRepository, FamilyCacheRepository};
 use crate::safe_area::SafeAreaInsets;
 use crate::screens::dashboard::metrics::DashboardPeriod;
 pub use crate::state_types::*;
@@ -765,13 +765,26 @@ impl AppState {
         }
 
         let is_error = matches!(event, RealtimeEvent::FamilyJoinDeclined { .. });
-        self.notifications.insert(0, item);
+        self.notifications.insert(0, item.clone());
         self.unread_notifications_count += 1;
         self.set_toast(formatted, is_error);
 
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(database) = db {
+            if !self.user_id.is_nil() {
+                let view = umuryango_core_domain::models::UserNotificationView {
+                    id: item.id,
+                    event: item.event,
+                    is_read: false,
+                    created_at: item.timestamp,
+                };
+                let _ =
+                    FamilyCacheRepository::new(database).upsert_notification(self.user_id, &view);
+            }
             self.load_from_db(database);
         }
+        #[cfg(target_arch = "wasm32")]
+        let _ = db;
     }
 
     // ================= KPI COMPUTATIONS =================

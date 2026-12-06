@@ -3,6 +3,8 @@ mod actions_auth_oauth;
 mod actions_family_requests;
 mod actions_ledger;
 mod actions_modals;
+#[cfg(not(target_arch = "wasm32"))]
+mod actions_modals_offline;
 mod actions_money;
 mod actions_projects;
 mod actions_realtime;
@@ -17,8 +19,11 @@ pub mod db_facade;
 pub mod hooks;
 #[cfg(feature = "native")]
 pub mod http_client;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod image_prefetch;
 pub mod mobile;
 mod navigation_persistence;
+mod offline_sync;
 pub mod safe_area;
 pub mod screens;
 pub mod state;
@@ -31,7 +36,7 @@ pub mod window_state;
 pub use web::mount_gpui_app;
 
 use std::sync::{Arc, Mutex};
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(feature = "native")]
 use std::time::Duration;
 
 use api_bridge::ApiBridge;
@@ -64,11 +69,6 @@ use umuryango_core_domain::realtime::RealtimeEvent;
 pub const APP_ICON_256_PNG: &[u8] = include_bytes!("../assets/icons/icon-256.png");
 pub const APP_LOGO_256_PNG: &[u8] = include_bytes!("../assets/icons/logo-256.png");
 
-#[cfg(not(target_arch = "wasm32"))]
-const SPLASH_MIN_DURATION: Duration = Duration::from_millis(900);
-#[cfg(not(target_arch = "wasm32"))]
-const SPLASH_MAX_WAIT_DURATION: Duration = Duration::from_millis(2500);
-
 pub struct RootView {
     pub state: AppState,
     pub db: Option<Arc<Mutex<crate::db_facade::LocalDatabase>>>,
@@ -96,6 +96,8 @@ pub struct RootView {
     _realtime_handle: Option<RealtimeHandle>,
     #[cfg(not(target_arch = "wasm32"))]
     _realtime_task: Option<Task<()>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    _offline_sync_task: Option<Task<()>>,
     #[cfg(feature = "native")]
     shared_window_state: Option<Arc<Mutex<window_state::SavedWindowState>>>,
     #[cfg(feature = "native")]
@@ -283,6 +285,8 @@ impl RootView {
             _realtime_handle: None,
             #[cfg(not(target_arch = "wasm32"))]
             _realtime_task: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            _offline_sync_task: None,
             #[cfg(feature = "native")]
             shared_window_state,
             #[cfg(feature = "native")]
@@ -354,45 +358,6 @@ impl RootView {
         }
 
         changed
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn finish_startup_loading(&mut self, cx: &mut Context<Self>) {
-        if !self.is_startup_loading {
-            return;
-        }
-        self.is_startup_loading = false;
-        self._startup_tasks.clear();
-        crate::safe_area::platform::set_system_bars_contrast(
-            self.state.theme_mode != ThemeMode::Dark,
-        );
-        cx.notify();
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    fn schedule_startup_splash(&mut self, has_restored_token: bool, cx: &mut Context<Self>) {
-        let min_task = cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(SPLASH_MIN_DURATION).await;
-            let _ = this.update(cx, |this, cx| {
-                this.startup_min_elapsed = true;
-                if !this.startup_verify_pending {
-                    this.finish_startup_loading(cx);
-                }
-            });
-        });
-        self._startup_tasks.push(min_task);
-
-        if has_restored_token {
-            let max_task = cx.spawn(async move |this, cx| {
-                cx.background_executor()
-                    .timer(SPLASH_MAX_WAIT_DURATION)
-                    .await;
-                let _ = this.update(cx, |this, cx| {
-                    this.finish_startup_loading(cx);
-                });
-            });
-            self._startup_tasks.push(max_task);
-        }
     }
 
     pub fn select_screen(&mut self, screen: Screen, cx: &mut Context<Self>) {

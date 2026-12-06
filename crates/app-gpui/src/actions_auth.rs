@@ -166,6 +166,10 @@ impl RootView {
     pub fn handle_logout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let locale = self.state.locale;
         self.stop_realtime_listener();
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self._offline_sync_task = None;
+        }
         self.state.reset_session();
 
         #[cfg(not(target_arch = "wasm32"))]
@@ -200,6 +204,7 @@ impl RootView {
     pub(crate) fn handle_session_expired(&mut self, cx: &mut Context<Self>) {
         let locale = self.state.locale;
         self.stop_realtime_listener();
+        self._offline_sync_task = None;
         self.state.reset_session();
 
         if let Some(ref db) = self.db
@@ -258,8 +263,9 @@ impl RootView {
                             }
                             if err.is_network_error() {
                                 this.state.sync_status = SyncStatus::Offline;
+                            } else {
+                                this.state.set_toast(err.user_message(locale), true);
                             }
-                            this.state.set_toast(err.user_message(locale), true);
                         }
                     }
                     cx.notify();
@@ -301,6 +307,7 @@ impl RootView {
                             this.state.save_session_to_db(&locked);
                         }
                         this.start_realtime_listener(cx);
+                        this.start_offline_sync_loop(cx);
                         this.register_current_device(cx);
                     }
                     Err(err) => {
@@ -314,6 +321,7 @@ impl RootView {
                         if err.is_network_error() {
                             this.state.sync_status = SyncStatus::Offline;
                         }
+                        this.start_offline_sync_loop(cx);
                     }
                 }
                 if this.startup_min_elapsed {
@@ -626,6 +634,7 @@ impl RootView {
             .set_toast(umuryango_i18n::t(self.state.locale, toast_key), false);
         cx.notify();
         self.start_realtime_listener(cx);
+        self.start_offline_sync_loop(cx);
         self.refresh_active_scope(cx);
     }
 

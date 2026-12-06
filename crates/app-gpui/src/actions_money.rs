@@ -4,6 +4,8 @@ use chrono::Utc;
 use gpui_kit::Context;
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_api_client::CreateTransactionRequest;
+#[cfg(not(target_arch = "wasm32"))]
+use umuryango_core_domain::SyncStatus;
 use umuryango_core_domain::models::{CategoryKind, Transaction};
 use umuryango_i18n::t;
 use uuid::Uuid;
@@ -180,7 +182,7 @@ impl RootView {
         };
 
         #[cfg(not(target_arch = "wasm32"))]
-        if self.state.auth_token.is_some() {
+        if self.state.auth_token.is_some() && self.state.sync_status != SyncStatus::Offline {
             self.state.is_busy = true;
             cx.notify();
 
@@ -226,6 +228,7 @@ impl RootView {
                         }
                         Err(err) if err.is_unauthorized() => this.handle_session_expired(cx),
                         Err(err) if err.is_network_error() => {
+                            this.state.sync_status = SyncStatus::Offline;
                             let db_lock = this.db.as_ref().and_then(|d| d.lock().ok());
                             match this.state.log_transaction_offline(
                                 tx,

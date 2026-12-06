@@ -19,7 +19,8 @@ use std::sync::{Arc, Mutex};
 use umuryango_api_client::{ApiClient, ApiClientError};
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_storage_local::{
-    CacheRepository, LocalDatabase, ProjectRepository, SyncQueueRepository, SyncWorker,
+    CacheRepository, FamilyCacheRepository, LocalDatabase, ProjectRepository, SyncQueueRepository,
+    SyncWorker, sync_reconcile,
 };
 
 /// Full authoritative snapshot fetched from PostgreSQL for a single scope.
@@ -168,26 +169,31 @@ impl ApiBridge {
             wallets.push(wallet);
         }
 
-        let categories = client.list_categories(&scope).await.unwrap_or_default();
+        let categories_res = client.list_categories(&scope).await;
+        let categories_ok = categories_res.is_ok();
+        let categories = categories_res.unwrap_or_default();
         let transactions = client.list_transactions(&scope).await?;
         let projects = client.list_projects(&scope).await?;
         let loans = client.list_loans(&scope).await?;
         let future_plans = client.list_plans(&scope).await?;
-        let families = client.list_families().await.unwrap_or_default();
+        let families_res = client.list_families().await;
+        let families_ok = families_res.is_ok();
+        let families = families_res.unwrap_or_default();
         let pending_invites = client.list_pending_invites().await.unwrap_or_default();
         let my_join_requests = client.list_my_join_requests().await.unwrap_or_default();
-        let notifications = client.list_notifications().await.unwrap_or_default();
+        let notifications_res = client.list_notifications().await;
+        let notifications_ok = notifications_res.is_ok();
+        let notifications = notifications_res.unwrap_or_default();
 
-        let (members, family_join_requests) = match scope {
+        let (members, family_join_requests, join_requests_ok) = match scope {
             LedgerScope::Family { family_id } => {
                 let m = client.list_family_members(family_id).await?;
-                let r = client
-                    .list_family_join_requests(family_id)
-                    .await
-                    .unwrap_or_default();
-                (m, r)
+                let r_res = client.list_family_join_requests(family_id).await;
+                let r_ok = r_res.is_ok();
+                let r = r_res.unwrap_or_default();
+                (m, r, r_ok)
             }
-            LedgerScope::Personal { .. } => (Vec::new(), Vec::new()),
+            LedgerScope::Personal { .. } => (Vec::new(), Vec::new(), false),
         };
 
         let mut pending_sync_count = 0;
@@ -196,6 +202,7 @@ impl ApiBridge {
         {
             let repo = CacheRepository::new(&locked);
             let project_repo = ProjectRepository::new(&locked);
+            let fam_repo = FamilyCacheRepository::new(&locked);
             for w in &wallets {
                 let _ = repo.upsert_wallet(w);
             }
@@ -214,8 +221,71 @@ impl ApiBridge {
             for pl in &future_plans {
                 let _ = repo.save_future_plan(pl);
             }
+
+            let _ = fam_repo.replace_wallet_custodian_names(&scope, &custodian_names);
+            if let Some(ref user) = current_user {
+                if families_ok {
+                    let _ = fam_repo.replace_families_for_user(user.id, &families);
+                }
+                if notifications_ok {
+                    let _ = fam_repo.replace_notifications(user.id, &notifications);
+                }
+            }
+            if let LedgerScope::Family { family_id } = scope {
+                let _ = fam_repo.replace_family_members(family_id, &members);
+                if join_requests_ok {
+                    let _ = fam_repo.replace_join_requests(family_id, &family_join_requests);
+                }
+            }
+
             let q = SyncQueueRepository::new(&locked);
             pending_sync_count = q.pending_count().unwrap_or(0);
+            if pending_sync_count == 0 {
+                let wallet_ids: Vec<Uuid> = wallets.iter().map(|w| w.id).collect();
+                let category_ids: Vec<Uuid> = if categories_ok {
+                    categories.iter().map(|c| c.id).collect()
+                } else {
+                    repo.list_money_categories(&scope)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|c| c.id)
+                        .collect()
+                };
+                let transaction_ids: Vec<Uuid> = transactions.iter().map(|t| t.id).collect();
+                let oldest_fetched_tx = if transactions.len() >= 100 {
+                    transactions.iter().map(|t| t.tx_date).min()
+                } else {
+                    None
+                };
+                let project_ids: Vec<Uuid> = projects.iter().map(|p| p.id).collect();
+                let loan_ids: Vec<Uuid> = loans.iter().map(|l| l.id).collect();
+                let plan_ids: Vec<Uuid> = future_plans.iter().map(|pl| pl.id).collect();
+                let synced_ids = sync_reconcile::ScopeSyncedIds {
+                    wallet_ids: &wallet_ids,
+                    category_ids: &category_ids,
+                    transaction_ids: &transaction_ids,
+                    oldest_fetched_tx,
+                    project_ids: &project_ids,
+                    loan_ids: &loan_ids,
+                    plan_ids: &plan_ids,
+                };
+                let _ = sync_reconcile::prune_scope_caches_not_in(&locked, &scope, &synced_ids);
+            }
+        }
+
+        if let Some(ref db_arc) = db {
+            let urls = crate::image_prefetch::collect_remote_avatar_urls(
+                current_user.as_ref(),
+                &members,
+                &family_join_requests,
+                &notifications,
+            );
+            if !urls.is_empty() {
+                let db_prefetch = Arc::clone(db_arc);
+                tokio::spawn(async move {
+                    crate::image_prefetch::prefetch_urls_into_db(db_prefetch, urls).await;
+                });
+            }
         }
 
         Ok(ScopeSnapshot {

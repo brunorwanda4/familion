@@ -211,6 +211,59 @@ impl LocalDatabase {
             );
             CREATE INDEX IF NOT EXISTS idx_recurring_rules_scope ON recurring_rules(scope_type, family_id, user_id);
 
+            -- Cached Remote Avatars & Images (for seamless offline rendering)
+            CREATE TABLE IF NOT EXISTS cached_images (
+                url TEXT PRIMARY KEY,
+                content_type TEXT,
+                status INTEGER NOT NULL DEFAULT 200,
+                body BLOB NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            -- Cached Family Memberships, Members, Join Requests, Wallet Custodians & Notifications
+            CREATE TABLE IF NOT EXISTS families_cache (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_families_cache_user ON families_cache(user_id);
+
+            CREATE TABLE IF NOT EXISTS family_members_cache (
+                id TEXT PRIMARY KEY,
+                family_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_family_members_cache_family ON family_members_cache(family_id);
+
+            CREATE TABLE IF NOT EXISTS family_join_requests_cache (
+                id TEXT PRIMARY KEY,
+                family_id TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_join_requests_cache_family ON family_join_requests_cache(family_id);
+
+            CREATE TABLE IF NOT EXISTS wallet_custodians_cache (
+                wallet_id TEXT PRIMARY KEY,
+                scope_type TEXT NOT NULL,
+                family_id TEXT,
+                user_id TEXT,
+                custodian_name TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_wallet_custodians_scope ON wallet_custodians_cache(scope_type, family_id, user_id);
+
+            CREATE TABLE IF NOT EXISTS notifications_cache (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                payload TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_notifications_cache_user ON notifications_cache(user_id, created_at DESC);
+
             -- User Theme Preferences (10-Color Red Primary Palette)
             CREATE TABLE IF NOT EXISTS user_theme_prefs (
                 user_id TEXT PRIMARY KEY,

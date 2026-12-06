@@ -5,12 +5,18 @@ use std::str::FromStr;
 use chrono::Utc;
 use gpui_kit::{Context, Window};
 use rust_decimal::Decimal;
+#[cfg(not(target_arch = "wasm32"))]
+use umuryango_core_domain::SyncStatus;
 use umuryango_core_domain::models::{FamilyRole, ProjectItemKind, RecurringRule, TransactionType};
+#[cfg(not(target_arch = "wasm32"))]
+use umuryango_core_domain::models::{FuturePlan, Loan, LoanStatus, Wallet};
 use uuid::Uuid;
 
 use crate::RootView;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::actions_auth_oauth::normalize_rw_phone_input;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::db_facade::CacheRepository;
 use crate::state::{
     ActiveModal, AuthViewMode, EntityFormState, OnboardingStep, ProjectsFilter, Screen,
 };
@@ -270,6 +276,10 @@ impl RootView {
         }
 
         #[cfg(not(target_arch = "wasm32"))]
+        let is_offline_now =
+            self.state.auth_token.is_none() || self.state.sync_status == SyncStatus::Offline;
+
+        #[cfg(not(target_arch = "wasm32"))]
         match modal {
             ActiveModal::AddWallet => {
                 if !self.state.can_create_wallet() {
@@ -293,6 +303,24 @@ impl RootView {
                 } else {
                     Some(self.state.user_id)
                 };
+                let now = Utc::now();
+                let draft_wallet = Wallet {
+                    id: Uuid::new_v4(),
+                    scope,
+                    channel: form.wallet_channel,
+                    name: primary.clone(),
+                    account_number: secondary.clone(),
+                    currency: "RWF".to_string(),
+                    balance: Decimal::ZERO,
+                    custodian_id,
+                    is_active: true,
+                    created_at: now,
+                    updated_at: now,
+                };
+                if is_offline_now {
+                    self.apply_create_wallet_offline(draft_wallet, cx);
+                    return;
+                }
                 let req = CreateWalletRequest {
                     name: primary,
                     channel: form.wallet_channel,
@@ -314,23 +342,7 @@ impl RootView {
                         this.state.is_busy = false;
                         match res {
                             Ok(created_wallet) => {
-                                let created_id = created_wallet.id;
-                                if let Some(slot) =
-                                    this.state.wallets.iter_mut().find(|w| w.id == created_id)
-                                {
-                                    *slot = created_wallet.clone();
-                                } else {
-                                    this.state.wallets.push(created_wallet.clone());
-                                }
-                                this.state.wallets.sort_by_key(|w| w.name.to_lowercase());
-                                if let Some(db_lock) = this.db.as_ref().and_then(|d| d.lock().ok())
-                                {
-                                    let repo = crate::db_facade::CacheRepository::new(&db_lock);
-                                    let _ = repo.upsert_wallet(&created_wallet);
-                                }
-                                if this.state.show_quick_entry {
-                                    this.quick_entry_form.source_wallet_id = Some(created_id);
-                                }
+                                this.insert_and_persist_wallet(&created_wallet);
                                 this.state.active_modal = None;
                                 this.state.set_toast(
                                     umuryango_i18n::t(locale, "wallets.wallet_created"),
@@ -342,6 +354,11 @@ impl RootView {
                             Err(err) => {
                                 if err.is_unauthorized() {
                                     this.handle_session_expired(cx);
+                                    return;
+                                }
+                                if err.is_network_error() {
+                                    this.state.sync_status = SyncStatus::Offline;
+                                    this.apply_create_wallet_offline(draft_wallet, cx);
                                     return;
                                 }
                                 this.state.set_toast(err.user_message(locale), true);
@@ -367,6 +384,25 @@ impl RootView {
                     cx.notify();
                     return;
                 };
+                let now = Utc::now();
+                let draft_loan = Loan {
+                    id: Uuid::new_v4(),
+                    scope,
+                    counterparty_name: primary.clone(),
+                    principal_amount,
+                    balance_remaining: principal_amount,
+                    interest_rate: Decimal::ZERO,
+                    due_date: None,
+                    direction: form.loan_direction,
+                    status: LoanStatus::Active,
+                    notes: secondary.clone(),
+                    created_at: now,
+                    updated_at: now,
+                };
+                if is_offline_now {
+                    self.apply_create_loan_offline(draft_loan, cx);
+                    return;
+                }
                 let req = CreateLoanRequest {
                     scope: scope.as_str().to_string(),
                     family_id: scope.family_id(),
@@ -378,12 +414,41 @@ impl RootView {
                     notes: secondary,
                 };
                 let client = self.api.client.clone();
-                self.run_modal_mutation(
-                    "loans.loan_created",
-                    self.api
-                        .run(async move { client.create_loan(&req).await.map(|_| ()) }),
-                    cx,
-                );
+                self.state.is_busy = true;
+                cx.notify();
+                let fut = self.api.run(async move { client.create_loan(&req).await });
+                cx.spawn(async move |this, cx| {
+                    let res = fut.await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.state.is_busy = false;
+                        match res {
+                            Ok(loan) => {
+                                this.state.loans.insert(0, loan.clone());
+                                if let Some(db_lock) = this.db.as_ref().and_then(|d| d.lock().ok())
+                                {
+                                    let _ = CacheRepository::new(&db_lock).save_loan(&loan);
+                                }
+                                this.state.active_modal = None;
+                                this.state.set_toast(
+                                    umuryango_i18n::t(locale, "loans.loan_created"),
+                                    false,
+                                );
+                                cx.notify();
+                                this.refresh_active_scope(cx);
+                            }
+                            Err(err) if err.is_unauthorized() => this.handle_session_expired(cx),
+                            Err(err) if err.is_network_error() => {
+                                this.state.sync_status = SyncStatus::Offline;
+                                this.apply_create_loan_offline(draft_loan, cx);
+                            }
+                            Err(err) => {
+                                this.state.set_toast(err.user_message(locale), true);
+                                cx.notify();
+                            }
+                        }
+                    });
+                })
+                .detach();
             }
             ActiveModal::RepayLoan { loan_id, .. } => {
                 let Ok(amount) = parse_positive_amount(&form.amount_text) else {
@@ -392,13 +457,43 @@ impl RootView {
                     cx.notify();
                     return;
                 };
+                if is_offline_now {
+                    self.apply_repay_loan_offline(loan_id, amount, cx);
+                    return;
+                }
                 let client = self.api.client.clone();
-                self.run_modal_mutation(
-                    "loans.repayment_recorded",
-                    self.api
-                        .run(async move { client.repay_loan(loan_id, amount).await.map(|_| ()) }),
-                    cx,
-                );
+                self.state.is_busy = true;
+                cx.notify();
+                let fut = self
+                    .api
+                    .run(async move { client.repay_loan(loan_id, amount).await });
+                cx.spawn(async move |this, cx| {
+                    let res = fut.await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.state.is_busy = false;
+                        match res {
+                            Ok(_) => {
+                                this.state.active_modal = None;
+                                this.state.set_toast(
+                                    umuryango_i18n::t(locale, "loans.repayment_recorded"),
+                                    false,
+                                );
+                                cx.notify();
+                                this.refresh_active_scope(cx);
+                            }
+                            Err(err) if err.is_unauthorized() => this.handle_session_expired(cx),
+                            Err(err) if err.is_network_error() => {
+                                this.state.sync_status = SyncStatus::Offline;
+                                this.apply_repay_loan_offline(loan_id, amount, cx);
+                            }
+                            Err(err) => {
+                                this.state.set_toast(err.user_message(locale), true);
+                                cx.notify();
+                            }
+                        }
+                    });
+                })
+                .detach();
             }
             ActiveModal::AddPlan => {
                 if primary.is_empty() {
@@ -415,6 +510,22 @@ impl RootView {
                     cx.notify();
                     return;
                 };
+                let now = Utc::now();
+                let draft_plan = FuturePlan {
+                    id: Uuid::new_v4(),
+                    scope,
+                    title: primary.clone(),
+                    description: secondary.clone(),
+                    estimated_cost,
+                    target_date: None,
+                    is_achieved: false,
+                    created_at: now,
+                    updated_at: now,
+                };
+                if is_offline_now {
+                    self.apply_create_plan_offline(draft_plan, cx);
+                    return;
+                }
                 let req = CreatePlanRequest {
                     scope: scope.as_str().to_string(),
                     family_id: scope.family_id(),
@@ -424,12 +535,41 @@ impl RootView {
                     target_date: None,
                 };
                 let client = self.api.client.clone();
-                self.run_modal_mutation(
-                    "future_plans.plan_created",
-                    self.api
-                        .run(async move { client.create_plan(&req).await.map(|_| ()) }),
-                    cx,
-                );
+                self.state.is_busy = true;
+                cx.notify();
+                let fut = self.api.run(async move { client.create_plan(&req).await });
+                cx.spawn(async move |this, cx| {
+                    let res = fut.await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.state.is_busy = false;
+                        match res {
+                            Ok(plan) => {
+                                this.state.future_plans.insert(0, plan.clone());
+                                if let Some(db_lock) = this.db.as_ref().and_then(|d| d.lock().ok())
+                                {
+                                    let _ = CacheRepository::new(&db_lock).save_future_plan(&plan);
+                                }
+                                this.state.active_modal = None;
+                                this.state.set_toast(
+                                    umuryango_i18n::t(locale, "future_plans.plan_created"),
+                                    false,
+                                );
+                                cx.notify();
+                                this.refresh_active_scope(cx);
+                            }
+                            Err(err) if err.is_unauthorized() => this.handle_session_expired(cx),
+                            Err(err) if err.is_network_error() => {
+                                this.state.sync_status = SyncStatus::Offline;
+                                this.apply_create_plan_offline(draft_plan, cx);
+                            }
+                            Err(err) => {
+                                this.state.set_toast(err.user_message(locale), true);
+                                cx.notify();
+                            }
+                        }
+                    });
+                })
+                .detach();
             }
             ActiveModal::AllocatePlan { plan_id, .. } => {
                 let Ok(amount) = parse_positive_amount(&form.amount_text) else {
@@ -438,14 +578,43 @@ impl RootView {
                     cx.notify();
                     return;
                 };
+                if is_offline_now {
+                    self.apply_allocate_plan_offline(plan_id, amount, cx);
+                    return;
+                }
                 let client = self.api.client.clone();
-                self.run_modal_mutation(
-                    "future_plans.funds_allocated",
-                    self.api.run(
-                        async move { client.allocate_plan(plan_id, amount).await.map(|_| ()) },
-                    ),
-                    cx,
-                );
+                self.state.is_busy = true;
+                cx.notify();
+                let fut = self
+                    .api
+                    .run(async move { client.allocate_plan(plan_id, amount).await });
+                cx.spawn(async move |this, cx| {
+                    let res = fut.await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.state.is_busy = false;
+                        match res {
+                            Ok(_) => {
+                                this.state.active_modal = None;
+                                this.state.set_toast(
+                                    umuryango_i18n::t(locale, "future_plans.funds_allocated"),
+                                    false,
+                                );
+                                cx.notify();
+                                this.refresh_active_scope(cx);
+                            }
+                            Err(err) if err.is_unauthorized() => this.handle_session_expired(cx),
+                            Err(err) if err.is_network_error() => {
+                                this.state.sync_status = SyncStatus::Offline;
+                                this.apply_allocate_plan_offline(plan_id, amount, cx);
+                            }
+                            Err(err) => {
+                                this.state.set_toast(err.user_message(locale), true);
+                                cx.notify();
+                            }
+                        }
+                    });
+                })
+                .detach();
             }
             ActiveModal::InviteMember => {
                 let Some(family_id) = scope.family_id() else {
@@ -524,6 +693,9 @@ impl RootView {
                         if err.is_unauthorized() {
                             this.handle_session_expired(cx);
                             return;
+                        }
+                        if err.is_network_error() {
+                            this.state.sync_status = SyncStatus::Offline;
                         }
                         this.state.set_toast(err.user_message(locale), true);
                         cx.notify();

@@ -31,7 +31,7 @@ fn main() {
 
     let app = gpui_kit::application()
         .with_assets(AppAssets)
-        .with_http_client(Arc::new(ReqwestHttpClient::new()));
+        .with_http_client(Arc::new(ReqwestHttpClient::with_db(Arc::clone(&db_arc))));
     app.run(move |cx| {
         gpui_kit::init(cx);
 

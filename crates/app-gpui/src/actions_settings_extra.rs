@@ -1,6 +1,11 @@
 //! Family leadership administration, notification preferences, and device session actions for `RootView`.
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Arc;
+
 use gpui_kit::Context;
+#[cfg(not(target_arch = "wasm32"))]
+use umuryango_core_domain::SyncStatus;
 #[cfg(target_arch = "wasm32")]
 use umuryango_core_domain::models::FamilyRole;
 #[cfg(not(target_arch = "wasm32"))]
@@ -9,6 +14,8 @@ use uuid::Uuid;
 
 use crate::RootView;
 use crate::actions_auth_oauth::normalize_rw_phone_input;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::db_facade::FamilyCacheRepository;
 
 #[cfg(not(target_arch = "wasm32"))]
 fn current_device_name_and_platform() -> (String, String) {
@@ -53,25 +60,76 @@ impl RootView {
                 return;
             };
             self.state.settings_family_id = Some(family_id);
+            if let Some(ref db_arc) = self.db
+                && let Ok(locked) = db_arc.lock()
+            {
+                let fam_repo = FamilyCacheRepository::new(&locked);
+                let cached_members = fam_repo.list_family_members(family_id).unwrap_or_default();
+                let cached_requests = fam_repo.list_join_requests(family_id).unwrap_or_default();
+                if !cached_members.is_empty()
+                    || self.state.sync_status == SyncStatus::Offline
+                    || self.state.auth_token.is_none()
+                {
+                    self.state.settings_family_members = cached_members;
+                    self.state.settings_family_join_requests = cached_requests;
+                }
+            }
+            if self.state.sync_status == SyncStatus::Offline || self.state.auth_token.is_none() {
+                cx.notify();
+                return;
+            }
             let client = self.api.client.clone();
             let fut = self.api.run(async move {
                 let members_res = client.list_family_members(family_id).await;
-                let requests = client
-                    .list_family_join_requests(family_id)
-                    .await
-                    .unwrap_or_default();
-                (members_res, requests)
+                let requests_res = client.list_family_join_requests(family_id).await;
+                (members_res, requests_res)
             });
             cx.spawn(async move |this, cx| {
-                let (res, requests) = fut.await;
-                let _ = this.update(cx, |this, cx| {
-                    if let Ok(members) = res
-                        && this.state.settings_family_id == Some(family_id)
-                    {
-                        this.state.settings_family_members = members;
-                        this.state.settings_family_join_requests = requests;
+                let (res, requests_res) = fut.await;
+                let _ = this.update(cx, |this, cx| match res {
+                    Ok(members) => {
+                        let requests_ok = requests_res.is_ok();
+                        let requests = requests_res.unwrap_or_default();
+                        if let Some(ref db_arc) = this.db
+                            && let Ok(locked) = db_arc.lock()
+                        {
+                            let fam_repo = FamilyCacheRepository::new(&locked);
+                            let _ = fam_repo.replace_family_members(family_id, &members);
+                            if requests_ok {
+                                let _ = fam_repo.replace_join_requests(family_id, &requests);
+                            }
+                        }
+                        if let Some(ref db_arc) = this.db {
+                            let urls = crate::image_prefetch::collect_remote_avatar_urls(
+                                None,
+                                &members,
+                                &requests,
+                                &[],
+                            );
+                            if !urls.is_empty() {
+                                let db_prefetch = Arc::clone(db_arc);
+                                drop(this.api.run(async move {
+                                    crate::image_prefetch::prefetch_urls_into_db(db_prefetch, urls)
+                                        .await;
+                                }));
+                            }
+                        }
+                        if this.state.settings_family_id == Some(family_id) {
+                            this.state.settings_family_members = members;
+                            if requests_ok {
+                                this.state.settings_family_join_requests = requests;
+                            }
+                            cx.notify();
+                        }
+                    }
+                    Err(err) if err.is_unauthorized() => {
+                        this.handle_session_expired(cx);
+                    }
+                    Err(err) if err.is_network_error() => {
+                        this.state.sync_status = SyncStatus::Offline;
                         cx.notify();
                     }
+                    Err(_) => {}
                 });
             })
             .detach();
@@ -428,7 +486,10 @@ impl RootView {
     pub fn register_current_device(&mut self, cx: &mut Context<Self>) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            if !self.state.is_authenticated {
+            if !self.state.is_authenticated
+                || self.state.auth_token.is_none()
+                || self.state.sync_status == SyncStatus::Offline
+            {
                 return;
             }
             let db_lock = self.db.as_ref().and_then(|d| d.lock().ok());
@@ -473,7 +534,10 @@ impl RootView {
     pub fn refresh_devices(&mut self, cx: &mut Context<Self>) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            if !self.state.is_authenticated {
+            if !self.state.is_authenticated
+                || self.state.auth_token.is_none()
+                || self.state.sync_status == SyncStatus::Offline
+            {
                 return;
             }
             let db_lock = self.db.as_ref().and_then(|d| d.lock().ok());
@@ -495,7 +559,11 @@ impl RootView {
                                 this.handle_session_expired(cx);
                                 return;
                             }
-                            this.state.set_toast(err.user_message(locale), true);
+                            if err.is_network_error() {
+                                this.state.sync_status = SyncStatus::Offline;
+                            } else {
+                                this.state.set_toast(err.user_message(locale), true);
+                            }
                         }
                     }
                     cx.notify();

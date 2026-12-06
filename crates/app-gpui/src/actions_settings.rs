@@ -406,6 +406,27 @@ impl RootView {
             && let Ok(locked) = db_arc.lock()
         {
             self.state.save_session_to_db(&locked);
+            let fam_repo = crate::db_facade::FamilyCacheRepository::new(&locked);
+            if let Some(fid) = self.state.active_family_id
+                && !self.state.family_members.is_empty()
+            {
+                let _ = fam_repo.replace_family_members(fid, &self.state.family_members);
+            }
+            if let Some(fid) = self.state.settings_family_id
+                && !self.state.settings_family_members.is_empty()
+            {
+                let _ = fam_repo.replace_family_members(fid, &self.state.settings_family_members);
+            }
+        }
+        if let Some(ref db_arc) = self.db
+            && let Some(ref avatar_url) = self.state.user_avatar_url
+            && (avatar_url.starts_with("https://") || avatar_url.starts_with("http://"))
+        {
+            let db_prefetch = std::sync::Arc::clone(db_arc);
+            let urls = vec![avatar_url.clone()];
+            drop(self.api.run(async move {
+                crate::image_prefetch::prefetch_urls_into_db(db_prefetch, urls).await;
+            }));
         }
     }
 

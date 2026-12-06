@@ -1,26 +1,34 @@
 pub mod cache_repo;
 pub mod db;
+pub mod family_cache_repo;
+pub mod image_cache_repo;
 pub mod project_repo;
 pub mod recurring_repo;
 pub mod sync_queue;
+pub mod sync_reconcile;
 pub mod sync_worker;
 
 pub use cache_repo::{CacheRepository, UserThemePrefs};
 pub use db::LocalDatabase;
+pub use family_cache_repo::FamilyCacheRepository;
+pub use image_cache_repo::{CachedImage, ImageCacheRepository};
 pub use project_repo::ProjectRepository;
 pub use recurring_repo::RecurringRepository;
 pub use sync_queue::{QueuedMutation, SyncMutation, SyncQueueRepository, SyncStatus};
-pub use sync_worker::{SyncWorker, SyncWorkerHandle};
+pub use sync_worker::{FlushReport, SyncWorker, SyncWorkerHandle};
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use chrono::{NaiveDate, Utc};
     use rust_decimal::Decimal;
+    use std::collections::HashMap;
     use umuryango_core_domain::models::{
-        CategoryKind, FuturePlan, Loan, LoanDirection, LoanStatus, MoneyCategory, Project,
-        ProjectItemKind, ProjectStatus, Transaction, TransactionType, Wallet, WalletChannel,
+        CategoryKind, FamilyJoinRequestView, FamilyMemberView, FamilyRole, FamilyWithRole,
+        FuturePlan, Loan, LoanDirection, LoanStatus, MoneyCategory, Project, ProjectItemKind,
+        ProjectStatus, Transaction, TransactionType, UserNotificationView, Wallet, WalletChannel,
     };
+    use umuryango_core_domain::realtime::RealtimeEvent;
     use umuryango_core_domain::scope::LedgerScope;
     use uuid::Uuid;
 
@@ -180,12 +188,17 @@ mod tests {
         project_repo
             .save_project(&project)
             .expect("save project failed");
-        let projects = project_repo
-            .list_projects(&family_scope)
-            .expect("list projects failed");
-        assert_eq!(projects.len(), 1);
-        assert_eq!(projects[0].name, "Solar Installation");
-        assert_eq!(projects[0].item_kind, ProjectItemKind::Savings);
+        project_repo
+            .set_project_completed(project.id, true)
+            .expect("mark complete");
+        project_repo
+            .set_project_completed(project.id, false)
+            .expect("reopen funded project");
+        let reloaded = project_repo
+            .get_project(project.id)
+            .expect("get project")
+            .expect("project exists");
+        assert_eq!(reloaded.status, ProjectStatus::InProgress);
 
         let task = Project {
             id: Uuid::new_v4(),
@@ -260,7 +273,7 @@ mod tests {
     }
 
     #[test]
-    fn test_sync_queue_lifecycle() {
+    fn test_sync_queue_lifecycle_and_offline_retry_preservation() {
         let db = LocalDatabase::open_in_memory().expect("failed to open db");
         let queue = SyncQueueRepository::new(&db);
 
@@ -281,17 +294,320 @@ mod tests {
         };
 
         let queue_id = queue.enqueue(&mutation).expect("enqueue failed");
-        assert_eq!(queue.pending_count().unwrap(), 1);
-        assert_eq!(queue.sync_status(true).unwrap(), SyncStatus::PendingSync(1));
-
+        for _ in 0..10 {
+            queue
+                .reset_to_pending_offline(queue_id, "network unreachable")
+                .expect("offline reset");
+        }
         let pending = queue.list_pending(10).expect("list pending failed");
         assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].retry_count, 0);
         assert_eq!(pending[0].action, "create_transaction");
 
         queue.mark_in_flight(queue_id).expect("mark in flight");
+        assert_eq!(queue.recover_in_flight().unwrap(), 1);
+        assert_eq!(queue.pending_count().unwrap(), 1);
+
         queue.mark_synced(queue_id).expect("mark synced");
         assert_eq!(queue.pending_count().unwrap(), 0);
         assert_eq!(queue.sync_status(true).unwrap(), SyncStatus::Synced);
+    }
+
+    #[test]
+    fn test_offline_id_reconciliation_remaps_wallet_and_queued_mutations() {
+        let db = LocalDatabase::open_in_memory().expect("failed to open db");
+        let repo = CacheRepository::new(&db);
+        let queue = SyncQueueRepository::new(&db);
+        let user_id = Uuid::new_v4();
+        let scope = LedgerScope::Personal { user_id };
+        let local_wallet_id = Uuid::new_v4();
+        let server_wallet_id = Uuid::new_v4();
+
+        let local_wallet = Wallet {
+            id: local_wallet_id,
+            scope,
+            channel: WalletChannel::CashInHand,
+            name: "Pocket Cash".to_string(),
+            account_number: None,
+            currency: "RWF".to_string(),
+            balance: Decimal::ZERO,
+            custodian_id: Some(user_id),
+            is_active: true,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+        };
+        repo.upsert_wallet(&local_wallet).unwrap();
+
+        let tx_qid = queue
+            .enqueue(&SyncMutation::CreateTransaction {
+                idempotency_key: Uuid::new_v4(),
+                scope: "personal".to_string(),
+                family_id: None,
+                source_wallet_id: local_wallet_id,
+                destination_wallet_id: None,
+                tx_type: TransactionType::Income,
+                amount: Decimal::new(5000, 0),
+                category: "Gift".to_string(),
+                description: None,
+                paid_to: None,
+                receipt_url: None,
+                tx_date: Some(Utc::now()),
+                authorized_by: Some(user_id),
+            })
+            .unwrap();
+
+        let mut server_wallet = local_wallet;
+        server_wallet.id = server_wallet_id;
+        sync_reconcile::reconcile_wallet_id(&db, local_wallet_id, &server_wallet).unwrap();
+
+        assert!(repo.get_wallet(local_wallet_id).unwrap().is_none());
+        assert!(repo.get_wallet(server_wallet_id).unwrap().is_some());
+        let queued = queue.get(tx_qid).unwrap().unwrap();
+        match queued.mutation {
+            SyncMutation::CreateTransaction {
+                source_wallet_id, ..
+            } => assert_eq!(source_wallet_id, server_wallet_id),
+            other => panic!("unexpected mutation variant: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn test_offline_id_reconciliation_remaps_project_loan_and_plan_mutations() {
+        let db = LocalDatabase::open_in_memory().expect("failed to open db");
+        let repo = CacheRepository::new(&db);
+        let project_repo = ProjectRepository::new(&db);
+        let queue = SyncQueueRepository::new(&db);
+        let user_id = Uuid::new_v4();
+        let scope = LedgerScope::Personal { user_id };
+
+        let local_project_id = Uuid::new_v4();
+        let server_project_id = Uuid::new_v4();
+        let project = Project {
+            id: local_project_id,
+            scope,
+            name: "Water Tank".to_string(),
+            description: None,
+            item_kind: ProjectItemKind::Savings,
+            connect_to_savings: true,
+            linked_wallet_id: None,
+            assigned_to: Some(user_id),
+            is_completed: false,
+            target_amount: Decimal::new(300000, 0),
+            allocated_amount: Decimal::ZERO,
+            status: ProjectStatus::Planning,
+            start_date: None,
+            target_end_date: None,
+            target_time: None,
+            created_by: user_id,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+        };
+        project_repo.save_project(&project).unwrap();
+        let toggle_qid = queue
+            .enqueue(&SyncMutation::ToggleProjectComplete {
+                project_id: local_project_id,
+                is_completed: Some(true),
+            })
+            .unwrap();
+        let mut server_project = project;
+        server_project.id = server_project_id;
+        sync_reconcile::reconcile_project_id(&db, local_project_id, &server_project).unwrap();
+        assert!(
+            project_repo
+                .get_project(local_project_id)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            project_repo
+                .get_project(server_project_id)
+                .unwrap()
+                .is_some()
+        );
+        match queue.get(toggle_qid).unwrap().unwrap().mutation {
+            SyncMutation::ToggleProjectComplete { project_id, .. } => {
+                assert_eq!(project_id, server_project_id);
+            }
+            other => panic!("unexpected project mutation: {other:?}"),
+        }
+
+        let local_loan_id = Uuid::new_v4();
+        let server_loan_id = Uuid::new_v4();
+        let loan = Loan {
+            id: local_loan_id,
+            scope,
+            counterparty_name: "Jean".to_string(),
+            direction: LoanDirection::Lent,
+            principal_amount: Decimal::new(100000, 0),
+            balance_remaining: Decimal::new(100000, 0),
+            interest_rate: Decimal::ZERO,
+            status: LoanStatus::Active,
+            due_date: None,
+            notes: None,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+        };
+        repo.save_loan(&loan).unwrap();
+        let repay_qid = queue
+            .enqueue(&SyncMutation::RepayLoan {
+                idempotency_key: Uuid::new_v4(),
+                loan_id: local_loan_id,
+                amount: Decimal::new(25000, 0),
+            })
+            .unwrap();
+        let mut server_loan = loan;
+        server_loan.id = server_loan_id;
+        sync_reconcile::reconcile_loan_id(&db, local_loan_id, &server_loan).unwrap();
+        assert_eq!(repo.list_loans(&scope).unwrap()[0].id, server_loan_id);
+        match queue.get(repay_qid).unwrap().unwrap().mutation {
+            SyncMutation::RepayLoan { loan_id, .. } => assert_eq!(loan_id, server_loan_id),
+            other => panic!("unexpected loan mutation: {other:?}"),
+        }
+
+        let local_plan_id = Uuid::new_v4();
+        let server_plan_id = Uuid::new_v4();
+        let plan = FuturePlan {
+            id: local_plan_id,
+            scope,
+            title: "Land Plot".to_string(),
+            description: None,
+            estimated_cost: Decimal::new(1000000, 0),
+            target_date: None,
+            is_achieved: false,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+        };
+        repo.save_future_plan(&plan).unwrap();
+        let alloc_qid = queue
+            .enqueue(&SyncMutation::AllocatePlan {
+                idempotency_key: Uuid::new_v4(),
+                plan_id: local_plan_id,
+                amount: Decimal::new(50000, 0),
+            })
+            .unwrap();
+        let mut server_plan = plan;
+        server_plan.id = server_plan_id;
+        sync_reconcile::reconcile_plan_id(&db, local_plan_id, &server_plan).unwrap();
+        assert_eq!(
+            repo.list_future_plans(&scope).unwrap()[0].id,
+            server_plan_id
+        );
+        match queue.get(alloc_qid).unwrap().unwrap().mutation {
+            SyncMutation::AllocatePlan { plan_id, .. } => assert_eq!(plan_id, server_plan_id),
+            other => panic!("unexpected plan mutation: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn test_image_and_family_cache_repositories() {
+        let db = LocalDatabase::open_in_memory().expect("failed to open db");
+        let img_repo = ImageCacheRepository::new(&db);
+        let url = "https://lh3.googleusercontent.com/a/avatar123";
+        img_repo
+            .save_image(url, Some("image/png"), 200, b"png-bytes")
+            .expect("save image");
+        let loaded = img_repo.get_image(url).expect("get image").expect("exists");
+        assert_eq!(loaded.content_type.as_deref(), Some("image/png"));
+        assert_eq!(loaded.body, b"png-bytes");
+        assert!(img_repo.has_recent_image(url, 3600).unwrap());
+
+        let fam_repo = FamilyCacheRepository::new(&db);
+        let user_id = Uuid::new_v4();
+        let family_id = Uuid::new_v4();
+        let fam = FamilyWithRole {
+            id: family_id,
+            name: "Umuryango".to_string(),
+            description: None,
+            currency: "RWF".to_string(),
+            invite_code: Some("ABC123".to_string()),
+            role: FamilyRole::Head,
+            relationship_role: None,
+            created_by: Some(user_id),
+            joined_at: Utc::now(),
+        };
+        fam_repo
+            .replace_families_for_user(user_id, &[fam])
+            .expect("save families");
+        assert_eq!(fam_repo.list_families_for_user(user_id).unwrap().len(), 1);
+
+        let member = FamilyMemberView {
+            id: Uuid::new_v4(),
+            family_id,
+            user_id,
+            full_name: "Alice".to_string(),
+            avatar_url: Some(url.to_string()),
+            birth_date: None,
+            phone: "0788000001".to_string(),
+            display_name: Some("Maman".to_string()),
+            role: FamilyRole::Head,
+            relationship_role: Some("Mother".to_string()),
+            is_active: true,
+            joined_at: Utc::now(),
+        };
+        fam_repo
+            .replace_family_members(family_id, &[member])
+            .expect("save members");
+        let members = fam_repo.list_family_members(family_id).unwrap();
+        assert_eq!(members.len(), 1);
+        assert_eq!(members[0].avatar_url.as_deref(), Some(url));
+
+        let req = FamilyJoinRequestView {
+            id: Uuid::new_v4(),
+            family_id,
+            family_name: "Umuryango".to_string(),
+            user_id: Uuid::new_v4(),
+            full_name: "Bob".to_string(),
+            avatar_url: Some(url.to_string()),
+            phone: "0788000002".to_string(),
+            gender: "MALE".to_string(),
+            relationship_role: None,
+            status: "pending".to_string(),
+            created_at: Utc::now(),
+        };
+        fam_repo
+            .replace_join_requests(family_id, &[req])
+            .expect("save join requests");
+        assert_eq!(fam_repo.list_join_requests(family_id).unwrap().len(), 1);
+
+        let wid = Uuid::new_v4();
+        let mut names = HashMap::new();
+        names.insert(wid, "Alice".to_string());
+        fam_repo
+            .replace_wallet_custodian_names(&LedgerScope::Family { family_id }, &names)
+            .unwrap();
+        assert_eq!(
+            fam_repo
+                .list_wallet_custodian_names(&LedgerScope::Family { family_id })
+                .unwrap()
+                .get(&wid)
+                .map(String::as_str),
+            Some("Alice")
+        );
+
+        let notif = UserNotificationView {
+            id: Uuid::new_v4(),
+            event: RealtimeEvent::IncomeAdded {
+                family_id,
+                wallet_id: wid,
+                wallet_name: "Family MoMo".to_string(),
+                amount: Decimal::new(50000, 0),
+                currency: "RWF".to_string(),
+                added_by_name: "Alice".to_string(),
+                added_by_avatar_url: Some(url.to_string()),
+                source_description: "Salary".to_string(),
+                new_wallet_balance: Decimal::new(150000, 0),
+                occurred_at: Utc::now(),
+            },
+            is_read: false,
+            created_at: Utc::now(),
+        };
+        fam_repo
+            .replace_notifications(user_id, &[notif])
+            .expect("save notifications");
+        fam_repo
+            .mark_all_notifications_read(user_id)
+            .expect("mark all read");
+        assert!(fam_repo.list_notifications(user_id, 10).unwrap()[0].is_read);
     }
 
     #[test]

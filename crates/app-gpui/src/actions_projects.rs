@@ -5,14 +5,20 @@
 use std::str::FromStr;
 
 use chrono::NaiveDate;
+#[cfg(not(target_arch = "wasm32"))]
+use chrono::Utc;
 use gpui_kit::{Context, Window};
 use rust_decimal::Decimal;
+#[cfg(not(target_arch = "wasm32"))]
+use umuryango_core_domain::SyncStatus;
+#[cfg(not(target_arch = "wasm32"))]
+use umuryango_core_domain::models::Project;
 use umuryango_core_domain::models::{ProjectItemKind, ProjectStatus, parse_hour_minute_inputs};
 use uuid::Uuid;
 
 use crate::RootView;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::db_facade::ProjectRepository;
+use crate::db_facade::{ProjectRepository, SyncMutation, SyncQueueRepository};
 use crate::state::ProjectsFilter;
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_api_client::CreateProjectRequest;
@@ -67,6 +73,16 @@ impl RootView {
         if let Some(db_lock) = self.db.as_ref().and_then(|d| d.lock().ok()) {
             let repo = ProjectRepository::new(&db_lock);
             let _ = repo.set_project_completed(project_id, next_completed);
+            if self.state.auth_token.is_none() || self.state.sync_status == SyncStatus::Offline {
+                let queue = SyncQueueRepository::new(&db_lock);
+                let _ = queue.enqueue(&SyncMutation::ToggleProjectComplete {
+                    project_id,
+                    is_completed: Some(next_completed),
+                });
+                if let Ok(st) = queue.sync_status(false) {
+                    self.state.sync_status = st;
+                }
+            }
         }
 
         let toast_key = if next_completed {
@@ -80,6 +96,9 @@ impl RootView {
 
         #[cfg(not(target_arch = "wasm32"))]
         {
+            if self.state.auth_token.is_none() || self.state.sync_status == SyncStatus::Offline {
+                return;
+            }
             let client = self.api.client.clone();
             let fut = self.api.run(async move {
                 client
@@ -104,6 +123,18 @@ impl RootView {
                     Err(err) => {
                         if err.is_unauthorized() {
                             this.handle_session_expired(cx);
+                            return;
+                        }
+                        if err.is_network_error() {
+                            if let Some(db_lock) = this.db.as_ref().and_then(|d| d.lock().ok()) {
+                                let queue = SyncQueueRepository::new(&db_lock);
+                                let _ = queue.enqueue(&SyncMutation::ToggleProjectComplete {
+                                    project_id,
+                                    is_completed: Some(next_completed),
+                                });
+                            }
+                            this.state.sync_status = SyncStatus::Offline;
+                            cx.notify();
                             return;
                         }
                         if let Some(slot) =
@@ -218,6 +249,33 @@ impl RootView {
 
         #[cfg(not(target_arch = "wasm32"))]
         {
+            let now = Utc::now();
+            let draft_project = Project {
+                id: Uuid::new_v4(),
+                scope,
+                name: name.clone(),
+                description: description.clone(),
+                item_kind,
+                connect_to_savings,
+                linked_wallet_id,
+                assigned_to,
+                is_completed: false,
+                target_amount,
+                allocated_amount: Decimal::ZERO,
+                status: ProjectStatus::Planning,
+                start_date: None,
+                target_end_date,
+                target_time: target_time.clone(),
+                created_by: self.state.user_id,
+                created_at: now,
+                updated_at: now,
+            };
+
+            if self.state.auth_token.is_none() || self.state.sync_status == SyncStatus::Offline {
+                self.apply_create_project_offline(draft_project, cx);
+                return;
+            }
+
             let req = CreateProjectRequest {
                 scope: scope.as_str().to_string(),
                 family_id: scope.family_id(),
@@ -269,6 +327,11 @@ impl RootView {
                                 this.handle_session_expired(cx);
                                 return;
                             }
+                            if err.is_network_error() {
+                                this.state.sync_status = SyncStatus::Offline;
+                                this.apply_create_project_offline(draft_project, cx);
+                                return;
+                            }
                             this.state.set_toast(err.user_message(locale), true);
                             cx.notify();
                         }
@@ -306,6 +369,11 @@ impl RootView {
 
         #[cfg(not(target_arch = "wasm32"))]
         {
+            if self.state.auth_token.is_none() || self.state.sync_status == SyncStatus::Offline {
+                self.apply_allocate_project_offline(project_id, amount, cx);
+                return;
+            }
+
             let client = self.api.client.clone();
             self.state.is_busy = true;
             cx.notify();
@@ -343,6 +411,11 @@ impl RootView {
                                 this.handle_session_expired(cx);
                                 return;
                             }
+                            if err.is_network_error() {
+                                this.state.sync_status = SyncStatus::Offline;
+                                this.apply_allocate_project_offline(project_id, amount, cx);
+                                return;
+                            }
                             this.state.set_toast(err.user_message(locale), true);
                             cx.notify();
                         }
@@ -358,6 +431,88 @@ impl RootView {
                 .set_toast(umuryango_i18n::t(locale, "errors.network_offline"), true);
             cx.notify();
         }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn apply_create_project_offline(&mut self, project: Project, cx: &mut Context<Self>) {
+        let locale = self.state.locale;
+        if let Some(db_lock) = self.db.as_ref().and_then(|d| d.lock().ok()) {
+            let repo = ProjectRepository::new(&db_lock);
+            let _ = repo.save_project(&project);
+            let queue = SyncQueueRepository::new(&db_lock);
+            let _ = queue.enqueue(&SyncMutation::CreateProject {
+                local_project_id: project.id,
+                scope: project.scope.as_str().to_string(),
+                family_id: project.scope.family_id(),
+                item_kind: project.item_kind,
+                connect_to_savings: project.connect_to_savings,
+                linked_wallet_id: project.linked_wallet_id,
+                assigned_to: project.assigned_to,
+                name: project.name.clone(),
+                description: project.description.clone(),
+                target_amount: project.target_amount,
+                start_date: project.start_date,
+                target_end_date: project.target_end_date,
+                target_time: project.target_time.clone(),
+            });
+            if let Ok(st) = queue.sync_status(false) {
+                self.state.sync_status = st;
+            }
+        }
+        if let Some(slot) = self.state.projects.iter_mut().find(|p| p.id == project.id) {
+            *slot = project;
+        } else {
+            self.state.projects.insert(0, project);
+        }
+        self.state.active_modal = None;
+        self.state
+            .set_toast(umuryango_i18n::t(locale, "projects.project_created"), false);
+        cx.notify();
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn apply_allocate_project_offline(
+        &mut self,
+        project_id: Uuid,
+        amount: Decimal,
+        cx: &mut Context<Self>,
+    ) {
+        let locale = self.state.locale;
+        let updated_project = if let Some(p) =
+            self.state.projects.iter_mut().find(|p| p.id == project_id)
+        {
+            let new_allocated = p.allocated_amount + amount;
+            let is_completed = p.target_amount > Decimal::ZERO && new_allocated >= p.target_amount;
+            p.allocated_amount = new_allocated;
+            p.is_completed = is_completed;
+            p.status = if is_completed {
+                ProjectStatus::Completed
+            } else {
+                ProjectStatus::InProgress
+            };
+            p.updated_at = Utc::now();
+            Some(p.clone())
+        } else {
+            None
+        };
+
+        if let Some(db_lock) = self.db.as_ref().and_then(|d| d.lock().ok()) {
+            if let Some(ref updated) = updated_project {
+                let repo = ProjectRepository::new(&db_lock);
+                let _ = repo.save_project(updated);
+            }
+            let queue = SyncQueueRepository::new(&db_lock);
+            let _ = queue.enqueue(&SyncMutation::AllocateProject { project_id, amount });
+            if let Ok(st) = queue.sync_status(false) {
+                self.state.sync_status = st;
+            }
+        }
+        self.state.active_modal = None;
+        self.state.set_toast(
+            umuryango_i18n::t(locale, "projects.funds_allocated_toast"),
+            false,
+        );
+        cx.notify();
     }
 }
 
