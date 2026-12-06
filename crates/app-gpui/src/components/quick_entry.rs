@@ -8,8 +8,7 @@ use uuid::Uuid;
 use crate::RootView;
 use crate::common::{
     Button, ButtonGroup, ButtonSize, ButtonVariant, DialogContent, DialogOverlay, DialogPortal,
-    FloatingInput, MoneyInput, NativeSelect, NativeSelectOption, parse_money_decimal,
-    to_preset_uppercase,
+    FloatingInput, Label, MoneyInput, NativeSelect, NativeSelectOption, parse_money_decimal,
 };
 use crate::components::icon::AppIcon;
 use crate::components::money::{MoneyCategoryForm, MoneyCategoryInputs};
@@ -150,7 +149,7 @@ impl QuickEntryDialog {
                 (false, true) => umuryango_i18n::t(locale, "money_page.modal_add_family_income"),
                 (false, false) => umuryango_i18n::t(locale, "money_page.modal_add_personal_income"),
             },
-            QuickEntryMode::Handover => to_preset_uppercase(&handover_label),
+            QuickEntryMode::Handover => handover_label.clone(),
         };
 
         let save_label = if is_busy {
@@ -390,7 +389,7 @@ impl QuickEntryDialog {
             });
 
         let title_label = Self::floating_title_label(locale);
-        let amount_label = to_preset_uppercase(&umuryango_i18n::t(locale, "transactions.amount"));
+        let amount_label = umuryango_i18n::t(locale, "transactions.amount");
         let category_label = umuryango_i18n::t(locale, "money_page.col_category");
         let wallet_label = umuryango_i18n::t(locale, "money_page.modal_wallet_label");
         let show_actor_picker = state.is_family_admin();
@@ -481,13 +480,9 @@ impl QuickEntryDialog {
         theme: &SemanticTheme,
         cx: &Context<RootView>,
     ) -> impl IntoElement {
-        let src_label =
-            to_preset_uppercase(&umuryango_i18n::t(locale, "transactions.source_wallet"));
-        let dst_label = to_preset_uppercase(&umuryango_i18n::t(
-            locale,
-            "transactions.destination_wallet",
-        ));
-        let amount_label = to_preset_uppercase(&umuryango_i18n::t(locale, "transactions.amount"));
+        let src_label = umuryango_i18n::t(locale, "transactions.source_wallet");
+        let dst_label = umuryango_i18n::t(locale, "transactions.destination_wallet");
+        let amount_label = umuryango_i18n::t(locale, "transactions.amount");
         let title_label = Self::floating_title_label(locale);
         let can_create_wallet = state.can_create_wallet();
 
@@ -711,11 +706,7 @@ impl QuickEntryDialog {
     }
 
     fn render_field_label(label: String, theme: &SemanticTheme) -> impl IntoElement {
-        div()
-            .text_xs()
-            .font_weight(FontWeight::BOLD)
-            .text_color(theme.text_muted)
-            .child(label)
+        Label::new(label).theme(theme)
     }
 
     pub fn floating_title_label(locale: Locale) -> String {

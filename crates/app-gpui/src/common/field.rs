@@ -1,7 +1,7 @@
 //! Structured form field primitives ported from `web/src/components/ui/field.tsx`.
 //!
 //! Matches `--preset b1oaDsAa` (`base-sera`):
-//! - `FieldSet` (`gap-6`), `FieldLegend` (`mb-3 text-xs font-semibold uppercase`), `FieldGroup` (`gap-10`)
+//! - `FieldSet` (`gap-6`), `FieldLegend` (`mb-3 text-xs font-semibold`), `FieldGroup` (`gap-10`)
 //! - `Field` (`Vertical` | `Horizontal` | `Responsive` adapting via `crate::hooks::is_mobile`)
 //! - `FieldContent`, `FieldLabel`, `FieldTitle`, `FieldDescription`, `FieldSeparator`, `FieldError`.
 
@@ -13,7 +13,7 @@ use gpui_kit::{
 
 use crate::common::label::Label;
 use crate::common::separator::Separator;
-use crate::common::utils::{PresetTokens, StyleComposeExt, to_preset_uppercase};
+use crate::common::utils::{PresetTokens, StyleComposeExt};
 use crate::hooks::is_mobile;
 use crate::theme::{FONT_FAMILY, SemanticTheme};
 
@@ -84,7 +84,7 @@ impl RenderOnce for FieldSet {
     }
 }
 
-/// Uppercase section heading for [`FieldSet`] (`FieldLegend` in `field.tsx`).
+/// Section heading for [`FieldSet`] (`FieldLegend` in `field.tsx`).
 #[derive(IntoElement)]
 pub struct FieldLegend {
     text: SharedString,
@@ -112,6 +112,10 @@ impl FieldLegend {
         self.theme = Some(theme.clone());
         self
     }
+
+    pub fn display_text(&self) -> &str {
+        self.text.as_ref()
+    }
 }
 
 impl Styled for FieldLegend {
@@ -132,7 +136,7 @@ impl RenderOnce for FieldLegend {
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(tokens.foreground)
             .refine_style(&self.style)
-            .child(to_preset_uppercase(self.text.as_ref()))
+            .child(self.text)
     }
 }
 
@@ -328,7 +332,7 @@ pub fn field_slot_label(text: impl Into<SharedString>, theme: &SemanticTheme) ->
     Label::new(text).theme(theme)
 }
 
-/// Uppercase title inside [`FieldContent`] (`FieldTitle` in `field.tsx`).
+/// Title inside [`FieldContent`] (`FieldTitle` in `field.tsx`).
 #[derive(IntoElement)]
 pub struct FieldTitle {
     text: SharedString,
@@ -348,6 +352,10 @@ impl FieldTitle {
     pub fn theme(mut self, theme: &SemanticTheme) -> Self {
         self.theme = Some(theme.clone());
         self
+    }
+
+    pub fn display_text(&self) -> &str {
+        self.text.as_ref()
     }
 }
 
@@ -371,7 +379,7 @@ impl RenderOnce for FieldTitle {
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(tokens.foreground)
             .refine_style(&self.style)
-            .child(to_preset_uppercase(self.text.as_ref()))
+            .child(self.text)
     }
 }
 
@@ -548,5 +556,19 @@ impl RenderOnce for FieldError {
         }
 
         base.into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn field_legend_and_title_preserve_natural_casing() {
+        let legend = FieldLegend::new("Loan Details");
+        assert_eq!(legend.display_text(), "Loan Details");
+
+        let title = FieldTitle::new("Amafaranga fatizo");
+        assert_eq!(title.display_text(), "Amafaranga fatizo");
     }
 }

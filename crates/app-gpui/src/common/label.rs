@@ -1,7 +1,7 @@
 //! Form label primitive ported from `web/src/components/ui/label.tsx`.
 //!
 //! Matches `--preset b1oaDsAa` (`base-sera`):
-//! - Default field header (`LabelMode::Field`): `flex items-center gap-2 text-xs font-semibold tracking-wide uppercase select-none`
+//! - Default field header (`LabelMode::Field`): `flex items-center gap-2 text-xs font-semibold tracking-normal normal-case select-none`
 //! - Inline peer control (`LabelMode::Control`, used next to `Checkbox`, `RadioGroupItem`, `Switch`):
 //!   `text-sm font-normal tracking-normal normal-case`
 //! - Disabled state: `opacity-50`.
@@ -12,13 +12,13 @@ use gpui_kit::{
     RenderOnce, SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Window, div, px,
 };
 
-use crate::common::utils::{PresetTokens, StyleComposeExt, to_preset_uppercase};
+use crate::common::utils::{PresetTokens, StyleComposeExt};
 use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Typography mode matching `label.tsx` default vs `peer-data-[slot=checkbox|radio-group-item|switch]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LabelMode {
-    /// Uppercase `text-xs font-semibold` field header (`default` in `base-sera`).
+    /// Normal-case `text-xs font-semibold` field header.
     #[default]
     Field,
     /// Normal-case `text-sm font-normal` inline control label (checkbox / radio / switch).
@@ -92,6 +92,11 @@ impl Label {
         self.on_click = Some(Box::new(handler));
         self
     }
+
+    /// Returns the label text as rendered without forced case transformation.
+    pub fn display_text(&self) -> &str {
+        self.text.as_ref()
+    }
 }
 
 impl Styled for Label {
@@ -116,11 +121,6 @@ impl RenderOnce for Label {
             (kit.foreground, kit.danger)
         };
 
-        let rendered_text: SharedString = match self.mode {
-            LabelMode::Field => to_preset_uppercase(self.text.as_ref()).into(),
-            LabelMode::Control => self.text,
-        };
-
         let base = div()
             .flex()
             .flex_row()
@@ -136,7 +136,7 @@ impl RenderOnce for Label {
             })
             .preset_disabled(self.disabled)
             .refine_style(&self.style)
-            .child(rendered_text)
+            .child(self.text)
             .cx_when(self.required, |d| {
                 d.child(div().text_color(destructive).child("*"))
             })
@@ -156,7 +156,23 @@ impl RenderOnce for Label {
     }
 }
 
-/// Convenience constructor for a themed `--preset b1oaDsAa` uppercase field label.
+/// Convenience constructor for a themed normal-case field label.
 pub fn field_label(text: impl Into<SharedString>, theme: &SemanticTheme) -> Label {
     Label::new(text).theme(theme)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn label_preserves_natural_casing_for_field_and_control_modes() {
+        let field = Label::new("Ubwoko bw'Inguzanyo");
+        assert_eq!(field.mode, LabelMode::Field);
+        assert_eq!(field.display_text(), "Ubwoko bw'Inguzanyo");
+
+        let control = Label::new("Ayo Twagurije Abandi (Lent Out)").control();
+        assert_eq!(control.mode, LabelMode::Control);
+        assert_eq!(control.display_text(), "Ayo Twagurije Abandi (Lent Out)");
+    }
 }
