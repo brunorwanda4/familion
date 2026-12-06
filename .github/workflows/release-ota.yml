@@ -4,6 +4,21 @@ on:
   push:
     branches:
       - main
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".build_number"
+      - "crates/app-gpui/**"
+      - "crates/core-domain/**"
+      - "crates/storage-local/**"
+      - "crates/api-client/**"
+      - "crates/i18n/**"
+      - "crates/mobile/**"
+      - "locales/**"
+      - "assets/**"
+      - "android/**"
+      - "scripts/generate-release-manifest.js"
+      - ".github/workflows/release-ota.yml"
   workflow_dispatch:
     inputs:
       version_name:
@@ -29,11 +44,12 @@ permissions:
 
 concurrency:
   group: release-ota-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   prepare:
     name: Compute Build Metadata
+    if: "${{ github.event_name == 'workflow_dispatch' || !startsWith(github.event.head_commit.message, 'chore(release): v') }}"
     runs-on: ubuntu-latest
     outputs:
       version_name: ${{ steps.meta.outputs.version_name }}
@@ -95,6 +111,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: win-updater-x64
+          shared-key: win-x64
+          cache-on-failure: true
       - name: Build Windows Release EXE
         run: cargo build --release -p umuryango-app --bin familion
       - name: Stage Windows Artifact & SHA-256
@@ -125,6 +143,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: android-updater-arm64
+          shared-key: android-arm64
+          cache-on-failure: true
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -137,10 +157,12 @@ jobs:
         id: setup-ndk
         with:
           ndk-version: r26d
-      - name: Install Android SDK packages & cargo-ndk
-        run: |
-          sdkmanager "build-tools;34.0.0" "platforms;android-34"
-          cargo install --locked cargo-ndk
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+      - name: Install Android SDK packages
+        run: sdkmanager "build-tools;34.0.0" "platforms;android-34"
       - name: Build & Sign Android APK
         env:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}

@@ -100,6 +100,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+          shared-key: ${{ matrix.platform }}
+          cache-on-failure: true
 
       - name: Install Linux build dependencies
         if: matrix.os == 'ubuntu-latest'
@@ -149,6 +151,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: android-release-arm64
+          shared-key: android-arm64
+          cache-on-failure: true
 
       - name: Setup Java JDK
         uses: actions/setup-java@v4
@@ -170,10 +174,13 @@ jobs:
         with:
           ndk-version: r26d
 
-      - name: Install Android SDK packages and cargo-ndk
-        run: |
-          sdkmanager "build-tools;34.0.0" "platforms;android-34"
-          cargo install --locked cargo-ndk
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      - name: Install Android SDK packages
+        run: sdkmanager "build-tools;34.0.0" "platforms;android-34"
 
       - name: Build and Sign Android APK
         env:
