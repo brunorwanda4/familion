@@ -325,4 +325,91 @@ mod tests {
         assert_eq!(loaded.primary, "#ba181b");
         assert_eq!(loaded.dark_canvas, "#0b090a");
     }
+
+    #[test]
+    fn test_legacy_projects_table_upgrade_preserves_app_config_and_creates_scope_index() {
+        let temp_path =
+            std::env::temp_dir().join(format!("umuryango_legacy_upgrade_{}.db", Uuid::new_v4()));
+
+        // Seed a legacy SQLite DB whose `projects` table predates `scope_type`, `item_kind`, and `target_time`
+        {
+            let conn = rusqlite::Connection::open(&temp_path).expect("open legacy sqlite");
+            conn.execute_batch(
+                r#"
+                CREATE TABLE projects (
+                    id TEXT PRIMARY KEY,
+                    family_id TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    description TEXT,
+                    target_amount TEXT NOT NULL,
+                    allocated_amount TEXT NOT NULL DEFAULT '0',
+                    status TEXT NOT NULL DEFAULT 'planning',
+                    start_date TEXT,
+                    target_end_date TEXT,
+                    created_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE INDEX idx_projects_family ON projects(family_id);
+                CREATE TABLE app_config (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                "#,
+            )
+            .expect("seed legacy schema");
+
+            let pid = Uuid::new_v4().to_string();
+            let fid = Uuid::new_v4().to_string();
+            let uid = Uuid::new_v4().to_string();
+            let now = Utc::now().to_rfc3339();
+            conn.execute(
+                "INSERT INTO projects (id, family_id, name, target_amount, allocated_amount, status, created_by, created_at, updated_at)
+                 VALUES (?1, ?2, 'Roof Repair', '500000', '100000', 'planning', ?3, ?4, ?4)",
+                rusqlite::params![pid, fid, uid, now],
+            )
+            .expect("insert legacy project");
+            conn.execute(
+                "INSERT INTO app_config (key, value, updated_at) VALUES ('session.token', 'jwt-legacy', ?1), ('nav.current_screen', 'plans', ?1)",
+                rusqlite::params![now],
+            )
+            .expect("insert app_config");
+        }
+
+        let db = LocalDatabase::open(&temp_path).expect("upgrade legacy db without error");
+        assert_eq!(
+            db.get_config("session.token").unwrap().as_deref(),
+            Some("jwt-legacy")
+        );
+        assert_eq!(
+            db.get_config("nav.current_screen").unwrap().as_deref(),
+            Some("plans")
+        );
+
+        let scope_index_exists: i64 = db
+            .conn()
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_projects_scope'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("query idx_projects_scope");
+        assert_eq!(scope_index_exists, 1);
+
+        let (scope_type, item_kind): (String, String) = db
+            .conn()
+            .query_row(
+                "SELECT scope_type, item_kind FROM projects WHERE name = 'Roof Repair'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("query migrated project");
+        assert_eq!(scope_type, "family");
+        assert_eq!(item_kind, "savings");
+
+        let _ = std::fs::remove_file(&temp_path);
+        let _ = std::fs::remove_file(format!("{}-wal", temp_path.display()));
+        let _ = std::fs::remove_file(format!("{}-shm", temp_path.display()));
+    }
 }

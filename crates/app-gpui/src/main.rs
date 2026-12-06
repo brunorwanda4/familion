@@ -13,8 +13,14 @@ use umuryango_app::window_state::{
 
 fn main() {
     println!("Initializing Familion GPUI desktop/mobile application...");
-    let db =
-        LocalDatabase::open_default().unwrap_or_else(|_| LocalDatabase::open_in_memory().unwrap());
+    let db = LocalDatabase::open_default().unwrap_or_else(|err| {
+        eprintln!(
+            "Warning: Failed to open local SQLite database ({}): {:?}",
+            LocalDatabase::default_db_path().display(),
+            err
+        );
+        LocalDatabase::open_in_memory().unwrap()
+    });
     let state = AppState::default();
     let db_arc = Arc::new(Mutex::new(db));
 

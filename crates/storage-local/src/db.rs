@@ -1,5 +1,6 @@
 use rusqlite::{Connection, Result};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 pub struct LocalDatabase {
     conn: Connection,
@@ -9,6 +10,7 @@ impl LocalDatabase {
     /// Opens an in-memory SQLite database (ideal for tests and temporary sessions).
     pub fn open_in_memory() -> Result<Self> {
         let conn = Connection::open_in_memory()?;
+        let _ = conn.busy_timeout(Duration::from_secs(5));
         let db = Self { conn };
         db.init_schema()?;
         Ok(db)
@@ -17,6 +19,7 @@ impl LocalDatabase {
     /// Opens or creates the SQLite database at the specified file path.
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self> {
         let conn = Connection::open(path)?;
+        let _ = conn.busy_timeout(Duration::from_secs(5));
         let db = Self { conn };
         db.init_schema()?;
         Ok(db)
@@ -153,7 +156,6 @@ impl LocalDatabase {
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
-            CREATE INDEX IF NOT EXISTS idx_projects_scope ON projects(scope_type, family_id, user_id);
 
             -- Cached Loans
             CREATE TABLE IF NOT EXISTS loans (
@@ -305,7 +307,6 @@ impl LocalDatabase {
                     created_by, created_at, updated_at
                 FROM projects_old;
                 DROP TABLE projects_old;
-                CREATE INDEX IF NOT EXISTS idx_projects_scope ON projects(scope_type, family_id, user_id);
                 "#,
             )?;
         }
@@ -320,6 +321,12 @@ impl LocalDatabase {
                 .conn
                 .execute("ALTER TABLE projects ADD COLUMN target_time TEXT", []);
         }
+
+        // Create scope index only after legacy projects upgrades have ensured `scope_type` & `user_id` exist.
+        self.conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_projects_scope ON projects(scope_type, family_id, user_id)",
+            [],
+        )?;
 
         Ok(())
     }
