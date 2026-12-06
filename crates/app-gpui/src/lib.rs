@@ -113,6 +113,8 @@ pub struct RootView {
     _updater_poll_task: Option<Task<()>>,
     _updater_action_task: Option<Task<()>>,
     _updater_progress_task: Option<Task<()>>,
+    #[cfg(feature = "native")]
+    _updater_cancel_tx: Option<tokio::sync::oneshot::Sender<()>>,
     #[cfg(all(target_os = "android", feature = "native"))]
     _android_ui_task: Option<Task<()>>,
 }
@@ -302,6 +304,8 @@ impl RootView {
             _updater_poll_task: None,
             _updater_action_task: None,
             _updater_progress_task: None,
+            #[cfg(feature = "native")]
+            _updater_cancel_tx: None,
             #[cfg(all(target_os = "android", feature = "native"))]
             _android_ui_task: None,
         };

@@ -33,6 +33,7 @@ fn resolve_theme(explicit: Option<&SemanticTheme>, cx: &App) -> SemanticTheme {
 #[derive(IntoElement)]
 pub struct Alert {
     variant: AlertVariant,
+    accent_bar: bool,
     icon: Option<AppIcon>,
     action: Option<AnyElement>,
     theme: Option<SemanticTheme>,
@@ -50,6 +51,7 @@ impl Alert {
     pub fn new() -> Self {
         Self {
             variant: AlertVariant::Default,
+            accent_bar: true,
             icon: None,
             action: None,
             theme: None,
@@ -60,6 +62,11 @@ impl Alert {
 
     pub fn variant(mut self, variant: AlertVariant) -> Self {
         self.variant = variant;
+        self
+    }
+
+    pub fn accent_bar(mut self, show: bool) -> Self {
+        self.accent_bar = show;
         self
     }
 
@@ -138,16 +145,17 @@ impl RenderOnce for Alert {
             .text_sm()
             .text_color(fg)
             .refine_style(&self.style)
-            // Left 2px accent bar (`after:absolute after:-inset-y-px after:-left-px after:w-0.5`)
-            .child(
-                div()
-                    .absolute()
-                    .top(px(-1.0))
-                    .bottom(px(-1.0))
-                    .left(px(-1.0))
-                    .w(px(2.0))
-                    .bg(stripe),
-            );
+            .cx_when(self.accent_bar, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top(px(-1.0))
+                        .bottom(px(-1.0))
+                        .left(px(-1.0))
+                        .w(px(2.0))
+                        .bg(stripe),
+                )
+            });
 
         if let Some(icon) = self.icon {
             root = root.child(div().pt(px(2.0)).flex_shrink_0().child(app_icon(

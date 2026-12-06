@@ -29,6 +29,12 @@ enum BinaryInstallResult {
     AndroidPermissionRequired,
 }
 
+#[cfg(feature = "native")]
+enum BinaryUpdateOutcome {
+    Completed(Result<BinaryInstallResult, String>),
+    Cancelled,
+}
+
 impl RootView {
     /// Initializes background self-update cleanup, startup check, foreground return
     /// observer, and 5-minute background update polling.
@@ -88,6 +94,25 @@ impl RootView {
         }
     }
 
+    /// Cancels an active optional update download or dismisses the update banner.
+    pub fn cancel_update(&mut self, cx: &mut Context<Self>) {
+        if self.state.updater.status.is_mandatory() {
+            return;
+        }
+
+        #[cfg(feature = "native")]
+        {
+            if let Some(tx) = self._updater_cancel_tx.take() {
+                let _ = tx.send(());
+            }
+            self._updater_action_task = None;
+            self._updater_progress_task = None;
+        }
+
+        self.state.updater.dismiss_current_update();
+        cx.notify();
+    }
+
     /// Queries `/api/v1/releases/latest` and GitHub Releases manifest, silently applies
     /// any hot-reloadable OTA bundle, and surfaces available Android/Windows binary updates.
     pub fn check_for_updates(&mut self, manual: bool, cx: &mut Context<Self>) {
@@ -105,6 +130,10 @@ impl RootView {
         {
             if self.state.updater.status.is_busy() {
                 return;
+            }
+
+            if manual {
+                self.state.updater.dismissed_release = None;
             }
 
             self.state.updater.status = UpdateStatus::Checking;
@@ -182,21 +211,35 @@ impl RootView {
                                     &rel.version_name,
                                 )
                             {
-                                let notes =
-                                    if locale == Locale::Rw && !rel.release_notes_rw.is_empty() {
+                                let suppressed_by_dismiss = !manual
+                                    && !rel.is_mandatory
+                                    && this
+                                        .state
+                                        .updater
+                                        .is_release_dismissed(&rel.version_name, rel.build_number);
+
+                                this.state.updater.pending_release = Some(rel.clone());
+                                if suppressed_by_dismiss {
+                                    if matches!(this.state.updater.status, UpdateStatus::Checking) {
+                                        this.state.updater.status = UpdateStatus::Idle;
+                                    }
+                                } else {
+                                    let notes = if locale == Locale::Rw
+                                        && !rel.release_notes_rw.is_empty()
+                                    {
                                         rel.release_notes_rw.clone()
                                     } else {
                                         rel.release_notes_en.clone()
                                     };
-                                this.state.updater.status = UpdateStatus::Available {
-                                    version: rel.version_name.clone(),
-                                    build_number: rel.build_number,
-                                    download_url: rel.download_url.clone(),
-                                    sha256_checksum: rel.sha256.clone(),
-                                    is_mandatory: rel.is_mandatory,
-                                    release_notes: notes,
-                                };
-                                this.state.updater.pending_release = Some(rel);
+                                    this.state.updater.status = UpdateStatus::Available {
+                                        version: rel.version_name,
+                                        build_number: rel.build_number,
+                                        download_url: rel.download_url,
+                                        sha256_checksum: rel.sha256,
+                                        is_mandatory: rel.is_mandatory,
+                                        release_notes: notes,
+                                    };
+                                }
                                 if ota_applied {
                                     this.state
                                         .set_toast(t(locale, "updater.ota_applied"), false);
@@ -305,6 +348,9 @@ impl RootView {
             };
             cx.notify();
 
+            let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel::<()>();
+            self._updater_cancel_tx = Some(cancel_tx);
+
             let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<DownloadProgressEvent>();
             let version_for_ui = version.clone();
             self._updater_progress_task = Some(cx.spawn(async move |this, cx| {
@@ -339,78 +385,93 @@ impl RootView {
             let download_url = url.clone();
             let checksum = sha256.clone();
             self._updater_action_task = Some(cx.spawn(async move |this, cx| {
-                let result = api
+                let outcome = api
                     .run(async move {
-                        let tx_prog = tx.clone();
-                        let on_progress = move |p: f32| {
-                            let _ = tx_prog.send(DownloadProgressEvent::Progress(p));
-                        };
-                        let tx_ver = tx.clone();
-                        let on_verifying = move || {
-                            let _ = tx_ver.send(DownloadProgressEvent::Verifying);
-                        };
-                        let tx_inst = tx.clone();
-                        let on_installing = move || {
-                            let _ = tx_inst.send(DownloadProgressEvent::Installing);
-                        };
-
-                        #[cfg(target_os = "windows")]
-                        {
-                            crate::updater::windows::download_and_apply_windows_update(
-                                &download_url,
-                                &checksum,
-                                &on_progress,
-                                &on_verifying,
-                                &on_installing,
-                            )
-                            .await
-                            .map(|_| BinaryInstallResult::Ready)
-                        }
-
-                        #[cfg(target_os = "android")]
-                        {
-                            use crate::updater::android::{
-                                AndroidInstallOutcome, download_and_install_apk, open_external_url,
+                        let download_fut = async move {
+                            let tx_prog = tx.clone();
+                            let on_progress = move |p: f32| {
+                                let _ = tx_prog.send(DownloadProgressEvent::Progress(p));
+                            };
+                            let tx_ver = tx.clone();
+                            let on_verifying = move || {
+                                let _ = tx_ver.send(DownloadProgressEvent::Verifying);
+                            };
+                            let tx_inst = tx.clone();
+                            let on_installing = move || {
+                                let _ = tx_inst.send(DownloadProgressEvent::Installing);
                             };
 
-                            match download_and_install_apk(
-                                &download_url,
-                                &checksum,
-                                &on_progress,
-                                &on_verifying,
-                                &on_installing,
-                            )
-                            .await?
+                            #[cfg(target_os = "windows")]
                             {
-                                AndroidInstallOutcome::Launched => Ok(BinaryInstallResult::Ready),
-                                AndroidInstallOutcome::PermissionRequired => {
-                                    Ok(BinaryInstallResult::AndroidPermissionRequired)
-                                }
-                                AndroidInstallOutcome::ManualRequired => {
-                                    let _ = open_external_url(&download_url);
-                                    Ok(BinaryInstallResult::Ready)
+                                crate::updater::windows::download_and_apply_windows_update(
+                                    &download_url,
+                                    &checksum,
+                                    &on_progress,
+                                    &on_verifying,
+                                    &on_installing,
+                                )
+                                .await
+                                .map(|_| BinaryInstallResult::Ready)
+                            }
+
+                            #[cfg(target_os = "android")]
+                            {
+                                use crate::updater::android::{
+                                    AndroidInstallOutcome, download_and_install_apk,
+                                    open_external_url,
+                                };
+
+                                match download_and_install_apk(
+                                    &download_url,
+                                    &checksum,
+                                    &on_progress,
+                                    &on_verifying,
+                                    &on_installing,
+                                )
+                                .await?
+                                {
+                                    AndroidInstallOutcome::Launched => {
+                                        Ok(BinaryInstallResult::Ready)
+                                    }
+                                    AndroidInstallOutcome::PermissionRequired => {
+                                        Ok(BinaryInstallResult::AndroidPermissionRequired)
+                                    }
+                                    AndroidInstallOutcome::ManualRequired => {
+                                        let _ = open_external_url(&download_url);
+                                        Ok(BinaryInstallResult::Ready)
+                                    }
                                 }
                             }
-                        }
 
-                        #[cfg(not(any(target_os = "windows", target_os = "android")))]
-                        {
-                            let _ = (
-                                download_url,
-                                checksum,
-                                on_progress,
-                                on_verifying,
-                                on_installing,
-                            );
-                            Err("Automatic binary replacement is configured for Windows and Android targets.".to_string())
+                            #[cfg(not(any(target_os = "windows", target_os = "android")))]
+                            {
+                                let _ = (
+                                    download_url,
+                                    checksum,
+                                    on_progress,
+                                    on_verifying,
+                                    on_installing,
+                                );
+                                Err("Automatic binary replacement is configured for Windows and Android targets.".to_string())
+                            }
+                        };
+
+                        tokio::select! {
+                            biased;
+                            _ = cancel_rx => BinaryUpdateOutcome::Cancelled,
+                            res = download_fut => BinaryUpdateOutcome::Completed(res),
                         }
                     })
                     .await;
 
                 let _ = this.update(cx, |this, cx| {
+                    this._updater_cancel_tx = None;
                     let locale = this.state.locale;
-                    match result {
-                        Ok(BinaryInstallResult::Ready) => {
+                    match outcome {
+                        BinaryUpdateOutcome::Cancelled => {
+                            let _ = (build_number, &url, &sha256, &release_notes, locale);
+                        }
+                        BinaryUpdateOutcome::Completed(Ok(BinaryInstallResult::Ready)) => {
                             this.state.updater.status = UpdateStatus::ReadyToRestart {
                                 version: version.clone(),
                                 is_mandatory,
@@ -418,7 +479,9 @@ impl RootView {
                             };
                         }
                         #[cfg(target_os = "android")]
-                        Ok(BinaryInstallResult::AndroidPermissionRequired) => {
+                        BinaryUpdateOutcome::Completed(Ok(
+                            BinaryInstallResult::AndroidPermissionRequired,
+                        )) => {
                             this.state.updater.status = UpdateStatus::Available {
                                 version: version.clone(),
                                 build_number,
@@ -432,7 +495,7 @@ impl RootView {
                                 true,
                             );
                         }
-                        Err(err) => {
+                        BinaryUpdateOutcome::Completed(Err(err)) => {
                             let _ = (build_number, &url, &sha256, &release_notes, locale);
                             this.state.updater.status = UpdateStatus::Failed {
                                 error: err,

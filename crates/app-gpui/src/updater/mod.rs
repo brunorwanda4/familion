@@ -197,6 +197,7 @@ pub struct AppUpdater {
     pub ota_bundle_hash: Option<String>,
     pub last_checked_at: Option<DateTime<Utc>>,
     pub pending_release: Option<ReleaseMetadata>,
+    pub dismissed_release: Option<(String, u32)>,
 }
 
 impl AppUpdater {
@@ -209,7 +210,46 @@ impl AppUpdater {
             ota_bundle_hash: None,
             last_checked_at: None,
             pending_release: None,
+            dismissed_release: None,
         }
+    }
+
+    pub fn is_release_dismissed(&self, version: &str, build_number: u32) -> bool {
+        self.dismissed_release
+            .as_ref()
+            .is_some_and(|(v, b)| v == version && (*b == 0 || *b == build_number))
+    }
+
+    pub fn dismiss_current_update(&mut self) {
+        if self.status.is_mandatory() {
+            return;
+        }
+        let dismissed = match &self.status {
+            UpdateStatus::Available {
+                version,
+                build_number,
+                ..
+            } => Some((version.clone(), *build_number)),
+            UpdateStatus::Downloading { version, .. }
+            | UpdateStatus::ReadyToRestart { version, .. } => {
+                let build = self
+                    .pending_release
+                    .as_ref()
+                    .filter(|r| r.version_name == *version)
+                    .map(|r| r.build_number)
+                    .unwrap_or(0);
+                Some((version.clone(), build))
+            }
+            UpdateStatus::Failed { .. } => self
+                .pending_release
+                .as_ref()
+                .map(|r| (r.version_name.clone(), r.build_number)),
+            _ => None,
+        };
+        if let Some(rel) = dismissed {
+            self.dismissed_release = Some(rel);
+        }
+        self.status = UpdateStatus::Idle;
     }
 
     /// Reacts to real-time broadcast events from the Actix-web WebSocket hub.
@@ -229,6 +269,14 @@ impl AppUpdater {
                 "Realtime update broadcast received"
             );
             if !platform.eq_ignore_ascii_case("OTA") {
+                if !*is_mandatory
+                    && self
+                        .dismissed_release
+                        .as_ref()
+                        .is_some_and(|(v, _)| v == version)
+                {
+                    return;
+                }
                 self.status = UpdateStatus::Available {
                     version: version.clone(),
                     build_number: self.current_build.saturating_add(1),

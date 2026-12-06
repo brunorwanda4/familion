@@ -181,6 +181,61 @@ fn test_static_manifest_to_latest_response_and_outcome_selection() {
     assert!(chosen.ota_bundle_url.is_some());
 }
 
+#[test]
+fn test_dismiss_optional_update_suppresses_same_version_until_newer() {
+    use umuryango_core_domain::realtime::RealtimeEvent;
+
+    use super::{AppUpdater, UpdateStatus};
+
+    let mut updater = AppUpdater::new("0.1.0");
+    updater.status = UpdateStatus::Available {
+        version: "0.1.2".to_string(),
+        build_number: 2,
+        download_url: "https://example.com/familion.exe".to_string(),
+        sha256_checksum: "abc".to_string(),
+        is_mandatory: false,
+        release_notes: String::new(),
+    };
+
+    updater.dismiss_current_update();
+    assert!(matches!(updater.status, UpdateStatus::Idle));
+    assert!(updater.is_release_dismissed("0.1.2", 2));
+    assert!(!updater.is_release_dismissed("0.1.3", 3));
+
+    updater.handle_realtime_event(&RealtimeEvent::AppUpdateAvailable {
+        version: "0.1.2".to_string(),
+        platform: "ALL".to_string(),
+        is_mandatory: false,
+    });
+    assert!(matches!(updater.status, UpdateStatus::Idle));
+
+    updater.handle_realtime_event(&RealtimeEvent::AppUpdateAvailable {
+        version: "0.1.3".to_string(),
+        platform: "ALL".to_string(),
+        is_mandatory: false,
+    });
+    assert!(matches!(updater.status, UpdateStatus::Available { .. }));
+}
+
+#[test]
+fn test_dismiss_does_not_clear_mandatory_update() {
+    use super::{AppUpdater, UpdateStatus};
+
+    let mut updater = AppUpdater::new("0.1.0");
+    updater.status = UpdateStatus::Available {
+        version: "0.2.0".to_string(),
+        build_number: 5,
+        download_url: "https://example.com/familion.exe".to_string(),
+        sha256_checksum: "abc".to_string(),
+        is_mandatory: true,
+        release_notes: String::new(),
+    };
+
+    updater.dismiss_current_update();
+    assert!(matches!(updater.status, UpdateStatus::Available { .. }));
+    assert!(updater.dismissed_release.is_none());
+}
+
 #[cfg(target_os = "windows")]
 #[test]
 fn test_windows_cleanup_old_executables_and_staged_swap() {

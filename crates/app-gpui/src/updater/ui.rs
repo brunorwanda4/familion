@@ -14,6 +14,22 @@ use crate::theme::SemanticTheme;
 
 use super::UpdateStatus;
 
+fn banner_cancel_button(
+    locale: Locale,
+    theme: &SemanticTheme,
+    cx: &Context<RootView>,
+) -> Button {
+    Button::new("updater-banner-cancel-btn")
+        .variant(ButtonVariant::Outline)
+        .size(ButtonSize::Xs)
+        .icon_start(AppIcon::Close)
+        .label(t(locale, "common.cancel"))
+        .theme(theme)
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.cancel_update(cx);
+        }))
+}
+
 pub struct UpdateBanner;
 
 impl UpdateBanner {
@@ -42,19 +58,22 @@ impl UpdateBanner {
                     div().id(id).w_full().child(
                         Alert::new()
                             .variant(AlertVariant::Default)
+                            .accent_bar(false)
                             .icon(AppIcon::UpdateAvailable)
                             .action(
-                                AlertAction::new().child(
-                                    Button::new("updater-banner-install-btn")
-                                        .variant(ButtonVariant::Default)
-                                        .size(ButtonSize::Xs)
-                                        .icon_start(AppIcon::Download)
-                                        .label(install_lbl)
-                                        .theme(theme)
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.start_binary_update(cx);
-                                        })),
-                                ),
+                                AlertAction::new()
+                                    .child(banner_cancel_button(locale, theme, cx))
+                                    .child(
+                                        Button::new("updater-banner-install-btn")
+                                            .variant(ButtonVariant::Default)
+                                            .size(ButtonSize::Xs)
+                                            .icon_start(AppIcon::Download)
+                                            .label(install_lbl)
+                                            .theme(theme)
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.start_binary_update(cx);
+                                            })),
+                                    ),
                             )
                             .theme(theme)
                             .child(AlertTitle::new(title)),
@@ -73,7 +92,9 @@ impl UpdateBanner {
                 Some(
                     div().id(id).w_full().child(
                         Alert::new()
+                            .accent_bar(false)
                             .icon(AppIcon::SyncPending)
+                            .action(AlertAction::new().child(banner_cancel_button(locale, theme, cx)))
                             .theme(theme)
                             .child(AlertTitle::new(msg))
                             .child(
@@ -87,6 +108,7 @@ impl UpdateBanner {
             UpdateStatus::Verifying { .. } => Some(
                 div().id(id).w_full().child(
                     Alert::new()
+                        .accent_bar(false)
                         .icon(AppIcon::SyncPending)
                         .theme(theme)
                         .child(AlertTitle::new(t(locale, "updater.verifying_checksum"))),
@@ -95,6 +117,7 @@ impl UpdateBanner {
             UpdateStatus::Installing { .. } => Some(
                 div().id(id).w_full().child(
                     Alert::new()
+                        .accent_bar(false)
                         .icon(AppIcon::SyncPending)
                         .theme(theme)
                         .child(AlertTitle::new(t(locale, "updater.installing_update"))),
@@ -120,17 +143,19 @@ impl UpdateBanner {
                 };
 
                 let action = if *is_android {
-                    AlertAction::new().child(
-                        Button::new("updater-banner-android-install-btn")
-                            .variant(ButtonVariant::Default)
-                            .size(ButtonSize::Xs)
-                            .icon_start(AppIcon::Download)
-                            .label(t(locale, "updater.install_now"))
-                            .theme(theme)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.start_binary_update(cx);
-                            })),
-                    )
+                    AlertAction::new()
+                        .child(banner_cancel_button(locale, theme, cx))
+                        .child(
+                            Button::new("updater-banner-android-install-btn")
+                                .variant(ButtonVariant::Default)
+                                .size(ButtonSize::Xs)
+                                .icon_start(AppIcon::Download)
+                                .label(t(locale, "updater.install_now"))
+                                .theme(theme)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.start_binary_update(cx);
+                                })),
+                        )
                 } else {
                     AlertAction::new().child(
                         Badge::new(t(locale, "updater.restart_now"))
@@ -144,6 +169,7 @@ impl UpdateBanner {
                 Some(
                     div().id(id).w_full().child(
                         Alert::new()
+                            .accent_bar(false)
                             .icon(AppIcon::Check)
                             .action(action)
                             .theme(theme)
@@ -161,18 +187,21 @@ impl UpdateBanner {
                     div().id(id).w_full().child(
                         Alert::new()
                             .destructive()
+                            .accent_bar(false)
                             .icon(AppIcon::Error)
                             .action(
-                                AlertAction::new().child(
-                                    Button::new("updater-banner-retry-btn")
-                                        .variant(ButtonVariant::Outline)
-                                        .size(ButtonSize::Xs)
-                                        .label(t(locale, "updater.retry"))
-                                        .theme(theme)
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.check_for_updates(true, cx);
-                                        })),
-                                ),
+                                AlertAction::new()
+                                    .child(banner_cancel_button(locale, theme, cx))
+                                    .child(
+                                        Button::new("updater-banner-retry-btn")
+                                            .variant(ButtonVariant::Outline)
+                                            .size(ButtonSize::Xs)
+                                            .label(t(locale, "updater.retry"))
+                                            .theme(theme)
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.check_for_updates(true, cx);
+                                            })),
+                                    ),
                             )
                             .theme(theme)
                             .child(
