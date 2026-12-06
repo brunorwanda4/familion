@@ -3,11 +3,15 @@ use std::sync::{Arc, Mutex};
 
 use gpui::{App, AppContext, Application, WindowAppearance, WindowOptions};
 use gpui_mobile::android::jni as mobile_jni;
-use jni::objects::{JObject, JString, JValue};
+use jni::objects::{JClass, JObject, JString, JValue};
 use jni::{JNIEnv, JavaVM};
 use log::{error, info, warn};
 use umuryango_app::RootView;
 use umuryango_app::assets::AppAssets;
+use umuryango_app::auth_android::{
+    AndroidGoogleAuthBridge, AndroidGoogleAuthOutcome, complete_android_google_sign_in,
+    register_android_google_auth_bridge,
+};
 use umuryango_app::db_facade::LocalDatabase;
 use umuryango_app::http_client::ReqwestHttpClient;
 use umuryango_app::safe_area::SafeAreaInsets;
@@ -106,6 +110,73 @@ impl AndroidUpdateBridge for AndroidPlatformBridge {
     }
 }
 
+impl AndroidGoogleAuthBridge for AndroidPlatformBridge {
+    fn launch_google_sign_in(&self, web_client_id: &str) -> Result<(), String> {
+        let client_id = web_client_id.to_owned();
+        self.with_env(|env, activity| {
+            let jclient_id = env.new_string(client_id)?;
+            env.call_method(
+                activity,
+                "launchGoogleSignIn",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&jclient_id)],
+            )?;
+            Ok(())
+        })
+    }
+}
+
+fn jni_string_to_rust(mut env: JNIEnv<'_>, input: JString<'_>) -> String {
+    if input.is_null() {
+        return String::new();
+    }
+    env.get_string(&input).map(Into::into).unwrap_or_default()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn Java_dev_gpui_mobile_GoogleAuthBridge_nativeOnGoogleSignInSuccess(
+    env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    id_token: JString<'_>,
+) {
+    let token = jni_string_to_rust(env, id_token);
+    if token.trim().is_empty() {
+        complete_android_google_sign_in(AndroidGoogleAuthOutcome::Error(
+            "Empty Google ID token".to_string(),
+        ));
+    } else {
+        complete_android_google_sign_in(AndroidGoogleAuthOutcome::Success { id_token: token });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn Java_dev_gpui_mobile_GoogleAuthBridge_nativeOnGoogleSignInCancelled(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+) {
+    complete_android_google_sign_in(AndroidGoogleAuthOutcome::Cancelled);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn Java_dev_gpui_mobile_GoogleAuthBridge_nativeOnGoogleSignInNoAccount(
+    env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    message: JString<'_>,
+) {
+    let msg = jni_string_to_rust(env, message);
+    complete_android_google_sign_in(AndroidGoogleAuthOutcome::NoAccount(msg));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn Java_dev_gpui_mobile_GoogleAuthBridge_nativeOnGoogleSignInError(
+    env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    message: JString<'_>,
+) {
+    let msg = jni_string_to_rust(env, message);
+    complete_android_google_sign_in(AndroidGoogleAuthOutcome::Error(msg));
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn Java_dev_gpui_mobile_GpuiActivity_nativeSetInsets(
     _env: *mut std::ffi::c_void,
@@ -194,6 +265,10 @@ pub extern "C" fn android_main(app: android_activity::AndroidApp) {
     let bridge = Arc::new(AndroidPlatformBridge { app: app.clone() });
     if !register_android_update_bridge(Arc::clone(&bridge) as Arc<dyn AndroidUpdateBridge>) {
         warn!("Android update bridge was already registered");
+    }
+    if !register_android_google_auth_bridge(Arc::clone(&bridge) as Arc<dyn AndroidGoogleAuthBridge>)
+    {
+        warn!("Android Google Auth bridge was already registered");
     }
     let contrast_bridge = Arc::clone(&bridge);
     umuryango_app::safe_area::platform::register_system_bars_contrast_handler(Arc::new(

@@ -46,6 +46,18 @@ pub struct GoogleStartResponse {
     pub state: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GoogleMobileAuthRequest {
+    pub id_token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferred_locale: Option<Locale>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GoogleMobileConfigResponse {
+    pub web_client_id: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct GoogleProfilePrefill {
     pub full_name: String,
@@ -154,6 +166,41 @@ impl ApiClient {
         }
         Ok(parsed)
     }
+
+    pub async fn get_google_mobile_config(
+        &self,
+    ) -> Result<GoogleMobileConfigResponse, ApiClientError> {
+        let url = format!("{}{}", self.base_url, ApiEndpoints::GOOGLE_MOBILE_CONFIG);
+        let resp = self
+            .http
+            .get(&url)
+            .headers(self.build_headers(None).await)
+            .send()
+            .await?;
+        Self::handle_response(resp).await
+    }
+
+    pub async fn google_mobile_auth(
+        &self,
+        id_token: &str,
+        preferred_locale: Option<Locale>,
+    ) -> Result<AuthResponse, ApiClientError> {
+        let url = format!("{}{}", self.base_url, ApiEndpoints::GOOGLE_MOBILE);
+        let req = GoogleMobileAuthRequest {
+            id_token: id_token.to_string(),
+            preferred_locale,
+        };
+        let resp = self
+            .http
+            .post(&url)
+            .headers(self.build_headers(None).await)
+            .json(&req)
+            .send()
+            .await?;
+        let parsed = Self::handle_response::<AuthResponse>(resp).await?;
+        self.set_token(Some(parsed.token.clone())).await;
+        Ok(parsed)
+    }
 }
 
 #[cfg(test)]
@@ -178,6 +225,23 @@ mod tests {
             serde_json::from_str(r#"{"auth_url":"https://accounts.google.com","state":"abc"}"#)
                 .expect("deserialize google_start");
         assert_eq!(start_resp.state, "abc");
+
+        let mobile_req = serde_json::to_value(&GoogleMobileAuthRequest {
+            id_token: "eyJhbGciOiJSUzI1NiJ9.payload.sig".to_string(),
+            preferred_locale: Some(Locale::Rw),
+        })
+        .expect("serialize google mobile auth request");
+        assert_eq!(mobile_req["id_token"], "eyJhbGciOiJSUzI1NiJ9.payload.sig");
+        assert_eq!(mobile_req["preferred_locale"], "rw");
+
+        let mobile_cfg: GoogleMobileConfigResponse = serde_json::from_str(
+            r#"{"web_client_id":"399841432122-abc.apps.googleusercontent.com"}"#,
+        )
+        .expect("deserialize google mobile config");
+        assert_eq!(
+            mobile_cfg.web_client_id,
+            "399841432122-abc.apps.googleusercontent.com"
+        );
 
         let poll_resp: GooglePollResponse =
             serde_json::from_str(r#"{"status":"pending"}"#).expect("deserialize google_poll");

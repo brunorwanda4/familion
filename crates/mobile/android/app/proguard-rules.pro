@@ -3,6 +3,7 @@
 -keep class dev.gpui.mobile.GpuiInputActivity { *; }
 -keep class dev.gpui.mobile.GpuiInputActivity$* { *; }
 -keep class dev.gpui.mobile.GpuiHelper { *; }
+-keep class dev.gpui.mobile.GoogleAuthBridge { *; }
 -keep class dev.gpui.mobile.MainActivity { *; }
 -keep class dev.gpui.mobile.MainActivity$* { *; }
 -keep class androidx.core.content.FileProvider { public static android.net.Uri getUriForFile(android.content.Context, java.lang.String, java.io.File); }

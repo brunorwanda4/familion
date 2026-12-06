@@ -138,6 +138,7 @@ jobs:
       FAMILION_BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
       FAMILION_API_URL: ${{ secrets.FAMILION_API_URL || secrets.UMURYANGO_API_URL }}
       FAMILION_RELEASE_MANIFEST_URL: ${{ vars.FAMILION_RELEASE_MANIFEST_URL || secrets.FAMILION_RELEASE_MANIFEST_URL }}
+      GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || secrets.GOOGLE_WEB_CLIENT_ID || secrets.GOOGLE_CLIENT_ID }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

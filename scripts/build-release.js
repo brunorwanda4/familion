@@ -206,6 +206,22 @@ function resolveReleaseBuildConfig() {
     delete cargoEnv.UMURYANGO_API_URL;
   }
 
+  const resolvedGoogleWebClientId =
+    explicitShellEnv("GOOGLE_WEB_CLIENT_ID") ||
+    explicitShellEnv("FAMILION_GOOGLE_WEB_CLIENT_ID") ||
+    explicitShellEnv("GOOGLE_CLIENT_ID") ||
+    nonEmpty(envFileVars.GOOGLE_WEB_CLIENT_ID) ||
+    nonEmpty(envFileVars.FAMILION_GOOGLE_WEB_CLIENT_ID) ||
+    nonEmpty(envFileVars.GOOGLE_CLIENT_ID);
+
+  if (resolvedGoogleWebClientId) {
+    cargoEnv.GOOGLE_WEB_CLIENT_ID = resolvedGoogleWebClientId;
+    cargoEnv.FAMILION_GOOGLE_WEB_CLIENT_ID = resolvedGoogleWebClientId;
+  } else {
+    delete cargoEnv.GOOGLE_WEB_CLIENT_ID;
+    delete cargoEnv.FAMILION_GOOGLE_WEB_CLIENT_ID;
+  }
+
   for (const key of [
     "FAMILION_RELEASE_MANIFEST_URL",
     "FAMILION_BUILD_NUMBER",
@@ -246,6 +262,9 @@ function resolveReleaseBuildConfig() {
     console.warn(
       "  WARNING: No API URL configured (set PUBLIC_BASE_URL in .env.production or FAMILION_API_URL); app will default to http://127.0.0.1:4433",
     );
+  }
+  if (resolvedGoogleWebClientId) {
+    console.log("  GOOGLE_WEB_CLIENT_ID: (configured)");
   }
 
   return { cargoEnv, androidSigningOverrides };

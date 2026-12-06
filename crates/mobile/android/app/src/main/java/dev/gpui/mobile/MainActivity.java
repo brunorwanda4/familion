@@ -155,6 +155,10 @@ public class MainActivity extends GpuiActivity implements LifecycleOwner, OnBack
         runOnUiThread(() -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))));
     }
 
+    public void launchGoogleSignIn(String webClientId) {
+        GoogleAuthBridge.signIn(this, webClientId);
+    }
+
     @Override
     protected void onStop() {
         mLifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP);

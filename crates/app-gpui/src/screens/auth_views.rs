@@ -37,7 +37,12 @@ pub(crate) fn render_welcome_view(
         BrandMark::TextLogoBlack
     };
     let google_label = if state.google_oauth_pending {
-        umuryango_i18n::t(state.locale, "auth.google_auth_opening")
+        let key = if cfg!(target_os = "android") {
+            "auth.google_auth_signing_in"
+        } else {
+            "auth.google_auth_opening"
+        };
+        umuryango_i18n::t(state.locale, key)
     } else {
         umuryango_i18n::t(state.locale, "auth.continue_with_google")
     };

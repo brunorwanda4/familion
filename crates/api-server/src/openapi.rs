@@ -6,6 +6,7 @@ use utoipa::{
 use crate::error::LocalizedErrorResponse;
 use crate::handlers::{
     auth::{self, AuthResponse, LoginPayload, RegisterPayload, UpdateLocalePayload},
+    auth_google_mobile::{self, GoogleMobileAuthPayload, GoogleMobileConfigResponse},
     auth_oauth::{
         self, CheckPhonePayload, CheckPhoneResponse, GooglePollResponse, GoogleStartPayload,
         GoogleStartResponse,
@@ -97,6 +98,8 @@ impl Modify for SecurityAddon {
         auth_oauth::google_start,
         auth_oauth::google_callback,
         auth_oauth::google_poll,
+        auth_google_mobile::google_mobile_config,
+        auth_google_mobile::google_mobile_auth,
         families::list_families,
         families::list_family_members,
         families::invite_member_by_phone,
@@ -184,6 +187,8 @@ impl Modify for SecurityAddon {
             GoogleStartResponse,
             GoogleProfilePrefill,
             GooglePollResponse,
+            GoogleMobileConfigResponse,
+            GoogleMobileAuthPayload,
             AuthResponse,
             CreateFamilyRequest,
             CreateFamilyResponse,

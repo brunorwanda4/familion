@@ -1,6 +1,6 @@
 //! Welcome phone lookup, step-by-step registration navigation, and Google OAuth 2.0 actions for `RootView`.
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
 use std::time::Duration;
 
 use chrono::{Datelike, NaiveDate, Utc};
@@ -315,7 +315,13 @@ impl RootView {
         }
         let locale = self.state.locale;
 
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(target_os = "android")]
+        {
+            self.handle_google_auth_android(locale, cx);
+            return;
+        }
+
+        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
         {
             self.state.is_busy = true;
             self.state.google_oauth_pending = true;
@@ -499,6 +505,129 @@ impl RootView {
                 .set_toast(umuryango_i18n::t(locale, "errors.network_offline"), true);
             cx.notify();
         }
+    }
+
+    #[cfg(target_os = "android")]
+    fn handle_google_auth_android(
+        &mut self,
+        locale: umuryango_i18n::Locale,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::auth_android::{
+            AndroidGoogleAuthOutcome, outcome_error_message_key, resolve_web_client_id,
+            sign_in_with_google,
+        };
+
+        self.state.is_busy = true;
+        self.state.google_oauth_pending = true;
+        self.state.set_toast(
+            umuryango_i18n::t(locale, "auth.google_auth_signing_in"),
+            false,
+        );
+        cx.notify();
+
+        let api = self.api.clone();
+        let compile_time_client_id = resolve_web_client_id(None);
+
+        cx.spawn(async move |this, cx| {
+            let web_client_id = match compile_time_client_id {
+                Some(id) => id,
+                None => {
+                    let client = api.client.clone();
+                    let cfg_res = api
+                        .run(async move {
+                            client.set_locale(locale).await;
+                            client.get_google_mobile_config().await
+                        })
+                        .await;
+                    match cfg_res {
+                        Ok(cfg) if !cfg.web_client_id.trim().is_empty() => cfg.web_client_id,
+                        Ok(_) => {
+                            let _ = this.update(cx, |this, cx| {
+                                this.state.is_busy = false;
+                                this.state.google_oauth_pending = false;
+                                this.state.set_toast(
+                                    umuryango_i18n::t(locale, "auth.google_auth_not_configured"),
+                                    true,
+                                );
+                                cx.notify();
+                            });
+                            return;
+                        }
+                        Err(err) => {
+                            let _ = this.update(cx, |this, cx| {
+                                this.state.is_busy = false;
+                                this.state.google_oauth_pending = false;
+                                let msg = match &err {
+                                    umuryango_api_client::ApiClientError::ServerError {
+                                        status: 409,
+                                        ..
+                                    } => {
+                                        umuryango_i18n::t(locale, "auth.google_auth_not_configured")
+                                    }
+                                    _ => err.user_message(locale),
+                                };
+                                this.state.set_toast(msg, true);
+                                cx.notify();
+                            });
+                            return;
+                        }
+                    }
+                }
+            };
+
+            let outcome = sign_in_with_google(&web_client_id).await;
+            let id_token = match outcome {
+                AndroidGoogleAuthOutcome::Success { id_token } => id_token,
+                other => {
+                    let is_err = !matches!(other, AndroidGoogleAuthOutcome::Cancelled);
+                    let key =
+                        outcome_error_message_key(&other).unwrap_or("auth.google_auth_failed");
+                    let _ = this.update(cx, |this, cx| {
+                        this.state.is_busy = false;
+                        this.state.google_oauth_pending = false;
+                        this.state.set_toast(umuryango_i18n::t(locale, key), is_err);
+                        cx.notify();
+                    });
+                    return;
+                }
+            };
+
+            let client = api.client.clone();
+            let auth_res = api
+                .run(async move {
+                    client.set_locale(locale).await;
+                    client.google_mobile_auth(&id_token, Some(locale)).await
+                })
+                .await;
+
+            let _ = this.update(cx, |this, cx| {
+                this.state.is_busy = false;
+                this.state.google_oauth_pending = false;
+                match auth_res {
+                    Ok(auth) => {
+                        let is_new_account = auth.is_new_account;
+                        this.apply_auth_response(auth, String::new(), is_new_account, cx);
+                    }
+                    Err(err) => {
+                        let msg = match &err {
+                            umuryango_api_client::ApiClientError::ServerError {
+                                status: 409,
+                                ..
+                            } => umuryango_i18n::t(locale, "auth.google_auth_not_configured"),
+                            umuryango_api_client::ApiClientError::ServerError {
+                                status: 401,
+                                ..
+                            } => umuryango_i18n::t(locale, "auth.google_auth_invalid_token"),
+                            _ => err.user_message(locale),
+                        };
+                        this.state.set_toast(msg, true);
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
     }
 }
 

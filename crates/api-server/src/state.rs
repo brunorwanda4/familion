@@ -3,6 +3,7 @@ use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::sync::Arc;
+use tokio::sync::RwLock;
 use umuryango_core_domain::models::User;
 use umuryango_i18n::Locale;
 use utoipa::ToSchema;
@@ -39,6 +40,20 @@ impl GoogleOAuthConfig {
             redirect_uri,
         })
     }
+}
+
+pub fn resolve_google_web_client_id_from_env() -> Option<String> {
+    std::env::var("GOOGLE_WEB_CLIENT_ID")
+        .ok()
+        .or_else(|| std::env::var("GOOGLE_CLIENT_ID").ok())
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
+#[derive(Debug, Clone)]
+pub struct CachedGoogleJwks {
+    pub keys: jsonwebtoken::jwk::JwkSet,
+    pub fetched_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
@@ -81,6 +96,8 @@ pub struct AppState {
     pub public_web_url: String,
     pub family_hub: Arc<FamilyHub>,
     pub google_oauth: Option<GoogleOAuthConfig>,
+    pub google_web_client_id: Option<String>,
+    pub google_jwks_cache: Arc<RwLock<Option<CachedGoogleJwks>>>,
     pub google_oauth_sessions: Arc<DashMap<String, GoogleOAuthSessionEntry>>,
     pub http_client: reqwest::Client,
 }
@@ -102,6 +119,8 @@ impl AppState {
             public_web_url,
             family_hub,
             google_oauth: GoogleOAuthConfig::from_env(),
+            google_web_client_id: resolve_google_web_client_id_from_env(),
+            google_jwks_cache: Arc::new(RwLock::new(None)),
             google_oauth_sessions: Arc::new(DashMap::new()),
             http_client: reqwest::Client::new(),
         }
@@ -110,5 +129,25 @@ impl AppState {
     pub fn with_google_oauth(mut self, config: Option<GoogleOAuthConfig>) -> Self {
         self.google_oauth = config;
         self
+    }
+
+    pub fn with_google_web_client_id(mut self, client_id: Option<String>) -> Self {
+        self.google_web_client_id = client_id
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        self
+    }
+
+    pub fn effective_google_web_client_id(&self) -> Option<&str> {
+        self.google_web_client_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                self.google_oauth
+                    .as_ref()
+                    .map(|cfg| cfg.client_id.trim())
+                    .filter(|s| !s.is_empty())
+            })
     }
 }

@@ -26,6 +26,8 @@ pub struct AuthResponse {
     pub families: Vec<FamilyWithRole>,
     #[serde(default)]
     pub pending_invites: Vec<PendingFamilyInvite>,
+    #[serde(default)]
+    pub is_new_account: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

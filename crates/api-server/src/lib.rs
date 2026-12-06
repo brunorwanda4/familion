@@ -90,6 +90,14 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
                     .route(
                         "/google/poll",
                         web::get().to(handlers::auth_oauth::google_poll),
+                    )
+                    .route(
+                        "/google/mobile/config",
+                        web::get().to(handlers::auth_google_mobile::google_mobile_config),
+                    )
+                    .route(
+                        "/google/mobile",
+                        web::post().to(handlers::auth_google_mobile::google_mobile_auth),
                     ),
             )
             .service(

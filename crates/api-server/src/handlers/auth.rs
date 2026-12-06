@@ -19,6 +19,10 @@ use crate::handlers::auth_oauth::decode_google_signup_token;
 use crate::middleware::{AuthenticatedUser, RequestLocale, create_jwt};
 use crate::state::AppState;
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 pub fn normalize_phone(raw: &str) -> String {
     let trimmed = raw.trim();
     let digits_only: String = trimmed.chars().filter(|c| c.is_ascii_digit()).collect();
@@ -124,6 +128,8 @@ pub struct AuthResponse {
     pub families: Vec<FamilyWithRole>,
     #[serde(default)]
     pub pending_invites: Vec<PendingFamilyInvite>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_new_account: bool,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -289,6 +295,7 @@ pub(crate) async fn load_auth_response_for_user(
         user,
         families,
         pending_invites,
+        is_new_account: false,
     })
 }
 
@@ -588,6 +595,7 @@ pub async fn register(
         user,
         families: Vec::new(),
         pending_invites,
+        is_new_account: true,
     }))
 }
 

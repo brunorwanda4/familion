@@ -136,14 +136,14 @@ pub(crate) struct GoogleUserInfo {
     pub(crate) picture: Option<String>,
 }
 
-fn clean_non_empty(value: Option<&str>) -> Option<String> {
+pub(crate) fn clean_non_empty(value: Option<&str>) -> Option<String> {
     value
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
 }
 
-fn extract_google_display_name(info: &GoogleUserInfo) -> String {
+pub(crate) fn extract_google_display_name(info: &GoogleUserInfo) -> String {
     if let Some(full) = clean_non_empty(info.name.as_deref()) {
         return full;
     }
