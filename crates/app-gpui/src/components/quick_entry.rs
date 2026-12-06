@@ -389,7 +389,7 @@ impl QuickEntryDialog {
                 });
             });
 
-        let title_label = Self::floating_description_label(form.mode, locale);
+        let title_label = Self::floating_title_label(locale);
         let amount_label = to_preset_uppercase(&umuryango_i18n::t(locale, "transactions.amount"));
         let category_label = umuryango_i18n::t(locale, "money_page.col_category");
         let wallet_label = umuryango_i18n::t(locale, "money_page.modal_wallet_label");
@@ -403,8 +403,8 @@ impl QuickEntryDialog {
             .flex()
             .flex_col()
             .gap(px(18.0))
-            // 1. TITLE / DESCRIPTION (FloatingInput)
-            .child(Self::render_floating_description_input(
+            // 1. TITLE (FloatingInput)
+            .child(Self::render_floating_title_input(
                 "quick-entry-description-input",
                 title_label,
                 &inputs.description,
@@ -488,7 +488,7 @@ impl QuickEntryDialog {
             "transactions.destination_wallet",
         ));
         let amount_label = to_preset_uppercase(&umuryango_i18n::t(locale, "transactions.amount"));
-        let desc_label = Self::floating_description_label(form.mode, locale);
+        let title_label = Self::floating_title_label(locale);
         let can_create_wallet = state.can_create_wallet();
 
         div()
@@ -539,9 +539,9 @@ impl QuickEntryDialog {
                         MoneyInput::new("quick-entry-handover-amount", &inputs.amount).theme(theme),
                     ),
             )
-            .child(Self::render_floating_description_input(
+            .child(Self::render_floating_title_input(
                 "quick-entry-handover-desc",
-                desc_label,
+                title_label,
                 &inputs.description,
                 theme,
             ))
@@ -718,17 +718,11 @@ impl QuickEntryDialog {
             .child(label)
     }
 
-    pub fn floating_description_label(mode: QuickEntryMode, locale: Locale) -> String {
-        let key = match mode {
-            QuickEntryMode::Income => "money_page.modal_income_desc_placeholder",
-            QuickEntryMode::Expense | QuickEntryMode::Handover => {
-                "money_page.modal_expense_desc_placeholder"
-            }
-        };
-        umuryango_i18n::t(locale, key)
+    pub fn floating_title_label(locale: Locale) -> String {
+        umuryango_i18n::t(locale, "money_page.modal_title_label")
     }
 
-    fn render_floating_description_input(
+    fn render_floating_title_input(
         id: &'static str,
         label: String,
         input_state: &gpui_kit::Entity<crate::common::InputState>,
@@ -926,14 +920,14 @@ mod tests {
     }
 
     #[test]
-    fn floating_description_label_matches_mode_and_locale() {
+    fn floating_title_label_uses_modal_title_key() {
         assert_eq!(
-            QuickEntryDialog::floating_description_label(QuickEntryMode::Income, Locale::En),
-            umuryango_i18n::t(Locale::En, "money_page.modal_income_desc_placeholder")
+            QuickEntryDialog::floating_title_label(Locale::En),
+            umuryango_i18n::t(Locale::En, "money_page.modal_title_label")
         );
         assert_eq!(
-            QuickEntryDialog::floating_description_label(QuickEntryMode::Expense, Locale::Rw),
-            umuryango_i18n::t(Locale::Rw, "money_page.modal_expense_desc_placeholder")
+            QuickEntryDialog::floating_title_label(Locale::Rw),
+            umuryango_i18n::t(Locale::Rw, "money_page.modal_title_label")
         );
     }
 }
