@@ -73,33 +73,45 @@ pub(crate) fn is_loopback_url(url: &str) -> bool {
     matches!(host, "127.0.0.1" | "localhost" | "0.0.0.0" | "::1")
 }
 
+/// Normalizes a raw API base URL into `(http_base_url, websocket_url)`.
+pub(crate) fn build_api_urls(raw: Option<&str>) -> (String, String) {
+    let candidate = raw
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("http://127.0.0.1:4433");
+
+    let trimmed = candidate.trim_end_matches('/');
+    let base = trimmed
+        .strip_suffix("/api/v1")
+        .unwrap_or(trimmed)
+        .trim_end_matches('/')
+        .to_string();
+
+    let ws = if let Some(rest) = base.strip_prefix("https://") {
+        format!("wss://{rest}/api/v1/ws")
+    } else if let Some(rest) = base.strip_prefix("http://") {
+        format!("ws://{rest}/api/v1/ws")
+    } else {
+        format!("ws://{base}/api/v1/ws")
+    };
+
+    (base, ws)
+}
+
 /// Resolves the API HTTP and WebSocket URLs from runtime/compile-time env vars or defaults.
 pub fn resolve_api_urls() -> (String, String) {
     let raw = non_empty_env_var("FAMILION_API_URL")
         .or_else(|| non_empty_env_var("UMURYANGO_API_URL"))
         .or_else(|| non_empty_env_var("API_URL"))
         .or_else(|| non_empty_env_var("NEXT_PUBLIC_API_URL"))
+        .or_else(|| non_empty_env_var("PUBLIC_BASE_URL"))
         .or_else(|| non_empty_opt(option_env!("FAMILION_API_URL")))
         .or_else(|| non_empty_opt(option_env!("UMURYANGO_API_URL")))
         .or_else(|| non_empty_opt(option_env!("API_URL")))
         .or_else(|| non_empty_opt(option_env!("NEXT_PUBLIC_API_URL")))
-        .unwrap_or_else(|| "http://127.0.0.1:4433".to_string());
+        .or_else(|| non_empty_opt(option_env!("PUBLIC_BASE_URL")));
 
-    let trimmed = raw.trim().trim_end_matches('/');
-    let base = trimmed
-        .strip_suffix("/api/v1")
-        .unwrap_or(trimmed)
-        .to_string();
-
-    let ws = if let Some(rest) = base.strip_prefix("https://") {
-        format!("wss://{}/api/v1/ws", rest)
-    } else if let Some(rest) = base.strip_prefix("http://") {
-        format!("ws://{}/api/v1/ws", rest)
-    } else {
-        format!("ws://{}/api/v1/ws", base)
-    };
-
-    (base, ws)
+    build_api_urls(raw.as_deref())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -324,5 +336,32 @@ impl ApiBridge {
 
     pub fn base_url(&self) -> String {
         self.base_url.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_api_urls_handles_https_production_origin() {
+        assert_eq!(
+            build_api_urls(Some(" https://familion-api.onrender.com/api/v1/ ")),
+            (
+                "https://familion-api.onrender.com".to_string(),
+                "wss://familion-api.onrender.com/api/v1/ws".to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn build_api_urls_falls_back_to_local_loopback() {
+        assert_eq!(
+            build_api_urls(None),
+            (
+                "http://127.0.0.1:4433".to_string(),
+                "ws://127.0.0.1:4433/api/v1/ws".to_string()
+            )
+        );
     }
 }

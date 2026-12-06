@@ -206,6 +206,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=UMURYANGO_API_URL");
     println!("cargo:rerun-if-env-changed=API_URL");
     println!("cargo:rerun-if-env-changed=NEXT_PUBLIC_API_URL");
+    println!("cargo:rerun-if-env-changed=PUBLIC_BASE_URL");
     println!("cargo:rerun-if-env-changed=FAMILION_RELEASE_MANIFEST_URL");
     println!("cargo:rerun-if-changed=../../.build_number");
     println!("cargo:rerun-if-changed=.build_number");
@@ -248,6 +249,7 @@ fn main() {
     let branding_dir = workspace_root.join("assets/branding");
 
     let _ = fs::create_dir_all(&gpui_icons_dir);
+    let _ = fs::create_dir_all(&mobile_dir);
     let _ = fs::create_dir_all(&web_public_dir);
     let _ = fs::create_dir_all(&branding_dir);
 

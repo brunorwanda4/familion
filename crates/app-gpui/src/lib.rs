@@ -8,6 +8,7 @@ mod actions_modals_offline;
 mod actions_money;
 mod actions_projects;
 mod actions_realtime;
+mod actions_report;
 mod actions_settings;
 mod actions_settings_extra;
 mod actions_updater;
@@ -597,7 +598,7 @@ impl RootView {
             )
             .into_any_element(),
             Screen::Reports => {
-                screens::ReportViewScreen::render("screen-reports", &self.state, theme, cx)
+                screens::ReportViewScreen::render("screen-reports", &self.state, theme, window, cx)
                     .into_any_element()
             }
             Screen::Projects => {

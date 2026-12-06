@@ -80,6 +80,8 @@ impl RootView {
             || self.state.families_menu_open
             || self.state.period_menu_open
             || self.state.money_filter_menu_open
+            || self.state.report_scope_menu_open
+            || self.state.report_share_dialog_open
             || (self.is_mobile_viewport && self.state.sidebar_open)
             || self.state.current_screen == Screen::Terms
             || self.state.current_screen == Screen::Notifications
@@ -115,15 +117,22 @@ impl RootView {
             self.close_modal(cx);
             return;
         }
+        if self.state.report_share_dialog_open {
+            self.state.report_share_dialog_open = false;
+            cx.notify();
+            return;
+        }
         if self.state.user_menu_open
             || self.state.families_menu_open
             || self.state.period_menu_open
             || self.state.money_filter_menu_open
+            || self.state.report_scope_menu_open
         {
             self.state.user_menu_open = false;
             self.state.families_menu_open = false;
             self.state.period_menu_open = false;
             self.state.money_filter_menu_open = false;
+            self.state.report_scope_menu_open = false;
             cx.notify();
             return;
         }
