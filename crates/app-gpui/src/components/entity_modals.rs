@@ -14,7 +14,8 @@ use crate::RootView;
 use crate::common::{
     Alert, AlertDescription, Button, ButtonGroup, ButtonSize, ButtonVariant, DialogContent,
     DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTitle, Field, FloatingInput,
-    InputState, Label, MoneyInput, PhoneInput, Textarea, TextareaState,
+    InputState, Label, MoneyInput, PhoneInput, RadioGroupContainer, RadioGroupItem, Textarea,
+    TextareaState,
 };
 use crate::components::entity_modal_inputs::EntityModalInputs;
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
@@ -412,43 +413,42 @@ impl EntityModalDialog {
         theme: &SemanticTheme,
         cx: &Context<RootView>,
     ) -> impl IntoElement {
-        let options = [
-            (
-                "lent",
-                LoanDirection::Lent,
-                umuryango_i18n::t(locale, "loans.lent_out_title"),
-            ),
-            (
-                "borrowed",
-                LoanDirection::Borrowed,
-                umuryango_i18n::t(locale, "loans.borrowed_title"),
-            ),
-        ];
+        let selected_idx = match selected {
+            LoanDirection::Lent => Some(0usize),
+            LoanDirection::Borrowed => Some(1usize),
+        };
+        let view = cx.entity().clone();
 
         Field::new()
-            .gap(px(6.0))
+            .gap(px(8.0))
             .theme(theme)
             .child(Label::new(umuryango_i18n::t(locale, "loans.direction")).theme(theme))
             .child(
-                ButtonGroup::horizontal()
-                    .w_full()
-                    .children(options.into_iter().map(|(slug, dir, label)| {
-                        let is_sel = selected == dir;
-                        Button::new(format!("modal-loan-dir-{slug}"))
-                            .variant(if is_sel {
-                                ButtonVariant::Default
-                            } else {
-                                ButtonVariant::Outline
-                            })
-                            .size(ButtonSize::Sm)
-                            .label(label)
-                            .flex_1()
-                            .theme(theme)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.state.entity_form.loan_direction = dir;
-                                cx.notify();
-                            }))
-                    })),
+                RadioGroupContainer::new("modal-loan-direction-radio")
+                    .gap(px(10.0))
+                    .selected_index(selected_idx)
+                    .item(
+                        RadioGroupItem::new("modal-loan-dir-lent")
+                            .label(umuryango_i18n::t(locale, "loans.lent_out_title"))
+                            .primary_accent(true),
+                    )
+                    .item(
+                        RadioGroupItem::new("modal-loan-dir-borrowed")
+                            .label(umuryango_i18n::t(locale, "loans.borrowed_title"))
+                            .primary_accent(true),
+                    )
+                    .theme(theme)
+                    .on_change(move |idx, _window, cx| {
+                        let dir = if *idx == 1 {
+                            LoanDirection::Borrowed
+                        } else {
+                            LoanDirection::Lent
+                        };
+                        view.update(cx, |this, cx| {
+                            this.state.entity_form.loan_direction = dir;
+                            cx.notify();
+                        });
+                    }),
             )
     }
 
