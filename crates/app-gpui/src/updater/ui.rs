@@ -119,19 +119,33 @@ impl UpdateBanner {
                     )
                 };
 
+                let action = if *is_android {
+                    AlertAction::new().child(
+                        Button::new("updater-banner-android-install-btn")
+                            .variant(ButtonVariant::Default)
+                            .size(ButtonSize::Xs)
+                            .icon_start(AppIcon::Download)
+                            .label(t(locale, "updater.install_now"))
+                            .theme(theme)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.start_binary_update(cx);
+                            })),
+                    )
+                } else {
+                    AlertAction::new().child(
+                        Badge::new(t(locale, "updater.restart_now"))
+                            .secondary()
+                            .px(px(8.0))
+                            .py(px(3.0))
+                            .theme(theme),
+                    )
+                };
+
                 Some(
                     div().id(id).w_full().child(
                         Alert::new()
                             .icon(AppIcon::Check)
-                            .action(
-                                AlertAction::new().child(
-                                    Badge::new(t(locale, "updater.restart_now"))
-                                        .secondary()
-                                        .px(px(8.0))
-                                        .py(px(3.0))
-                                        .theme(theme),
-                                ),
-                            )
+                            .action(action)
                             .theme(theme)
                             .child(AlertTitle::new(msg)),
                     ),
@@ -235,20 +249,31 @@ impl MandatoryUpdateDialog {
                 is_android,
                 ..
             } => {
-                let msg = if *is_android {
-                    t_args(
+                let (msg, btn) = if *is_android {
+                    let msg = t_args(
                         locale,
                         "updater.tap_to_install_android",
                         &[("version", version.as_str())],
-                    )
+                    );
+                    let btn = Button::new("mandatory-update-android-install-btn")
+                        .variant(ButtonVariant::Default)
+                        .size(ButtonSize::Default)
+                        .icon_start(AppIcon::Download)
+                        .label(t(locale, "updater.install_now"))
+                        .theme(theme)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.start_binary_update(cx);
+                        }));
+                    (msg, Some(btn))
                 } else {
-                    t_args(
+                    let msg = t_args(
                         locale,
                         "updater.restart_to_apply",
                         &[("version", version.as_str())],
-                    )
+                    );
+                    (msg, None)
                 };
-                (msg, Some(100.0), None)
+                (msg, Some(100.0), btn)
             }
             UpdateStatus::Failed { error, .. } => {
                 let msg = t_args(

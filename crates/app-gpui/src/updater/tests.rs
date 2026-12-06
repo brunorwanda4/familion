@@ -92,6 +92,95 @@ fn test_ota_json_hot_reload_updates_i18n_and_rules_in_memory() {
     umuryango_i18n::reload_bundle(Locale::Rw, umuryango_i18n::loader::RW_JSON).expect("restore RW");
 }
 
+#[test]
+fn test_loopback_url_detection() {
+    assert!(crate::api_bridge::is_loopback_url("http://127.0.0.1:4433"));
+    assert!(crate::api_bridge::is_loopback_url(
+        "https://localhost:8080/api/v1"
+    ));
+    assert!(crate::api_bridge::is_loopback_url("http://[::1]:4433"));
+    assert!(crate::api_bridge::is_loopback_url("http://0.0.0.0:4433"));
+    assert!(!crate::api_bridge::is_loopback_url(
+        "https://api.familion.rw"
+    ));
+    assert!(!crate::api_bridge::is_loopback_url(
+        "https://github.com/brunorwanda4/familion"
+    ));
+}
+
+#[cfg(feature = "native")]
+#[test]
+fn test_static_manifest_to_latest_response_and_outcome_selection() {
+    use std::collections::HashMap;
+
+    use super::checker::{
+        ManifestPlatformRelease, StaticReleaseManifest, UpdateCheckOutcome,
+        pick_preferred_update_outcome,
+    };
+
+    let mut platforms = HashMap::new();
+    platforms.insert(
+        "android".to_string(),
+        ManifestPlatformRelease {
+            platform: "android".to_string(),
+            version_name: "0.2.0".to_string(),
+            build_number: 12,
+            sha256: "abc123".to_string(),
+            download_url: "https://example.com/familion-android-arm64.apk".to_string(),
+            is_mandatory: false,
+            release_notes_en: "Android improvements".to_string(),
+            release_notes_rw: "Ibishya kuri Android".to_string(),
+            created_at: Utc::now(),
+        },
+    );
+
+    let manifest = StaticReleaseManifest {
+        version_name: "0.2.0".to_string(),
+        build_number: 12,
+        is_mandatory: true,
+        ota_bundle_url: Some("https://example.com/ota-bundle.json".to_string()),
+        ota_bundle_hash: "ota-hash-2".to_string(),
+        platforms,
+    };
+
+    let resp = manifest.to_latest_response("ANDROID", 10, "0.1.1", Some("ota-hash-1"));
+    assert!(resp.has_binary_update);
+    assert!(resp.has_ota_update);
+    assert_eq!(resp.ota_bundle_hash, "ota-hash-2");
+    let rel = resp.latest_release.as_ref().expect("android release");
+    assert_eq!(rel.build_number, 12);
+    assert!(rel.is_mandatory);
+
+    let up_to_date = manifest.to_latest_response("android", 12, "0.2.0", Some("ota-hash-2"));
+    assert!(!up_to_date.has_binary_update);
+    assert!(!up_to_date.has_ota_update);
+
+    let api_older = manifest
+        .to_latest_response("android", 10, "0.1.1", Some("ota-hash-1"))
+        .latest_release
+        .map(|mut r| {
+            r.build_number = 11;
+            r.version_name = "0.1.9".to_string();
+            super::LatestReleaseResponse {
+                has_binary_update: true,
+                latest_release: Some(r),
+                has_ota_update: false,
+                ota_bundle_hash: String::new(),
+            }
+        })
+        .unwrap();
+
+    let manifest_outcome = UpdateCheckOutcome {
+        release: resp,
+        ota_bundle_url: manifest.ota_bundle_url.clone(),
+    };
+
+    let chosen = pick_preferred_update_outcome(Ok(api_older), Ok(manifest_outcome))
+        .expect("should pick newer manifest");
+    assert_eq!(chosen.release.latest_release.unwrap().build_number, 12);
+    assert!(chosen.ota_bundle_url.is_some());
+}
+
 #[cfg(target_os = "windows")]
 #[test]
 fn test_windows_cleanup_old_executables_and_staged_swap() {

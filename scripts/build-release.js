@@ -66,8 +66,11 @@ function buildWindows() {
 
   runCommand("cargo", ["build", "--release", "-p", "umuryango-app", "--bin", "familion"]);
 
+  const targetRoot = process.env.CARGO_TARGET_DIR
+    ? path.resolve(rootDir, process.env.CARGO_TARGET_DIR)
+    : path.join(rootDir, "target");
   const exeExt = process.platform === "win32" ? ".exe" : "";
-  const sourceBin = path.join(rootDir, "target", "release", `familion${exeExt}`);
+  const sourceBin = path.join(targetRoot, "release", `familion${exeExt}`);
   if (!existsSync(sourceBin)) {
     console.error(`Expected compiled binary not found at: ${sourceBin}`);
     process.exit(1);
@@ -85,6 +88,36 @@ function buildWindows() {
   console.log(`\n[Windows Build Complete]`);
   console.log(`  Binary: ${outBin}`);
   console.log(`  SHA256: ${hash} (${shaPath})`);
+}
+
+function syncAndroidLauncherIcons(androidDir) {
+  const resDir = path.join(androidDir, "app", "src", "main", "res");
+  const densities = ["mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"];
+
+  for (const density of densities) {
+    const srcIcon = path.join(
+      rootDir,
+      "crates",
+      "app-gpui",
+      "assets",
+      "mobile",
+      `mipmap-${density}`,
+      "ic_launcher.png",
+    );
+    if (!existsSync(srcIcon)) continue;
+
+    const dstDir = path.join(resDir, `mipmap-${density}`);
+    mkdirSync(dstDir, { recursive: true });
+    copyFileSync(srcIcon, path.join(dstDir, "ic_launcher.png"));
+    copyFileSync(srcIcon, path.join(dstDir, "ic_launcher_round.png"));
+  }
+
+  const icon256 = path.join(rootDir, "crates", "app-gpui", "assets", "icons", "icon-256.png");
+  if (existsSync(icon256)) {
+    const drawableDir = path.join(resDir, "drawable");
+    mkdirSync(drawableDir, { recursive: true });
+    copyFileSync(icon256, path.join(drawableDir, "ic_launcher_foreground.png"));
+  }
 }
 
 function detectAndroidEnv() {
@@ -169,16 +202,10 @@ function buildAndroid() {
   console.log(`  ANDROID_NDK_HOME: ${ndkPath}`);
   console.log(`  JAVA_HOME:        ${env.JAVA_HOME || "(system default)"}`);
 
-  const jniLibsDir = path.join(
-    rootDir,
-    "crates",
-    "mobile",
-    "android",
-    "app",
-    "src",
-    "main",
-    "jniLibs",
-  );
+  const androidDir = path.join(rootDir, "crates", "mobile", "android");
+  syncAndroidLauncherIcons(androidDir);
+
+  const jniLibsDir = path.join(androidDir, "app", "src", "main", "jniLibs");
 
   runCommand(
     "cargo",
@@ -208,7 +235,6 @@ function buildAndroid() {
     }
   }
 
-  const androidDir = path.join(rootDir, "crates", "mobile", "android");
   const gradlew = process.platform === "win32" ? path.join(androidDir, "gradlew.bat") : "./gradlew";
 
   if (buildAab) {

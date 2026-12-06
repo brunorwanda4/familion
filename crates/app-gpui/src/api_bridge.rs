@@ -43,13 +43,46 @@ pub struct ScopeSnapshot {
     pub pending_sync_count: usize,
 }
 
-/// Resolves the API HTTP and WebSocket URLs from environment variables or defaults.
+fn non_empty_env_var(name: &str) -> Option<String> {
+    std::env::var(name)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn non_empty_opt(val: Option<&'static str>) -> Option<String> {
+    val.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+}
+
+/// Returns `true` when `url` points at a local loopback address (`127.0.0.1` / `localhost` / `::1`).
+pub(crate) fn is_loopback_url(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    let without_scheme = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))
+        .unwrap_or(&lower);
+    let host_port = without_scheme.split('/').next().unwrap_or("");
+    let host = if let Some(bracketed) = host_port.strip_prefix('[') {
+        bracketed.split(']').next().unwrap_or("")
+    } else {
+        host_port.split(':').next().unwrap_or("")
+    };
+    matches!(host, "127.0.0.1" | "localhost" | "0.0.0.0" | "::1")
+}
+
+/// Resolves the API HTTP and WebSocket URLs from runtime/compile-time env vars or defaults.
 pub fn resolve_api_urls() -> (String, String) {
-    let raw = std::env::var("FAMILION_API_URL")
-        .or_else(|_| std::env::var("UMURYANGO_API_URL"))
-        .or_else(|_| std::env::var("API_URL"))
-        .or_else(|_| std::env::var("NEXT_PUBLIC_API_URL"))
-        .unwrap_or_else(|_| "http://127.0.0.1:4433".to_string());
+    let raw = non_empty_env_var("FAMILION_API_URL")
+        .or_else(|| non_empty_env_var("UMURYANGO_API_URL"))
+        .or_else(|| non_empty_env_var("API_URL"))
+        .or_else(|| non_empty_env_var("NEXT_PUBLIC_API_URL"))
+        .or_else(|| non_empty_opt(option_env!("FAMILION_API_URL")))
+        .or_else(|| non_empty_opt(option_env!("UMURYANGO_API_URL")))
+        .or_else(|| non_empty_opt(option_env!("API_URL")))
+        .or_else(|| non_empty_opt(option_env!("NEXT_PUBLIC_API_URL")))
+        .unwrap_or_else(|| "http://127.0.0.1:4433".to_string());
 
     let trimmed = raw.trim().trim_end_matches('/');
     let base = trimmed

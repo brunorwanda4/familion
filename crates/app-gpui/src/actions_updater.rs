@@ -21,6 +21,14 @@ enum DownloadProgressEvent {
     Installing,
 }
 
+#[cfg(feature = "native")]
+#[derive(Debug, Clone, Copy)]
+enum BinaryInstallResult {
+    Ready,
+    #[cfg(target_os = "android")]
+    AndroidPermissionRequired,
+}
+
 impl RootView {
     /// Initializes background self-update cleanup, startup check, foreground return
     /// observer, and 5-minute background update polling.
@@ -80,8 +88,8 @@ impl RootView {
         }
     }
 
-    /// Queries `/api/v1/releases/latest`, silently applies any hot-reloadable OTA bundle,
-    /// and surfaces available Android/Windows binary updates.
+    /// Queries `/api/v1/releases/latest` and GitHub Releases manifest, silently applies
+    /// any hot-reloadable OTA bundle, and surfaces available Android/Windows binary updates.
     pub fn check_for_updates(&mut self, manual: bool, cx: &mut Context<Self>) {
         #[cfg(not(feature = "native"))]
         {
@@ -107,6 +115,7 @@ impl RootView {
             let api_base = self.state.api_base_url.clone();
             let platform = self.state.updater.platform;
             let current_build = self.state.updater.current_build;
+            let current_version = self.state.updater.current_version.clone();
             let current_ota_hash = self.state.updater.ota_bundle_hash.clone();
             let db_opt = self.db.clone();
             let api = self.api.clone();
@@ -114,28 +123,41 @@ impl RootView {
             self._updater_action_task = Some(cx.spawn(async move |this, cx| {
                 let res = api
                     .run(async move {
-                        let latest = crate::updater::checker::fetch_latest_release(
+                        let outcome = crate::updater::checker::fetch_updates_combined(
                             &api_base,
                             platform,
                             current_build,
+                            &current_version,
                             current_ota_hash.as_deref(),
                         )
                         .await?;
 
-                        let ota_result = if latest.has_ota_update {
-                            Some(
-                                crate::updater::checker::fetch_and_apply_ota_bundle(
-                                    &api_base,
-                                    Some(&latest.ota_bundle_hash),
-                                    db_opt.as_ref(),
-                                )
-                                .await,
-                            )
+                        let ota_result = if outcome.release.has_ota_update {
+                            let expected_hash = Some(outcome.release.ota_bundle_hash.as_str());
+                            let res = match outcome.ota_bundle_url.as_deref() {
+                                Some(bundle_url) => {
+                                    crate::updater::checker::fetch_and_apply_ota_bundle_from_url(
+                                        bundle_url,
+                                        expected_hash,
+                                        db_opt.as_ref(),
+                                    )
+                                    .await
+                                }
+                                None => {
+                                    crate::updater::checker::fetch_and_apply_ota_bundle(
+                                        &api_base,
+                                        expected_hash,
+                                        db_opt.as_ref(),
+                                    )
+                                    .await
+                                }
+                            };
+                            Some(res)
                         } else {
                             None
                         };
 
-                        Ok::<_, String>((latest, ota_result))
+                        Ok::<_, String>((outcome.release, ota_result))
                     })
                     .await;
 
@@ -232,27 +254,41 @@ impl RootView {
             let target = match &self.state.updater.status {
                 UpdateStatus::Available {
                     version,
+                    build_number,
                     download_url,
                     sha256_checksum,
                     is_mandatory,
-                    ..
+                    release_notes,
                 } if !download_url.trim().is_empty() => Some((
                     version.clone(),
+                    *build_number,
                     download_url.clone(),
                     sha256_checksum.clone(),
                     *is_mandatory,
+                    release_notes.clone(),
                 )),
-                _ => self.state.updater.pending_release.as_ref().map(|rel| {
-                    (
-                        rel.version_name.clone(),
-                        rel.download_url.clone(),
-                        rel.sha256.clone(),
-                        rel.is_mandatory,
-                    )
-                }),
+                _ => {
+                    let locale = self.state.locale;
+                    self.state.updater.pending_release.as_ref().map(|rel| {
+                        let notes = if locale == Locale::Rw && !rel.release_notes_rw.is_empty() {
+                            rel.release_notes_rw.clone()
+                        } else {
+                            rel.release_notes_en.clone()
+                        };
+                        (
+                            rel.version_name.clone(),
+                            rel.build_number,
+                            rel.download_url.clone(),
+                            rel.sha256.clone(),
+                            rel.is_mandatory,
+                            notes,
+                        )
+                    })
+                }
             };
 
-            let Some((version, url, sha256, is_mandatory)) = target else {
+            let Some((version, build_number, url, sha256, is_mandatory, release_notes)) = target
+            else {
                 self.check_for_updates(true, cx);
                 return;
             };
@@ -300,6 +336,8 @@ impl RootView {
             }));
 
             let api = self.api.clone();
+            let download_url = url.clone();
+            let checksum = sha256.clone();
             self._updater_action_task = Some(cx.spawn(async move |this, cx| {
                 let result = api
                     .run(async move {
@@ -319,47 +357,83 @@ impl RootView {
                         #[cfg(target_os = "windows")]
                         {
                             crate::updater::windows::download_and_apply_windows_update(
-                                &url,
-                                &sha256,
+                                &download_url,
+                                &checksum,
                                 &on_progress,
                                 &on_verifying,
                                 &on_installing,
                             )
                             .await
-                            .map(|_| ())
+                            .map(|_| BinaryInstallResult::Ready)
                         }
 
                         #[cfg(target_os = "android")]
                         {
-                            crate::updater::android::download_and_install_apk(
-                                &url,
-                                &sha256,
+                            use crate::updater::android::{
+                                AndroidInstallOutcome, download_and_install_apk, open_external_url,
+                            };
+
+                            match download_and_install_apk(
+                                &download_url,
+                                &checksum,
                                 &on_progress,
                                 &on_verifying,
                                 &on_installing,
                             )
-                            .await
-                            .map(|_| ())
+                            .await?
+                            {
+                                AndroidInstallOutcome::Launched => Ok(BinaryInstallResult::Ready),
+                                AndroidInstallOutcome::PermissionRequired => {
+                                    Ok(BinaryInstallResult::AndroidPermissionRequired)
+                                }
+                                AndroidInstallOutcome::ManualRequired => {
+                                    let _ = open_external_url(&download_url);
+                                    Ok(BinaryInstallResult::Ready)
+                                }
+                            }
                         }
 
                         #[cfg(not(any(target_os = "windows", target_os = "android")))]
                         {
-                            let _ = (url, sha256, on_progress, on_verifying, on_installing);
+                            let _ = (
+                                download_url,
+                                checksum,
+                                on_progress,
+                                on_verifying,
+                                on_installing,
+                            );
                             Err("Automatic binary replacement is configured for Windows and Android targets.".to_string())
                         }
                     })
                     .await;
 
                 let _ = this.update(cx, |this, cx| {
+                    let locale = this.state.locale;
                     match result {
-                        Ok(()) => {
+                        Ok(BinaryInstallResult::Ready) => {
                             this.state.updater.status = UpdateStatus::ReadyToRestart {
                                 version: version.clone(),
                                 is_mandatory,
                                 is_android: cfg!(target_os = "android"),
                             };
                         }
+                        #[cfg(target_os = "android")]
+                        Ok(BinaryInstallResult::AndroidPermissionRequired) => {
+                            this.state.updater.status = UpdateStatus::Available {
+                                version: version.clone(),
+                                build_number,
+                                download_url: url.clone(),
+                                sha256_checksum: sha256.clone(),
+                                is_mandatory,
+                                release_notes: release_notes.clone(),
+                            };
+                            this.state.set_toast(
+                                t(locale, "updater.android_permission_required"),
+                                true,
+                            );
+                        }
                         Err(err) => {
+                            let _ = (build_number, &url, &sha256, &release_notes, locale);
                             this.state.updater.status = UpdateStatus::Failed {
                                 error: err,
                                 is_mandatory,

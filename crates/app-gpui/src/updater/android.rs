@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 
 use jni::JavaVM;
 use jni::objects::{JObject, JString, JValue};
@@ -11,7 +12,37 @@ const APK_MIME_TYPE: &str = "application/vnd.android.package-archive";
 const FLAG_GRANT_READ_URI_PERMISSION: i32 = 0x0000_0001;
 const FLAG_ACTIVITY_NEW_TASK: i32 = 0x1000_0000;
 
-fn resolve_android_cache_dir() -> Result<PathBuf, String> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AndroidInstallOutcome {
+    Launched,
+    PermissionRequired,
+    ManualRequired,
+}
+
+pub trait AndroidUpdateBridge: Send + Sync {
+    fn update_cache_dir(&self) -> Result<PathBuf, String>;
+    fn install_apk(&self, apk_path: &Path) -> Result<AndroidInstallOutcome, String>;
+    fn open_external_url(&self, url: &str) -> Result<(), String>;
+}
+
+static ANDROID_UPDATE_BRIDGE: OnceLock<Arc<dyn AndroidUpdateBridge>> = OnceLock::new();
+
+pub fn register_android_update_bridge(bridge: Arc<dyn AndroidUpdateBridge>) -> bool {
+    ANDROID_UPDATE_BRIDGE.set(bridge).is_ok()
+}
+
+pub fn open_external_url(url: &str) -> Result<(), String> {
+    if let Some(bridge) = ANDROID_UPDATE_BRIDGE.get() {
+        return bridge.open_external_url(url);
+    }
+    Err("Android update bridge is unavailable".to_string())
+}
+
+fn resolve_android_update_dir() -> Result<PathBuf, String> {
+    if let Some(bridge) = ANDROID_UPDATE_BRIDGE.get() {
+        return bridge.update_cache_dir();
+    }
+
     let ctx = ndk_context::android_context();
     let vm_ptr = ctx.vm();
     let activity_ptr = ctx.context();
@@ -48,10 +79,14 @@ fn resolve_android_cache_dir() -> Result<PathBuf, String> {
         .map_err(|e| format!("Failed to decode cache path: {e}"))?
         .into();
 
-    Ok(PathBuf::from(path_str))
+    Ok(PathBuf::from(path_str).join("updates"))
 }
 
-fn launch_android_package_installer(apk_path: &Path) -> Result<(), String> {
+fn launch_android_package_installer(apk_path: &Path) -> Result<AndroidInstallOutcome, String> {
+    if let Some(bridge) = ANDROID_UPDATE_BRIDGE.get() {
+        return bridge.install_apk(apk_path);
+    }
+
     let ctx = ndk_context::android_context();
     let vm_ptr = ctx.vm();
     let activity_ptr = ctx.context();
@@ -135,20 +170,30 @@ fn launch_android_package_installer(apk_path: &Path) -> Result<(), String> {
     .map_err(|e| format!("Context.startActivity failed: {e}"))?;
 
     info!(apk = ?apk_path, "Launched Android in-place APK installer Intent");
-    Ok(())
+    Ok(AndroidInstallOutcome::Launched)
 }
 
 /// Streams signed APK into `<cache_dir>/updates/familion-update.apk` with live progress,
-/// verifies SHA-256, and triggers Android's package installer via FileProvider.
+/// verifies SHA-256, and triggers Android's package installer via `MainActivity` / `FileProvider`.
 pub async fn download_and_install_apk(
     download_url: &str,
     expected_sha256: &str,
     on_progress: &(dyn Fn(f32) + Send + Sync),
     on_verifying: &(dyn Fn() + Send + Sync),
     on_installing: &(dyn Fn() + Send + Sync),
-) -> Result<PathBuf, String> {
-    let cache_dir = resolve_android_cache_dir()?;
-    let apk_path = cache_dir.join("updates").join("familion-update.apk");
+) -> Result<AndroidInstallOutcome, String> {
+    let update_dir = resolve_android_update_dir()?;
+    let apk_path = update_dir.join("familion-update.apk");
+
+    if apk_path.is_file()
+        && !expected_sha256.trim().is_empty()
+        && super::verify_sha256_file(&apk_path, expected_sha256).is_ok()
+    {
+        info!(dest = ?apk_path, "Reusing already-verified cached Android APK update");
+        on_progress(1.0);
+        on_installing();
+        return launch_android_package_installer(&apk_path);
+    }
 
     info!(url = download_url, dest = ?apk_path, "Downloading Android APK update");
     stream_download_to_file(download_url, &apk_path, expected_sha256, on_progress).await?;
@@ -157,6 +202,5 @@ pub async fn download_and_install_apk(
     super::verify_sha256_file(&apk_path, expected_sha256)?;
 
     on_installing();
-    launch_android_package_installer(&apk_path)?;
-    Ok(apk_path)
+    launch_android_package_installer(&apk_path)
 }

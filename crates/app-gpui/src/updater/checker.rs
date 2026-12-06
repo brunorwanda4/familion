@@ -3,17 +3,135 @@ use std::path::Path;
 #[cfg(feature = "native")]
 use std::sync::{Arc, Mutex};
 
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use umuryango_i18n::Locale;
 use umuryango_i18n::loader::{EN_JSON, RW_JSON, reload_bundle};
+#[cfg(feature = "native")]
+use uuid::Uuid;
 
 use crate::db_facade::LocalDatabase;
 
 #[cfg(feature = "native")]
-use super::{LatestReleaseResponse, verify_sha256_file};
+use super::{LatestReleaseResponse, ReleaseMetadata, is_newer_release, verify_sha256_file};
 use super::{OtaBundlePayload, RuntimeAppRules, compute_ota_bundle_hash, deep_merge_json};
 
 pub const OTA_CACHE_KEY: &str = "updater.ota_bundle_json";
 pub const OTA_HASH_KEY: &str = "updater.ota_bundle_hash";
+pub const DEFAULT_GITHUB_RELEASE_MANIFEST_URL: &str =
+    "https://github.com/brunorwanda4/familion/releases/latest/download/release-manifest.json";
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ManifestPlatformRelease {
+    pub platform: String,
+    pub version_name: String,
+    pub build_number: u32,
+    pub sha256: String,
+    pub download_url: String,
+    #[serde(default)]
+    pub is_mandatory: bool,
+    #[serde(default)]
+    pub release_notes_en: String,
+    #[serde(default)]
+    pub release_notes_rw: String,
+    #[serde(default = "Utc::now")]
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StaticReleaseManifest {
+    pub version_name: String,
+    pub build_number: u32,
+    #[serde(default)]
+    pub is_mandatory: bool,
+    #[serde(default)]
+    pub ota_bundle_url: Option<String>,
+    #[serde(default)]
+    pub ota_bundle_hash: String,
+    #[serde(default)]
+    pub platforms: std::collections::HashMap<String, ManifestPlatformRelease>,
+}
+
+#[cfg(feature = "native")]
+#[derive(Debug, Clone)]
+pub struct UpdateCheckOutcome {
+    pub release: LatestReleaseResponse,
+    pub ota_bundle_url: Option<String>,
+}
+
+#[cfg(feature = "native")]
+pub fn resolve_release_manifest_url() -> String {
+    std::env::var("FAMILION_RELEASE_MANIFEST_URL")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            option_env!("FAMILION_RELEASE_MANIFEST_URL")
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned)
+        })
+        .unwrap_or_else(|| DEFAULT_GITHUB_RELEASE_MANIFEST_URL.to_string())
+}
+
+#[cfg(feature = "native")]
+impl StaticReleaseManifest {
+    pub fn to_latest_response(
+        &self,
+        platform: &str,
+        current_build: u32,
+        current_version: &str,
+        current_ota_hash: Option<&str>,
+    ) -> LatestReleaseResponse {
+        let plat_entry = self.platforms.get(platform).or_else(|| {
+            self.platforms
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(platform))
+                .map(|(_, v)| v)
+        });
+
+        let latest_release = plat_entry.map(|entry| ReleaseMetadata {
+            id: Uuid::new_v4(),
+            platform: entry.platform.clone(),
+            version_name: entry.version_name.clone(),
+            build_number: entry.build_number,
+            sha256: entry.sha256.clone(),
+            download_url: entry.download_url.clone(),
+            is_mandatory: entry.is_mandatory || self.is_mandatory,
+            release_notes_en: entry.release_notes_en.clone(),
+            release_notes_rw: entry.release_notes_rw.clone(),
+            created_at: entry.created_at,
+        });
+
+        let has_binary_update = latest_release.as_ref().is_some_and(|rel| {
+            !rel.download_url.trim().is_empty()
+                && is_newer_release(
+                    current_build,
+                    current_version,
+                    rel.build_number,
+                    &rel.version_name,
+                )
+        });
+
+        let manifest_ota_hash = self.ota_bundle_hash.trim().to_string();
+        let has_ota_url = self
+            .ota_bundle_url
+            .as_deref()
+            .is_some_and(|u| !u.trim().is_empty());
+        let has_ota_update = has_ota_url
+            && !manifest_ota_hash.is_empty()
+            && current_ota_hash
+                .map(str::trim)
+                .is_none_or(|curr| !curr.eq_ignore_ascii_case(&manifest_ota_hash));
+
+        LatestReleaseResponse {
+            has_binary_update,
+            latest_release,
+            has_ota_update,
+            ota_bundle_hash: manifest_ota_hash,
+        }
+    }
+}
 
 /// Merges OTA locale overrides on top of embedded translations, verifies SHA-256,
 /// hot-reloads `crates/i18n` in memory, and returns the updated runtime rules.
@@ -126,6 +244,121 @@ pub async fn fetch_latest_release(
 }
 
 #[cfg(feature = "native")]
+pub async fn fetch_latest_from_manifest(
+    manifest_url: &str,
+    platform: &str,
+    current_build: u32,
+    current_version: &str,
+    current_ota_hash: Option<&str>,
+) -> Result<UpdateCheckOutcome, String> {
+    let client = reqwest::Client::builder()
+        .user_agent("Familion-Updater/1.0")
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| format!("HTTP client error: {e}"))?;
+
+    let resp = client
+        .get(manifest_url)
+        .send()
+        .await
+        .map_err(|e| format!("Release manifest check failed: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("Manifest returned status {}", resp.status()));
+    }
+
+    let manifest = resp
+        .json::<StaticReleaseManifest>()
+        .await
+        .map_err(|e| format!("Invalid release manifest JSON: {e}"))?;
+
+    let release =
+        manifest.to_latest_response(platform, current_build, current_version, current_ota_hash);
+    Ok(UpdateCheckOutcome {
+        release,
+        ota_bundle_url: manifest
+            .ota_bundle_url
+            .map(|u| u.trim().to_string())
+            .filter(|u| !u.is_empty()),
+    })
+}
+
+#[cfg(feature = "native")]
+pub fn pick_preferred_update_outcome(
+    api_res: Result<LatestReleaseResponse, String>,
+    manifest_res: Result<UpdateCheckOutcome, String>,
+) -> Result<UpdateCheckOutcome, String> {
+    match (api_res, manifest_res) {
+        (Ok(api), Ok(manifest)) => {
+            let api_rel = api
+                .latest_release
+                .as_ref()
+                .filter(|_| api.has_binary_update);
+            let man_rel = manifest
+                .release
+                .latest_release
+                .as_ref()
+                .filter(|_| manifest.release.has_binary_update);
+
+            let prefer_manifest = match (api_rel, man_rel) {
+                (None, Some(_)) => true,
+                (Some(_), None) => false,
+                (Some(a), Some(m)) => is_newer_release(
+                    a.build_number,
+                    &a.version_name,
+                    m.build_number,
+                    &m.version_name,
+                ),
+                (None, None) => !api.has_ota_update && manifest.release.has_ota_update,
+            };
+
+            if prefer_manifest {
+                Ok(manifest)
+            } else {
+                Ok(UpdateCheckOutcome {
+                    release: api,
+                    ota_bundle_url: None,
+                })
+            }
+        }
+        (Ok(api), Err(_)) => Ok(UpdateCheckOutcome {
+            release: api,
+            ota_bundle_url: None,
+        }),
+        (Err(_), Ok(manifest)) => Ok(manifest),
+        (Err(api_err), Err(man_err)) => Err(format!("{man_err} ({api_err})")),
+    }
+}
+
+#[cfg(feature = "native")]
+pub async fn fetch_updates_combined(
+    api_base_url: &str,
+    platform: &str,
+    current_build: u32,
+    current_version: &str,
+    current_ota_hash: Option<&str>,
+) -> Result<UpdateCheckOutcome, String> {
+    let manifest_url = resolve_release_manifest_url();
+    let skip_api = cfg!(target_os = "android") && crate::api_bridge::is_loopback_url(api_base_url);
+
+    let manifest_fut = fetch_latest_from_manifest(
+        &manifest_url,
+        platform,
+        current_build,
+        current_version,
+        current_ota_hash,
+    );
+
+    if skip_api {
+        return manifest_fut.await;
+    }
+
+    let api_fut = fetch_latest_release(api_base_url, platform, current_build, current_ota_hash);
+    let (api_res, manifest_res) = tokio::join!(api_fut, manifest_fut);
+    pick_preferred_update_outcome(api_res, manifest_res)
+}
+
+#[cfg(feature = "native")]
 pub async fn fetch_and_apply_ota_bundle(
     api_base_url: &str,
     expected_hash: Option<&str>,
@@ -135,6 +368,15 @@ pub async fn fetch_and_apply_ota_bundle(
         "{}/api/v1/releases/ota-bundle",
         api_base_url.trim_end_matches('/')
     );
+    fetch_and_apply_ota_bundle_from_url(&url, expected_hash, db).await
+}
+
+#[cfg(feature = "native")]
+pub async fn fetch_and_apply_ota_bundle_from_url(
+    url: &str,
+    expected_hash: Option<&str>,
+    db: Option<&Arc<Mutex<LocalDatabase>>>,
+) -> Result<(String, RuntimeAppRules), String> {
     let client = reqwest::Client::builder()
         .user_agent("Familion-Updater/1.0")
         .timeout(std::time::Duration::from_secs(20))
@@ -142,7 +384,7 @@ pub async fn fetch_and_apply_ota_bundle(
         .map_err(|e| format!("HTTP client error: {e}"))?;
 
     let resp = client
-        .get(&url)
+        .get(url)
         .send()
         .await
         .map_err(|e| format!("OTA fetch failed: {e}"))?;

@@ -1,0 +1,25 @@
+[package]
+name = "umuryango-mobile"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lib]
+name = "umuryango_mobile"
+crate-type = ["cdylib", "staticlib", "lib"]
+path = "src/lib.rs"
+
+[dependencies]
+gpui-mobile = { workspace = true }
+
+[target.'cfg(target_os = "android")'.dependencies]
+umuryango-app = { workspace = true }
+gpui = { workspace = true }
+gpui-kit = { workspace = true }
+tracing = { workspace = true }
+android_logger = "0.15"
+android-activity = { version = "0.6", features = ["native-activity"] }
+jni = "0.21"
+log = "0.4"
+ndk-context = "0.1.1"

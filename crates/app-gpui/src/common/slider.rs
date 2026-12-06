@@ -6,9 +6,10 @@
 //!   with `ring-2 ring-ring/30` hover/focus ring
 //! - Built on `gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue}`.
 
-pub use gpui_kit::base::ValueMapping;
 use gpui_kit::component::StyledExt as _;
-pub use gpui_kit::component::slider::{Slider as KitSlider, SliderEvent, SliderState, SliderValue};
+pub use gpui_kit::component::slider::{
+    Slider as KitSlider, SliderEvent, SliderScale as ValueMapping, SliderState, SliderValue,
+};
 use gpui_kit::{
     App, Entity, IntoElement, ParentElement, RenderOnce, SharedString, StyleRefinement, Styled,
     Window, div, px,

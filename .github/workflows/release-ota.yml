@@ -24,6 +24,9 @@ on:
         required: false
         default: "Ibikosorwa by'imikorere myiza n'amasobanura mashya."
 
+permissions:
+  contents: write
+
 concurrency:
   group: release-ota-${{ github.ref }}
   cancel-in-progress: false
@@ -52,7 +55,7 @@ jobs:
           VERSION="${INPUT_VERSION_NAME}"
           if [ -z "$VERSION" ]; then
             VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
-            VERSION="${VERSION:-0.1.0}"
+            VERSION="${VERSION:-0.1.1}"
           fi
           BASE_BUILD=1
           if [ -f .build_number ]; then
@@ -82,6 +85,8 @@ jobs:
     runs-on: windows-latest
     env:
       FAMILION_BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+      FAMILION_API_URL: ${{ secrets.FAMILION_API_URL || secrets.UMURYANGO_API_URL }}
+      FAMILION_RELEASE_MANIFEST_URL: ${{ vars.FAMILION_RELEASE_MANIFEST_URL || secrets.FAMILION_RELEASE_MANIFEST_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -96,7 +101,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          FILE="familion-windows-b${{ needs.prepare.outputs.build_number }}.exe"
+          FILE="familion-windows-x86_64.exe"
           cp "target/release/familion.exe" "dist/${FILE}"
           sha256sum "dist/${FILE}" | awk '{print $1}' > "dist/${FILE}.sha256"
       - uses: actions/upload-artifact@v4
@@ -110,6 +115,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       FAMILION_BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+      FAMILION_API_URL: ${{ secrets.FAMILION_API_URL || secrets.UMURYANGO_API_URL }}
+      FAMILION_RELEASE_MANIFEST_URL: ${{ vars.FAMILION_RELEASE_MANIFEST_URL || secrets.FAMILION_RELEASE_MANIFEST_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -124,37 +131,26 @@ jobs:
           java-version: "17"
       - uses: android-actions/setup-android@v3
         with:
-          packages: ''
+          packages: ""
+      - uses: gradle/actions/setup-gradle@v4
       - uses: nttld/setup-ndk@v1
         id: setup-ndk
         with:
           ndk-version: r26d
-      - name: Configure Android Rust compiler
-        env:
-          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
-        run: |
-          NDK_BIN="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          ANDROID_CLANG="${NDK_BIN}/aarch64-linux-android24-clang"
-          test -x "${ANDROID_CLANG}"
-          {
-            echo "ANDROID_NDK_HOME=${ANDROID_NDK_HOME}"
-            echo "CC_aarch64_linux_android=${ANDROID_CLANG}"
-            echo "AR_aarch64_linux_android=${NDK_BIN}/llvm-ar"
-            echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=${ANDROID_CLANG}"
-          } >> "$GITHUB_ENV"
-      - name: Install Android SDK packages and cargo-apk
+      - name: Install Android SDK packages & cargo-ndk
         run: |
           sdkmanager "build-tools;34.0.0" "platforms;android-34"
-          cargo install --locked cargo-apk
-      - name: Build & Sign APK
+          cargo install --locked cargo-ndk
+      - name: Build & Sign Android APK
         env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           mkdir -p android/keystore dist
-          KS_PATH="android/keystore/umuryango-release.jks"
+          KS_PATH="${{ github.workspace }}/android/keystore/umuryango-release.jks"
           KS_PASS="${ANDROID_KEYSTORE_PASSWORD:-umuryango-dev-store}"
           KEY_ALIAS="${ANDROID_KEY_ALIAS:-umuryango}"
           KEY_PASS="${ANDROID_KEY_PASSWORD:-umuryango-dev-key}"
@@ -162,25 +158,44 @@ jobs:
           if [ -n "${ANDROID_KEYSTORE_BASE64}" ]; then
             echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "${KS_PATH}"
           elif [ ! -f "${KS_PATH}" ]; then
-            echo "Warning: ANDROID_KEYSTORE_BASE64 secret not set; generating temporary keystore."
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set; using ephemeral keystore (phones cannot upgrade in-place across changing keys)."
             keytool -genkeypair -v -keystore "${KS_PATH}" -storepass "${KS_PASS}" \
               -alias "${KEY_ALIAS}" -keypass "${KEY_PASS}" -keyalg RSA -keysize 2048 \
               -validity 10000 -dname "CN=Umuryango Ledger, O=Umuryango, C=RW"
           fi
 
-          cd crates/app-gpui
-          cargo build --release --target aarch64-linux-android
-          cp -R assets/mobile/mipmap-* ../../android/res/
-          cargo apk build --release
-          cd ../..
-          RAW_APK="$(find target/release/apk -maxdepth 2 -name '*.apk' | head -n 1)"
-          OUT_APK="dist/familion-android-b${{ needs.prepare.outputs.build_number }}.apk"
-          "${ANDROID_HOME}/build-tools/34.0.0/zipalign" -f 4 "${RAW_APK}" dist/aligned.apk
-          "${ANDROID_HOME}/build-tools/34.0.0/apksigner" sign \
-            --ks "${KS_PATH}" --ks-pass "pass:${KS_PASS}" \
-            --ks-key-alias "${KEY_ALIAS}" --key-pass "pass:${KEY_PASS}" \
-            --out "${OUT_APK}" dist/aligned.apk
-          rm -f dist/aligned.apk
+          export ANDROID_KEYSTORE_PATH="${KS_PATH}"
+          export ANDROID_KEYSTORE_PASSWORD="${KS_PASS}"
+          export ANDROID_KEY_ALIAS="${KEY_ALIAS}"
+          export ANDROID_KEY_PASSWORD="${KEY_PASS}"
+
+          RES_DIR="crates/mobile/android/app/src/main/res"
+          for DENSITY in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            SRC_ICON="crates/app-gpui/assets/mobile/mipmap-${DENSITY}/ic_launcher.png"
+            if [ -f "${SRC_ICON}" ]; then
+              mkdir -p "${RES_DIR}/mipmap-${DENSITY}"
+              cp "${SRC_ICON}" "${RES_DIR}/mipmap-${DENSITY}/ic_launcher.png"
+              cp "${SRC_ICON}" "${RES_DIR}/mipmap-${DENSITY}/ic_launcher_round.png"
+            fi
+          done
+          if [ -f "crates/app-gpui/assets/icons/icon-256.png" ]; then
+            mkdir -p "${RES_DIR}/drawable"
+            cp "crates/app-gpui/assets/icons/icon-256.png" "${RES_DIR}/drawable/ic_launcher_foreground.png"
+          fi
+
+          cargo ndk -t arm64-v8a \
+            -o crates/mobile/android/app/src/main/jniLibs \
+            --platform 31 \
+            build --release -p umuryango-mobile
+
+          cd crates/mobile/android
+          chmod +x gradlew
+          ./gradlew assembleSideloadRelease
+          cd ../../..
+
+          BUILT_APK="crates/mobile/android/app/build/outputs/apk/sideload/release/app-sideload-release.apk"
+          OUT_APK="dist/familion-android-arm64.apk"
+          cp "${BUILT_APK}" "${OUT_APK}"
           sha256sum "${OUT_APK}" | awk '{print $1}' > "${OUT_APK}.sha256"
       - uses: actions/upload-artifact@v4
         with:
@@ -188,16 +203,58 @@ jobs:
           path: dist/*
 
   publish-ota-and-binaries:
-    name: Publish OTA Bundle & Binaries to API
+    name: Publish Rolling Release, Manifest & API
     needs: [prepare, build-windows, build-android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
-      - name: Package OTA Bundle & Publish Releases
+      - name: Generate OTA Bundle & Static Release Manifest
+        env:
+          VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+          IS_MANDATORY: ${{ needs.prepare.outputs.is_mandatory }}
+          NOTES_EN: ${{ needs.prepare.outputs.notes_en }}
+          NOTES_RW: ${{ needs.prepare.outputs.notes_rw }}
+        run: |
+          bun run scripts/generate-release-manifest.js \
+            --dist-dir dist \
+            --version "${VERSION_NAME}" \
+            --build "${BUILD_NUMBER}" \
+            --mandatory "${IS_MANDATORY}" \
+            --notes-en "${NOTES_EN}" \
+            --notes-rw "${NOTES_RW}" \
+            --base-url "https://github.com/${{ github.repository }}/releases/latest/download"
+          ls -lh dist/
+      - name: Update Rolling GitHub Release (latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "Familion Latest (v${{ needs.prepare.outputs.version_name }} build #${{ needs.prepare.outputs.build_number }})"
+          body: |
+            Automated build from `main` (build `#${{ needs.prepare.outputs.build_number }}`).
+
+            - Android APK: `familion-android-arm64.apk`
+            - Windows x64: `familion-windows-x86_64.exe`
+            - OTA Bundle & Manifest: `ota-bundle.json`, `release-manifest.json`
+          prerelease: false
+          draft: false
+          make_latest: true
+          files: |
+            dist/familion-android-arm64.apk
+            dist/familion-android-arm64.apk.sha256
+            dist/familion-windows-x86_64.exe
+            dist/familion-windows-x86_64.exe.sha256
+            dist/ota-bundle.json
+            dist/ota-bundle.json.sha256
+            dist/release-manifest.json
+      - name: Publish Binaries & OTA Bundle to Backend API (optional)
         env:
           API_URL: ${{ secrets.FAMILION_API_URL || secrets.UMURYANGO_API_URL }}
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
@@ -207,29 +264,8 @@ jobs:
           NOTES_EN: ${{ needs.prepare.outputs.notes_en }}
           NOTES_RW: ${{ needs.prepare.outputs.notes_rw }}
         run: |
-          OTA_FILE="dist/ota-bundle-b${BUILD_NUMBER}.json"
-          python3 -c '
-          import json
-          en = json.load(open("locales/en.json", encoding="utf-8"))
-          rw = json.load(open("locales/rw.json", encoding="utf-8"))
-          bundle = {
-              "en_json": en,
-              "rw_json": rw,
-              "validation_rules": {
-                  "max_transaction_amount_rwf": 1000000000,
-                  "min_password_length": 8,
-                  "require_handover_note": False,
-              },
-              "feature_flags": {},
-          }
-          with open("'"${OTA_FILE}"'", "w", encoding="utf-8") as f:
-              json.dump(bundle, f, ensure_ascii=False, indent=2)
-          '
-          OTA_SHA="$(sha256sum "${OTA_FILE}" | awk '{print $1}')"
-
           if [ -z "${API_URL}" ] || [ -z "${RELEASE_TOKEN}" ]; then
-            echo "FAMILION_API_URL or RELEASE_TOKEN secret is not configured; packaged OTA and binary artifacts verified in dist/."
-            ls -lh dist/
+            echo "FAMILION_API_URL or RELEASE_TOKEN secret is not configured; GitHub Release updated cleanly."
             exit 0
           fi
 
@@ -239,7 +275,7 @@ jobs:
             local field="$2"
             local path="$3"
             local sha="$4"
-            echo "Publishing ${platform} release build #${BUILD_NUMBER}..."
+            echo "Publishing ${platform} release build #${BUILD_NUMBER} to ${API_URL}..."
             curl -fsS -X POST "${API_URL}/api/v1/releases/publish" \
               -H "X-Release-Token: ${RELEASE_TOKEN}" \
               -F "platform=${platform}" \
@@ -252,12 +288,11 @@ jobs:
               -F "${field}=@${path};filename=$(basename "${path}")"
           }
 
-          publish_one "ota" "ota_bundle" "${OTA_FILE}" "${OTA_SHA}"
+          OTA_SHA="$(awk '{print $1}' dist/ota-bundle.json.sha256)"
+          publish_one "ota" "ota_bundle" "dist/ota-bundle.json" "${OTA_SHA}"
 
-          WIN_FILE="dist/familion-windows-b${BUILD_NUMBER}.exe"
-          WIN_SHA="$(cat "${WIN_FILE}.sha256")"
-          publish_one "windows" "file" "${WIN_FILE}" "${WIN_SHA}"
+          WIN_SHA="$(awk '{print $1}' dist/familion-windows-x86_64.exe.sha256)"
+          publish_one "windows" "file" "dist/familion-windows-x86_64.exe" "${WIN_SHA}"
 
-          APK_FILE="dist/familion-android-b${BUILD_NUMBER}.apk"
-          APK_SHA="$(cat "${APK_FILE}.sha256")"
-          publish_one "android" "file" "${APK_FILE}" "${APK_SHA}"
+          APK_SHA="$(awk '{print $1}' dist/familion-android-arm64.apk.sha256)"
+          publish_one "android" "file" "dist/familion-android-arm64.apk" "${APK_SHA}"

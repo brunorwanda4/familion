@@ -186,23 +186,27 @@ impl Navbar {
         theme: &SemanticTheme,
         cx: &Context<RootView>,
     ) -> impl IntoElement {
+        let loc = state.locale;
+        let bar = div()
+            .id(id)
+            .w_full()
+            .h(px(54.0) + state.safe_area.top_px())
+            .flex_shrink_0()
+            .pt(state.safe_area.top_px())
+            .pl(px(14.0) + state.safe_area.left_px())
+            .pr(px(14.0) + state.safe_area.right_px())
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap(px(12.0))
+            .bg(theme.bg_canvas)
+            .border_b_1()
+            .border_color(theme.border_subtle.opacity(0.65))
+            .font_family(theme.font_family);
+
         if state.current_screen == Screen::Transactions {
-            let loc = state.locale;
-            return div()
-                .id(id)
-                .w_full()
-                .h(px(54.0))
-                .flex_shrink_0()
-                .px(px(14.0))
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap(px(12.0))
-                .bg(theme.bg_canvas)
-                .border_b_1()
-                .border_color(theme.border_subtle.opacity(0.65))
-                .font_family(theme.font_family)
+            return bar
                 .child(
                     div()
                         .id("navbar-money-back-btn")
@@ -243,22 +247,7 @@ impl Navbar {
         }
 
         if state.current_screen == Screen::Notifications {
-            let loc = state.locale;
-            return div()
-                .id(id)
-                .w_full()
-                .h(px(54.0))
-                .flex_shrink_0()
-                .px(px(14.0))
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap(px(12.0))
-                .bg(theme.bg_canvas)
-                .border_b_1()
-                .border_color(theme.border_subtle.opacity(0.65))
-                .font_family(theme.font_family)
+            return bar
                 .child(
                     div()
                         .id("navbar-notifications-back-btn")
@@ -308,25 +297,7 @@ impl Navbar {
         }
 
         let unread_count = state.unread_notifications_count;
-
-        div()
-            .id(id)
-            .w_full()
-            .h(px(54.0))
-            .flex_shrink_0()
-            .px(px(14.0))
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap(px(12.0))
-            .bg(theme.bg_canvas)
-            .border_b_1()
-            .border_color(theme.border_subtle.opacity(0.65))
-            .font_family(theme.font_family)
-            // Left: Brand Logo + Uppercase Scope Title + Chevron dropdown
-            .child(render_mobile_scope_dropdown(state, theme, cx))
-            // Right: Notifications Bell with crimson badge
+        bar.child(render_mobile_scope_dropdown(state, theme, cx))
             .child(render_notifications_bell(
                 unread_count,
                 state.current_screen == Screen::Notifications,

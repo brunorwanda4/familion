@@ -202,6 +202,11 @@ fn resolve_build_number(workspace_root: &Path) -> String {
 fn main() {
     println!("cargo:rerun-if-env-changed=FAMILION_BUILD_NUMBER");
     println!("cargo:rerun-if-env-changed=UMURYANGO_BUILD_NUMBER");
+    println!("cargo:rerun-if-env-changed=FAMILION_API_URL");
+    println!("cargo:rerun-if-env-changed=UMURYANGO_API_URL");
+    println!("cargo:rerun-if-env-changed=API_URL");
+    println!("cargo:rerun-if-env-changed=NEXT_PUBLIC_API_URL");
+    println!("cargo:rerun-if-env-changed=FAMILION_RELEASE_MANIFEST_URL");
     println!("cargo:rerun-if-changed=../../.build_number");
     println!("cargo:rerun-if-changed=.build_number");
 

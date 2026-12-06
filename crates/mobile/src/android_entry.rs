@@ -1,0 +1,222 @@
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use gpui::{App, AppContext, Application, WindowAppearance, WindowOptions};
+use gpui_mobile::android::jni as mobile_jni;
+use jni::objects::{JObject, JString, JValue};
+use jni::{JNIEnv, JavaVM};
+use tracing::{info, warn};
+use umuryango_app::RootView;
+use umuryango_app::assets::AppAssets;
+use umuryango_app::db_facade::LocalDatabase;
+use umuryango_app::http_client::ReqwestHttpClient;
+use umuryango_app::safe_area::SafeAreaInsets;
+use umuryango_app::state::{AppState, ThemePreferenceMode};
+use umuryango_app::theme::{ThemeMode, archivo_font_bytes};
+use umuryango_app::updater::android::{
+    AndroidInstallOutcome, AndroidUpdateBridge, register_android_update_bridge,
+};
+
+struct AndroidPlatformBridge {
+    app: android_activity::AndroidApp,
+}
+
+impl AndroidPlatformBridge {
+    fn with_env<T>(
+        &self,
+        operation: impl FnOnce(&mut JNIEnv<'_>, &JObject<'_>) -> Result<T, ::jni::errors::Error>,
+    ) -> Result<T, String> {
+        let vm = unsafe { JavaVM::from_raw(self.app.vm_as_ptr().cast()) }
+            .map_err(|e| format!("Failed to access Android JavaVM: {e}"))?;
+        let mut env = vm
+            .attach_current_thread()
+            .map_err(|e| format!("Failed to attach Android JNI thread: {e}"))?;
+        let activity = unsafe { JObject::from_raw(self.app.activity_as_ptr().cast()) };
+        operation(&mut env, &activity).map_err(|e| format!("Android JNI call failed: {e}"))
+    }
+
+    fn set_system_bars_contrast(&self, dark_icons: bool) {
+        if let Err(err) = self.with_env(|env, activity| {
+            env.call_method(
+                activity,
+                "setSystemBarsContrast",
+                "(Z)V",
+                &[JValue::Bool(if dark_icons { 1 } else { 0 })],
+            )?;
+            Ok(())
+        }) {
+            warn!("Unable to update Android system bar contrast: {err}");
+        }
+    }
+}
+
+impl AndroidUpdateBridge for AndroidPlatformBridge {
+    fn update_cache_dir(&self) -> Result<PathBuf, String> {
+        self.with_env(|env, activity| {
+            let value = env
+                .call_method(activity, "updateCachePath", "()Ljava/lang/String;", &[])?
+                .l()?;
+            let jstr = JString::from(value);
+            let path: String = env.get_string(&jstr)?.into();
+            Ok(PathBuf::from(path))
+        })
+    }
+
+    fn install_apk(&self, apk_path: &std::path::Path) -> Result<AndroidInstallOutcome, String> {
+        let path_str = apk_path.to_string_lossy().into_owned();
+        self.with_env(|env, activity| {
+            let jpath = env.new_string(path_str)?;
+            let code = env
+                .call_method(
+                    activity,
+                    "requestInstallUpdate",
+                    "(Ljava/lang/String;)I",
+                    &[JValue::Object(&jpath)],
+                )?
+                .i()?;
+            Ok(match code {
+                0 => AndroidInstallOutcome::Launched,
+                1 => AndroidInstallOutcome::PermissionRequired,
+                _ => AndroidInstallOutcome::ManualRequired,
+            })
+        })
+    }
+
+    fn open_external_url(&self, url: &str) -> Result<(), String> {
+        let url_str = url.to_owned();
+        self.with_env(|env, activity| {
+            let jurl = env.new_string(url_str)?;
+            env.call_method(
+                activity,
+                "openExternalUrl",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&jurl)],
+            )?;
+            Ok(())
+        })
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn Java_dev_gpui_mobile_GpuiActivity_nativeSetInsets(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+    ime_bottom: i32,
+) {
+    let insets = SafeAreaInsets::new(
+        (top.max(0)) as f32,
+        (bottom.max(0)) as f32,
+        (left.max(0)) as f32,
+        (right.max(0)) as f32,
+    )
+    .with_ime((ime_bottom.max(0)) as f32);
+    umuryango_app::safe_area::platform::set_system_window_insets(insets);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn Java_dev_gpui_mobile_MainActivity_nativeOnBack(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+) -> u8 {
+    u8::from(umuryango_app::safe_area::platform::request_android_back())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn Java_dev_gpui_mobile_GpuiActivity_nativeOnBack(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+) -> u8 {
+    u8::from(umuryango_app::safe_area::platform::request_android_back())
+}
+
+#[unsafe(no_mangle)]
+#[allow(improper_ctypes_definitions)]
+pub extern "C" fn android_main(app: android_activity::AndroidApp) {
+    android_logger::init_once(
+        android_logger::Config::default()
+            .with_max_level(log::LevelFilter::Info)
+            .with_tag("familion"),
+    );
+
+    mobile_jni::install_panic_hook();
+    info!("android_main: initializing Familion mobile runtime");
+
+    unsafe {
+        ndk_context::initialize_android_context(
+            app.vm_as_ptr().cast(),
+            app.activity_as_ptr().cast(),
+        );
+    }
+
+    let bridge = Arc::new(AndroidPlatformBridge { app: app.clone() });
+    if !register_android_update_bridge(Arc::clone(&bridge) as Arc<dyn AndroidUpdateBridge>) {
+        warn!("Android update bridge was already registered");
+    }
+    let contrast_bridge = Arc::clone(&bridge);
+    umuryango_app::safe_area::platform::register_system_bars_contrast_handler(Arc::new(
+        move |dark_icons| contrast_bridge.set_system_bars_contrast(dark_icons),
+    ));
+
+    let data_dir = app
+        .internal_data_path()
+        .unwrap_or_else(|| PathBuf::from("/data/data/rw.umuryango.app/files"));
+    let db_path = data_dir.join("umuryango_offline.db");
+
+    let db = LocalDatabase::open(&db_path).unwrap_or_else(|err| {
+        warn!(
+            path = %db_path.display(),
+            error = ?err,
+            "Failed to open persistent mobile SQLite database; falling back to in-memory"
+        );
+        LocalDatabase::open_in_memory().expect("in-memory SQLite should open")
+    });
+    let db_arc = Arc::new(Mutex::new(db));
+
+    let _platform = mobile_jni::init_platform(&app);
+    let initial_system_dark = mobile_jni::query_night_mode_via_jni();
+    let Some(shared) = mobile_jni::shared_platform() else {
+        warn!("android_main: gpui_mobile shared_platform() returned None");
+        return;
+    };
+
+    Application::with_platform(shared.into_rc())
+        .with_assets(AppAssets)
+        .with_http_client(Arc::new(ReqwestHttpClient::new()))
+        .run(move |cx: &mut App| {
+            gpui_kit::init(cx);
+            if let Err(err) = cx.text_system().add_fonts(archivo_font_bytes()) {
+                warn!("Failed to load bundled Archivo fonts on Android: {:?}", err);
+            }
+
+            let mut state = AppState::default();
+            if state.theme_preference == ThemePreferenceMode::System {
+                let target_mode = if initial_system_dark {
+                    ThemeMode::Dark
+                } else {
+                    ThemeMode::Light
+                };
+                state.set_theme_mode(target_mode, None);
+            }
+
+            let db_for_window = Arc::clone(&db_arc);
+            let _ = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+                let appearance_dark = matches!(
+                    window.appearance(),
+                    WindowAppearance::Dark | WindowAppearance::VibrantDark
+                );
+                if state.theme_preference == ThemePreferenceMode::System {
+                    let target_mode = if appearance_dark {
+                        ThemeMode::Dark
+                    } else {
+                        ThemeMode::Light
+                    };
+                    state.set_theme_mode(target_mode, None);
+                }
+                cx.new(|cx| RootView::new(state, Some(db_for_window), window, cx))
+            });
+        });
+}

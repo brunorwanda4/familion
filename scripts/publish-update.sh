@@ -66,7 +66,7 @@ fi
 
 if [[ -z "${VERSION_NAME}" ]]; then
   VERSION_NAME="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
-  VERSION_NAME="${VERSION_NAME:-0.1.0}"
+  VERSION_NAME="${VERSION_NAME:-0.1.1}"
 fi
 
 BUILD_FILE="${ROOT_DIR}/.build_number"
@@ -128,40 +128,47 @@ publish_artifact() {
 package_ota_bundle() {
   local out_file="${DIST_DIR}/ota-bundle-b${BUILD_NUMBER}.json"
   if command -v bun >/dev/null 2>&1; then
-    bun -e '
-      import { readFileSync, writeFileSync } from "node:fs";
-      const en = JSON.parse(readFileSync("locales/en.json", "utf8"));
-      const rw = JSON.parse(readFileSync("locales/rw.json", "utf8"));
-      const bundle = {
-        en_json: en,
-        rw_json: rw,
-        validation_rules: {
-          max_transaction_amount_rwf: 1000000000,
-          min_password_length: 8,
-          require_handover_note: false
-        },
-        feature_flags: {}
-      };
-      writeFileSync(process.argv[1], JSON.stringify(bundle, null, 2));
-    ' "${out_file}"
+    bun run scripts/generate-release-manifest.js \
+      --dist-dir "${DIST_DIR}" \
+      --version "${VERSION_NAME}" \
+      --build "${BUILD_NUMBER}" \
+      --mandatory "${IS_MANDATORY}" \
+      --notes-en "${NOTES_EN}" \
+      --notes-rw "${NOTES_RW}" \
+      --ota-file "ota-bundle-b${BUILD_NUMBER}.json"
   elif command -v python3 >/dev/null 2>&1; then
-    python3 -c '
-import json, sys
+    python3 - "${out_file}" "${BUILD_NUMBER}" <<'PY'
+import datetime, hashlib, json, sys
+
+out_path = sys.argv[1]
+build_num = int(sys.argv[2])
 en = json.load(open("locales/en.json", encoding="utf-8"))
 rw = json.load(open("locales/rw.json", encoding="utf-8"))
+rules = {
+    "max_transaction_amount_rwf": 1000000000,
+    "min_password_length": 8,
+    "require_handover_note": False,
+}
+flags = {}
+canonical = json.dumps(
+    {"en_json": en, "feature_flags": flags, "rw_json": rw, "validation_rules": rules},
+    ensure_ascii=False,
+    separators=(",", ":"),
+    sort_keys=True,
+).encode("utf-8")
+bundle_hash = hashlib.sha256(canonical).hexdigest()
 bundle = {
+    "bundle_version": build_num,
+    "bundle_hash": bundle_hash,
     "en_json": en,
     "rw_json": rw,
-    "validation_rules": {
-        "max_transaction_amount_rwf": 1000000000,
-        "min_password_length": 8,
-        "require_handover_note": False,
-    },
-    "feature_flags": {},
+    "validation_rules": rules,
+    "feature_flags": flags,
+    "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
 }
-with open(sys.argv[1], "w", encoding="utf-8") as f:
+with open(out_path, "w", encoding="utf-8") as f:
     json.dump(bundle, f, ensure_ascii=False, indent=2)
-' "${out_file}"
+PY
   else
     echo "Error: bun or python3 required to package OTA bundle JSON." >&2
     exit 1
@@ -177,12 +184,13 @@ build_and_publish_windows() {
   local uname_s
   uname_s="$(uname -s 2>/dev/null || echo unknown)"
   local target_flag=()
-  local target_bin="${ROOT_DIR}/target/release/familion.exe"
+  local target_root="${CARGO_TARGET_DIR:-${ROOT_DIR}/target}"
+  local target_bin="${target_root}/release/familion.exe"
 
   if [[ "${uname_s}" != MINGW* && "${uname_s}" != MSYS* && "${uname_s}" != CYGWIN* ]]; then
     if rustup target list --installed 2>/dev/null | grep -qx "x86_64-pc-windows-gnu"; then
       target_flag=(--target x86_64-pc-windows-gnu)
-      target_bin="${ROOT_DIR}/target/x86_64-pc-windows-gnu/release/familion.exe"
+      target_bin="${target_root}/x86_64-pc-windows-gnu/release/familion.exe"
     else
       echo "Skipping Windows binary build on non-Windows host (${uname_s}); use CI workflow for cross-OS builds." >&2
       return 0
@@ -231,71 +239,54 @@ ensure_android_keystore() {
   echo "${ks_path}"
 }
 
+sync_android_icons() {
+  local res_dir="${ROOT_DIR}/crates/mobile/android/app/src/main/res"
+  for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+    local src="${ROOT_DIR}/crates/app-gpui/assets/mobile/mipmap-${density}/ic_launcher.png"
+    if [[ -f "${src}" ]]; then
+      mkdir -p "${res_dir}/mipmap-${density}"
+      cp "${src}" "${res_dir}/mipmap-${density}/ic_launcher.png"
+      cp "${src}" "${res_dir}/mipmap-${density}/ic_launcher_round.png"
+    fi
+  done
+  local icon256="${ROOT_DIR}/crates/app-gpui/assets/icons/icon-256.png"
+  if [[ -f "${icon256}" ]]; then
+    mkdir -p "${res_dir}/drawable"
+    cp "${icon256}" "${res_dir}/drawable/ic_launcher_foreground.png"
+  fi
+}
+
 build_and_publish_android() {
-  if ! command -v cargo-apk >/dev/null 2>&1 && ! cargo apk --version >/dev/null 2>&1; then
-    echo "Skipping Android APK build: cargo-apk is not installed (cargo install cargo-apk)." >&2
+  if ! cargo ndk --version >/dev/null 2>&1; then
+    echo "Skipping Android APK build: cargo-ndk is not installed (cargo install cargo-ndk)." >&2
     return 0
   fi
 
   local ks_path
   ks_path="$(ensure_android_keystore)"
-  local ks_pass="${ANDROID_KEYSTORE_PASSWORD:-umuryango-dev-store}"
-  local key_alias="${ANDROID_KEY_ALIAS:-umuryango}"
-  local key_pass="${ANDROID_KEY_PASSWORD:-umuryango-dev-key}"
+  export ANDROID_KEYSTORE_PATH="${ks_path}"
+  export ANDROID_KEYSTORE_PASSWORD="${ANDROID_KEYSTORE_PASSWORD:-umuryango-dev-store}"
+  export ANDROID_KEY_ALIAS="${ANDROID_KEY_ALIAS:-umuryango}"
+  export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-umuryango-dev-key}"
 
-  echo "--> Building Android APK (build #${BUILD_NUMBER})..."
-  cargo apk build --release -p umuryango-app
+  echo "--> Building Android APK (build #${BUILD_NUMBER}) via cargo-ndk + Gradle..."
+  sync_android_icons
+  local jni_dir="${ROOT_DIR}/crates/mobile/android/app/src/main/jniLibs"
+  cargo ndk -t arm64-v8a -o "${jni_dir}" --platform 31 build --release -p umuryango-mobile
 
-  local raw_apk
-  raw_apk="$(find "${ROOT_DIR}/target/release/apk" -maxdepth 2 -name "*.apk" | head -n 1 || true)"
-  if [[ -z "${raw_apk}" || ! -f "${raw_apk}" ]]; then
-    echo "Error: built APK not found in target/release/apk." >&2
+  (
+    cd "${ROOT_DIR}/crates/mobile/android"
+    ./gradlew assembleSideloadRelease -PallowDebugSigning=true
+  )
+
+  local built_apk="${ROOT_DIR}/crates/mobile/android/app/build/outputs/apk/sideload/release/app-sideload-release.apk"
+  if [[ ! -f "${built_apk}" ]]; then
+    echo "Error: built APK not found at ${built_apk}." >&2
     exit 1
   fi
 
-  local aligned_apk="${DIST_DIR}/familion-android-b${BUILD_NUMBER}-aligned.apk"
   local signed_apk="${DIST_DIR}/familion-android-b${BUILD_NUMBER}.apk"
-
-  local sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-  local build_tools_dir=""
-  if [[ -n "${sdk_dir}" && -d "${sdk_dir}/build-tools" ]]; then
-    build_tools_dir="$(find "${sdk_dir}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1 || true)"
-  fi
-
-  local zipalign_bin=""
-  local apksigner_bin=""
-  if [[ -n "${build_tools_dir}" ]]; then
-    [[ -x "${build_tools_dir}/zipalign" ]] && zipalign_bin="${build_tools_dir}/zipalign"
-    [[ -x "${build_tools_dir}/zipalign.exe" ]] && zipalign_bin="${build_tools_dir}/zipalign.exe"
-    [[ -x "${build_tools_dir}/apksigner" ]] && apksigner_bin="${build_tools_dir}/apksigner"
-    [[ -x "${build_tools_dir}/apksigner.bat" ]] && apksigner_bin="${build_tools_dir}/apksigner.bat"
-  fi
-  command -v zipalign >/dev/null 2>&1 && zipalign_bin="${zipalign_bin:-zipalign}"
-  command -v apksigner >/dev/null 2>&1 && apksigner_bin="${apksigner_bin:-apksigner}"
-
-  if [[ -n "${zipalign_bin}" ]]; then
-    "${zipalign_bin}" -f 4 "${raw_apk}" "${aligned_apk}"
-  else
-    cp "${raw_apk}" "${aligned_apk}"
-  fi
-
-  if [[ -n "${apksigner_bin}" ]]; then
-    "${apksigner_bin}" sign \
-      --ks "${ks_path}" \
-      --ks-pass "pass:${ks_pass}" \
-      --ks-key-alias "${key_alias}" \
-      --key-pass "pass:${key_pass}" \
-      --out "${signed_apk}" \
-      "${aligned_apk}"
-    rm -f "${aligned_apk}"
-  else
-    mv "${aligned_apk}" "${signed_apk}"
-    if command -v jarsigner >/dev/null 2>&1; then
-      jarsigner -keystore "${ks_path}" -storepass "${ks_pass}" -keypass "${key_pass}" "${signed_apk}" "${key_alias}"
-    else
-      echo "Warning: neither apksigner nor jarsigner found; uploaded APK retains cargo-apk signature." >&2
-    fi
-  fi
+  cp "${built_apk}" "${signed_apk}"
 
   local apk_sha
   apk_sha="$(sha256_file "${signed_apk}")"

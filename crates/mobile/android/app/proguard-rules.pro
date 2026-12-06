@@ -1,0 +1,7 @@
+-keep class android.app.NativeActivity { *; }
+-keep class dev.gpui.mobile.GpuiActivity { *; }
+-keep class dev.gpui.mobile.GpuiInputActivity { *; }
+-keep class dev.gpui.mobile.GpuiInputActivity$* { *; }
+-keep class dev.gpui.mobile.GpuiHelper { *; }
+-keep class dev.gpui.mobile.MainActivity { *; }
+-keep class dev.gpui.mobile.MainActivity$* { *; }

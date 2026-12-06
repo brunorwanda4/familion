@@ -291,9 +291,9 @@ pub fn resolve_startup_window(cx: &App) -> (SavedWindowState, WindowBounds) {
             DisplayRect::new(0.0, 0.0, DEFAULT_FALLBACK_WIDTH, DEFAULT_FALLBACK_HEIGHT)
         });
 
-    #[cfg(feature = "native")]
+    #[cfg(all(feature = "native", not(target_os = "android")))]
     let loaded = load_window_state();
-    #[cfg(not(feature = "native"))]
+    #[cfg(any(not(feature = "native"), target_os = "android"))]
     let loaded = None;
 
     let resolved = resolve_saved_state(loaded, primary_rect, &displays);
@@ -318,6 +318,9 @@ pub fn resolve_startup_window(cx: &App) -> (SavedWindowState, WindowBounds) {
 
 #[cfg(feature = "native")]
 pub fn window_state_path() -> Option<std::path::PathBuf> {
+    if cfg!(target_os = "android") {
+        return None;
+    }
     dirs::config_dir().map(|dir| dir.join("familion").join("window_state.json"))
 }
 

@@ -23,9 +23,15 @@ next-env.d.ts
 # Environment & Local Secrets
 !.env.example
 
-# Android keystores & Release artifacts
+# Android build outputs, keystores & Release artifacts
 android/keystore/*.jks
 android/keystore/*.keystore
+android/keystore/*.properties
+crates/mobile/android/.gradle/
+crates/mobile/android/**/build/
+crates/mobile/android/app/src/main/jniLibs/
+crates/mobile/android/local.properties
+crates/mobile/android/keystore.properties
 data/releases/
 dist/
 

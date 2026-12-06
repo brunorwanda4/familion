@@ -8,6 +8,7 @@ members = [
     "crates/api-server",
     "crates/wasm-bridge",
     "crates/app-gpui",
+    "crates/mobile",
 ]
 
 [workspace.package]
@@ -22,6 +23,12 @@ umuryango-i18n = { path = "crates/i18n" }
 umuryango-core-domain = { path = "crates/core-domain" }
 umuryango-storage-local = { path = "crates/storage-local" }
 umuryango-api-client = { path = "crates/api-client" }
+umuryango-app = { path = "crates/app-gpui" }
+
+# GPUI Ecosystem (aligned to gpui-pre =0.3.14 for desktop, WASM, and Android)
+gpui = { package = "gpui-pre", version = "=0.3.14", default-features = false }
+gpui-kit = { version = "=0.11.0", features = ["component"] }
+gpui-mobile = { package = "gpui-pre-mobile", git = "https://github.com/longbridge/gpui-mobile", rev = "d3eddb8985b02821e8215ae5f3916e18f5799766" }
 
 # Serialization & Common Utilities
 serde = { version = "1.0", features = ["derive"] }

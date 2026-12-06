@@ -22,7 +22,7 @@ mod navigation_persistence;
 pub mod safe_area;
 pub mod screens;
 pub mod state;
-pub mod state_persistence;
+mod state_persistence;
 mod state_types;
 pub mod theme;
 pub mod updater;
@@ -61,10 +61,7 @@ use umuryango_api_client::{RealtimeClient, RealtimeHandle};
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_core_domain::realtime::RealtimeEvent;
 
-/// Official 256x256 embedded application icon
 pub const APP_ICON_256_PNG: &[u8] = include_bytes!("../assets/icons/icon-256.png");
-
-/// Official 256x256 embedded primary brand logo
 pub const APP_LOGO_256_PNG: &[u8] = include_bytes!("../assets/icons/logo-256.png");
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -111,6 +108,8 @@ pub struct RootView {
     _updater_poll_task: Option<Task<()>>,
     _updater_action_task: Option<Task<()>>,
     _updater_progress_task: Option<Task<()>>,
+    #[cfg(all(target_os = "android", feature = "native"))]
+    _android_ui_task: Option<Task<()>>,
 }
 
 impl RootView {
@@ -296,6 +295,8 @@ impl RootView {
             _updater_poll_task: None,
             _updater_action_task: None,
             _updater_progress_task: None,
+            #[cfg(all(target_os = "android", feature = "native"))]
+            _android_ui_task: None,
         };
 
         #[cfg(feature = "native")]
@@ -314,11 +315,18 @@ impl RootView {
 
         let _ = view.sync_system_appearance(window, cx);
         view.init_updater(window, cx);
+        #[cfg(all(target_os = "android", feature = "native"))]
+        {
+            view._android_ui_task = Some(view.spawn_android_ui_listener(cx));
+        }
         view
     }
 
     #[cfg(feature = "native")]
     fn record_window_bounds(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
+        if cfg!(target_os = "android") {
+            return false;
+        }
         let Some(ref shared) = self.shared_window_state else {
             return false;
         };
@@ -750,6 +758,10 @@ impl RootView {
 
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(target_os = "android")]
+        self.state
+            .update_safe_area(crate::safe_area::platform::query_system_window_insets());
+        crate::safe_area::platform::set_android_back_available(self.has_android_back_target());
         self.sync_toast_timer(cx);
         self.money_inputs
             .sync_locale_if_needed(self.state.locale, window, cx);
@@ -833,11 +845,9 @@ impl Render for RootView {
                     .bg(theme.bg_canvas)
                     .font_family(theme.font_family)
                     .relative()
-                    // Desktop Sidebar Navigation (inline only on >= 768px viewports)
                     .children((!is_mobile && self.state.sidebar_open).then(|| {
                         components::Sidebar::render("app-sidebar", &self.state, &theme, cx)
                     }))
-                    // Protected Content Column: Top Workspace Navbar + Update Banner + Active Screen + Mobile AppFooter
                     .child(
                         div()
                             .flex_1()
@@ -873,21 +883,21 @@ impl Render for RootView {
                                     .overflow_hidden()
                                     .child(screen_element),
                             )
-                            .children(is_mobile.then(|| {
-                                components::AppFooter::render(
-                                    "app-mobile-footer",
-                                    &self.state,
-                                    &theme,
-                                    cx,
-                                )
-                            })),
+                            .children((is_mobile && self.state.safe_area.ime_height <= 20.0).then(
+                                || {
+                                    components::AppFooter::render(
+                                        "app-mobile-footer",
+                                        &self.state,
+                                        &theme,
+                                        cx,
+                                    )
+                                },
+                            )),
                     )
-                    // Mobile Slide-Over Sidebar Drawer (opened via "More" tab or top navbar button)
                     .children(
                         (is_mobile && self.state.sidebar_open)
                             .then(|| self.render_mobile_sidebar_drawer(&theme, cx)),
                     )
-                    // Global Search & Command Palette (Cmd/Ctrl+K)
                     .child(components::Navbar::render_command_dialog(
                         "app-command-dialog",
                         &self.state,
@@ -895,7 +905,6 @@ impl Render for RootView {
                         &theme,
                         cx,
                     ))
-                    // Quick Entry Modal Dialog Overlay (DialogPortal + DialogOverlay + DialogContent)
                     .children(if self.state.show_quick_entry {
                         let wallets = self.state.active_wallets();
                         let is_family = self.state.active_scope.is_family();
@@ -915,7 +924,6 @@ impl Render for RootView {
                     } else {
                         None
                     })
-                    // Entity Creation / Update Modal Overlay (DialogOverlay + DialogContent)
                     .children(self.state.active_modal.as_ref().map(|modal| {
                         EntityModalDialog::render(
                             "app-entity-modal-dialog",
@@ -926,7 +934,6 @@ impl Render for RootView {
                             cx,
                         )
                     }))
-                    // Floating Responsive Toast (Top on small screens, Bottom-Right on large screens)
                     .children(self.render_toast(&theme, cx))
                     .into_any_element()
             }

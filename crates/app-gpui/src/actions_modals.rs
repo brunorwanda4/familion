@@ -11,7 +11,9 @@ use uuid::Uuid;
 use crate::RootView;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::actions_auth_oauth::normalize_rw_phone_input;
-use crate::state::{ActiveModal, EntityFormState, ProjectsFilter};
+use crate::state::{
+    ActiveModal, AuthViewMode, EntityFormState, OnboardingStep, ProjectsFilter, Screen,
+};
 
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_api_client::{CreateLoanRequest, CreatePlanRequest, CreateWalletRequest};
@@ -59,6 +61,131 @@ impl RootView {
         self.state.active_modal = None;
         self.state.entity_form.project_date_picker_open = false;
         cx.notify();
+    }
+
+    pub fn has_android_back_target(&self) -> bool {
+        if self.is_startup_loading || self.state.updater.status.is_mandatory() {
+            return false;
+        }
+        self.state.show_command_palette
+            || self.state.show_quick_entry
+            || self.state.active_modal.is_some()
+            || self.state.show_categories_sheet
+            || self.state.user_menu_open
+            || self.state.families_menu_open
+            || self.state.period_menu_open
+            || self.state.money_filter_menu_open
+            || (self.is_mobile_viewport && self.state.sidebar_open)
+            || self.state.current_screen == Screen::Terms
+            || self.state.current_screen == Screen::Notifications
+            || self.state.current_screen == Screen::Settings
+            || (self.state.current_screen == Screen::Auth
+                && self.state.auth_view_mode != AuthViewMode::Welcome)
+            || (self.state.current_screen == Screen::Onboarding
+                && matches!(
+                    self.state.onboarding_step,
+                    OnboardingStep::CreateFamily | OnboardingStep::JoinFamily
+                ))
+            || !matches!(
+                self.state.current_screen,
+                Screen::Dashboard | Screen::Auth | Screen::Onboarding
+            )
+    }
+
+    pub fn handle_android_back(&mut self, cx: &mut Context<Self>) {
+        if self.is_startup_loading || self.state.updater.status.is_mandatory() {
+            return;
+        }
+        if self.state.show_command_palette {
+            self.state.show_command_palette = false;
+            cx.notify();
+            return;
+        }
+        if self.state.show_quick_entry {
+            self.state.show_quick_entry = false;
+            cx.notify();
+            return;
+        }
+        if self.state.active_modal.is_some() {
+            self.close_modal(cx);
+            return;
+        }
+        if self.state.show_categories_sheet {
+            self.state.show_categories_sheet = false;
+            cx.notify();
+            return;
+        }
+        if self.state.user_menu_open
+            || self.state.families_menu_open
+            || self.state.period_menu_open
+            || self.state.money_filter_menu_open
+        {
+            self.state.user_menu_open = false;
+            self.state.families_menu_open = false;
+            self.state.period_menu_open = false;
+            self.state.money_filter_menu_open = false;
+            cx.notify();
+            return;
+        }
+        if self.is_mobile_viewport && self.state.sidebar_open {
+            self.state.sidebar_open = false;
+            cx.notify();
+            return;
+        }
+        match self.state.current_screen {
+            Screen::Terms => self.close_terms_screen(cx),
+            Screen::Notifications => {
+                let target = self.state.close_notifications_screen();
+                self.select_screen(target, cx);
+            }
+            Screen::Settings => self.settings_go_back(cx),
+            Screen::Auth if self.state.auth_view_mode != AuthViewMode::Welcome => {
+                self.set_auth_view_mode(AuthViewMode::Welcome, cx);
+            }
+            Screen::Onboarding
+                if matches!(
+                    self.state.onboarding_step,
+                    OnboardingStep::CreateFamily | OnboardingStep::JoinFamily
+                ) =>
+            {
+                self.state.onboarding_step = OnboardingStep::Choose;
+                self.persist_navigation();
+                cx.notify();
+            }
+            screen
+                if !matches!(
+                    screen,
+                    Screen::Dashboard | Screen::Auth | Screen::Onboarding
+                ) =>
+            {
+                self.select_screen(Screen::Dashboard, cx);
+            }
+            _ => {}
+        }
+    }
+
+    #[cfg(all(target_os = "android", feature = "native"))]
+    pub(crate) fn spawn_android_ui_listener(&self, cx: &mut Context<Self>) -> gpui_kit::Task<()> {
+        let mut rx = crate::safe_area::platform::install_android_ui_channel();
+        cx.spawn(async move |this, cx| {
+            while let Some(signal) = rx.recv().await {
+                let keep_going = this
+                    .update(cx, |this, cx| match signal {
+                        crate::safe_area::AndroidUiSignal::Back => {
+                            this.handle_android_back(cx);
+                        }
+                        crate::safe_area::AndroidUiSignal::InsetsChanged => {
+                            let insets = crate::safe_area::platform::query_system_window_insets();
+                            this.state.update_safe_area(insets);
+                            cx.notify();
+                        }
+                    })
+                    .is_ok();
+                if !keep_going {
+                    break;
+                }
+            }
+        })
     }
 
     pub fn submit_entity_modal(&mut self, cx: &mut Context<Self>) {

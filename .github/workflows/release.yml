@@ -20,9 +20,53 @@ permissions:
   contents: write
 
 jobs:
+  prepare:
+    name: Compute Release Metadata
+    runs-on: ubuntu-latest
+    outputs:
+      tag_name: ${{ steps.meta.outputs.tag_name }}
+      version_name: ${{ steps.meta.outputs.version_name }}
+      build_number: ${{ steps.meta.outputs.build_number }}
+      is_mandatory: ${{ steps.meta.outputs.is_mandatory }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: meta
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          INPUT_MANDATORY: ${{ github.event.inputs.is_mandatory }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${INPUT_VERSION}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          if [ -z "$TAG" ]; then
+            echo "Release version tag is empty." >&2
+            exit 1
+          fi
+          BASE_BUILD=1
+          if [ -f .build_number ]; then
+            RAW_BUILD="$(tr -d '[:space:]' < .build_number)"
+            [[ "$RAW_BUILD" =~ ^[0-9]+$ ]] && BASE_BUILD="$RAW_BUILD"
+          fi
+          BUILD_NUMBER=$((BASE_BUILD + RUN_NUMBER))
+          {
+            echo "tag_name=${TAG}"
+            echo "version_name=${TAG#v}"
+            echo "build_number=${BUILD_NUMBER}"
+            echo "is_mandatory=${INPUT_MANDATORY:-false}"
+          } >> "$GITHUB_OUTPUT"
+
   build-binaries:
     name: Build Binary (${{ matrix.platform }})
+    needs: prepare
     runs-on: ${{ matrix.os }}
+    env:
+      FAMILION_BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+      FAMILION_API_URL: ${{ secrets.FAMILION_API_URL || secrets.UMURYANGO_API_URL }}
+      FAMILION_RELEASE_MANIFEST_URL: ${{ vars.FAMILION_RELEASE_MANIFEST_URL || secrets.FAMILION_RELEASE_MANIFEST_URL }}
     strategy:
       fail-fast: false
       matrix:
@@ -30,12 +74,12 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             platform: WINDOWS
-            artifact_name: familion-windows-x64.exe
+            artifact_name: familion-windows-x86_64.exe
             binary_path: target/release/familion.exe
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             platform: LINUX
-            artifact_name: familion-linux-x64
+            artifact_name: familion-linux-x86_64
             binary_path: target/release/familion
           - os: macos-latest
             target: aarch64-apple-darwin
@@ -64,7 +108,7 @@ jobs:
           sudo apt-get install -y libfontconfig1-dev libx11-dev libxkbcommon-dev libwayland-dev libxcursor-dev libxrandr-dev libxi-dev libasound2-dev libssl-dev
 
       - name: Build release binary
-        run: cargo build --release --bin familion
+        run: cargo build --release -p umuryango-app --bin familion
 
       - name: Copy and rename artifact
         shell: bash
@@ -73,9 +117,9 @@ jobs:
           cp "${{ matrix.binary_path }}" "dist/${{ matrix.artifact_name }}"
           cd dist
           if command -v sha256sum >/dev/null 2>&1; then
-            sha256sum "${{ matrix.artifact_name }}" > "${{ matrix.artifact_name }}.sha256"
+            sha256sum "${{ matrix.artifact_name }}" | awk '{print $1 "  " $2}' > "${{ matrix.artifact_name }}.sha256"
           else
-            shasum -a 256 "${{ matrix.artifact_name }}" > "${{ matrix.artifact_name }}.sha256"
+            shasum -a 256 "${{ matrix.artifact_name }}" | awk '{print $1 "  " $2}' > "${{ matrix.artifact_name }}.sha256"
           fi
 
       - name: Upload build artifact
@@ -86,7 +130,12 @@ jobs:
 
   build-android:
     name: Build Android APK
+    needs: prepare
     runs-on: ubuntu-latest
+    env:
+      FAMILION_BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+      FAMILION_API_URL: ${{ secrets.FAMILION_API_URL || secrets.UMURYANGO_API_URL }}
+      FAMILION_RELEASE_MANIFEST_URL: ${{ vars.FAMILION_RELEASE_MANIFEST_URL || secrets.FAMILION_RELEASE_MANIFEST_URL }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -94,7 +143,12 @@ jobs:
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi
+          targets: aarch64-linux-android
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: android-release-arm64
 
       - name: Setup Java JDK
         uses: actions/setup-java@v4
@@ -107,56 +161,94 @@ jobs:
         with:
           packages: ''
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Setup Android NDK
         uses: nttld/setup-ndk@v1
         id: setup-ndk
         with:
           ndk-version: r26d
 
-      - name: Configure Android Rust compiler
-        env:
-          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
-        run: |
-          NDK_BIN="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          ANDROID_CLANG="${NDK_BIN}/aarch64-linux-android24-clang"
-          test -x "${ANDROID_CLANG}"
-          {
-            echo "ANDROID_NDK_HOME=${ANDROID_NDK_HOME}"
-            echo "CC_aarch64_linux_android=${ANDROID_CLANG}"
-            echo "AR_aarch64_linux_android=${NDK_BIN}/llvm-ar"
-            echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=${ANDROID_CLANG}"
-          } >> "$GITHUB_ENV"
-
-      - name: Install Android SDK packages and cargo-apk
+      - name: Install Android SDK packages and cargo-ndk
         run: |
           sdkmanager "build-tools;34.0.0" "platforms;android-34"
-          cargo install cargo-apk
+          cargo install --locked cargo-ndk
 
-      - name: Build Android APK
+      - name: Build and Sign Android APK
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          mkdir -p dist
-          cd crates/app-gpui
-          cargo build --release --target aarch64-linux-android
-          cp -R assets/mobile/mipmap-* ../../android/res/
-          cargo apk build --release
-          cd ../..
-          find target/release/apk -name "*.apk" -exec cp {} dist/familion-android.apk \;
+          mkdir -p android/keystore dist
+          KS_PATH="${{ github.workspace }}/android/keystore/umuryango-release.jks"
+          KS_PASS="${ANDROID_KEYSTORE_PASSWORD:-umuryango-dev-store}"
+          KEY_ALIAS="${ANDROID_KEY_ALIAS:-umuryango}"
+          KEY_PASS="${ANDROID_KEY_PASSWORD:-umuryango-dev-key}"
+
+          if [ -n "${ANDROID_KEYSTORE_BASE64}" ]; then
+            echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "${KS_PATH}"
+          elif [ ! -f "${KS_PATH}" ]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set; generating temporary keystore."
+            keytool -genkeypair -v -keystore "${KS_PATH}" -storepass "${KS_PASS}" \
+              -alias "${KEY_ALIAS}" -keypass "${KEY_PASS}" -keyalg RSA -keysize 2048 \
+              -validity 10000 -dname "CN=Umuryango Ledger, O=Umuryango, C=RW"
+          fi
+
+          export ANDROID_KEYSTORE_PATH="${KS_PATH}"
+          export ANDROID_KEYSTORE_PASSWORD="${KS_PASS}"
+          export ANDROID_KEY_ALIAS="${KEY_ALIAS}"
+          export ANDROID_KEY_PASSWORD="${KEY_PASS}"
+
+          RES_DIR="crates/mobile/android/app/src/main/res"
+          for DENSITY in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            SRC_ICON="crates/app-gpui/assets/mobile/mipmap-${DENSITY}/ic_launcher.png"
+            if [ -f "${SRC_ICON}" ]; then
+              mkdir -p "${RES_DIR}/mipmap-${DENSITY}"
+              cp "${SRC_ICON}" "${RES_DIR}/mipmap-${DENSITY}/ic_launcher.png"
+              cp "${SRC_ICON}" "${RES_DIR}/mipmap-${DENSITY}/ic_launcher_round.png"
+            fi
+          done
+          if [ -f "crates/app-gpui/assets/icons/icon-256.png" ]; then
+            mkdir -p "${RES_DIR}/drawable"
+            cp "crates/app-gpui/assets/icons/icon-256.png" "${RES_DIR}/drawable/ic_launcher_foreground.png"
+          fi
+
+          cargo ndk -t arm64-v8a \
+            -o crates/mobile/android/app/src/main/jniLibs \
+            --platform 31 \
+            build --release -p umuryango-mobile
+
+          cd crates/mobile/android
+          chmod +x gradlew
+          ./gradlew assembleSideloadRelease
+          cd ../../..
+
+          cp crates/mobile/android/app/build/outputs/apk/sideload/release/app-sideload-release.apk \
+            dist/familion-android-arm64.apk
           cd dist
-          sha256sum familion-android.apk > familion-android.apk.sha256
+          sha256sum familion-android-arm64.apk > familion-android-arm64.apk.sha256
 
       - name: Upload Android artifact
         uses: actions/upload-artifact@v4
         with:
-          name: familion-android.apk
+          name: familion-android-arm64.apk
           path: dist/*
 
   publish-release:
-    name: Create GitHub Release & Notify API
-    needs: [build-binaries, build-android]
+    name: Create GitHub Release & Manifest
+    needs: [prepare, build-binaries, build-android]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
 
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -164,74 +256,69 @@ jobs:
           path: release_artifacts
           merge-multiple: true
 
-      - name: Generate Checksums and Release Notes
-        id: release_meta
+      - name: Generate OTA Bundle & Static Release Manifest
         env:
-          INPUT_VERSION: ${{ github.event.inputs.version }}
+          VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
+          IS_MANDATORY: ${{ needs.prepare.outputs.is_mandatory }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            VERSION="${INPUT_VERSION}"
-          else
-            VERSION="${GITHUB_REF_NAME}"
-          fi
-          if [ -z "$VERSION" ]; then
-            echo "Release version is empty." >&2
-            exit 1
-          fi
-          CLEAN_VERSION="${VERSION#v}"
-          echo "tag_name=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "version=${CLEAN_VERSION}" >> $GITHUB_OUTPUT
+          bun run scripts/generate-release-manifest.js \
+            --dist-dir release_artifacts \
+            --version "${VERSION_NAME}" \
+            --build "${BUILD_NUMBER}" \
+            --mandatory "${IS_MANDATORY}" \
+            --base-url "https://github.com/${{ github.repository }}/releases/download/${TAG_NAME}"
 
       - name: Create GitHub Release
-        id: create_release
         uses: softprops/action-gh-release@v2
         with:
           files: release_artifacts/*
-          tag_name: ${{ steps.release_meta.outputs.tag_name }}
-          name: Release ${{ steps.release_meta.outputs.tag_name }}
+          tag_name: ${{ needs.prepare.outputs.tag_name }}
+          name: Release ${{ needs.prepare.outputs.tag_name }}
           draft: false
           prerelease: false
           generate_release_notes: true
 
-      - name: Publish Release to Familion Backend
+      - name: Publish Release to Familion Backend (optional)
         env:
-          API_URL: ${{ secrets.FAMILION_API_URL || secrets.UMURYANGO_API_URL || 'https://api.familion.rw' }}
-          ADMIN_KEY: ${{ secrets.ADMIN_SECRET }}
-          VERSION: ${{ steps.release_meta.outputs.version }}
-          RELEASE_TAG: ${{ steps.release_meta.outputs.tag_name }}
-          IS_MANDATORY: ${{ github.event.inputs.is_mandatory || false }}
+          API_URL: ${{ secrets.FAMILION_API_URL || secrets.UMURYANGO_API_URL }}
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.ADMIN_SECRET }}
+          VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
+          IS_MANDATORY: ${{ needs.prepare.outputs.is_mandatory }}
         run: |
-          if [ -z "$ADMIN_KEY" ]; then
-            echo "ADMIN_SECRET not set, skipping API manifest notification."
+          if [ -z "$API_URL" ] || [ -z "$RELEASE_TOKEN" ]; then
+            echo "FAMILION_API_URL or RELEASE_TOKEN not set; GitHub Release published cleanly."
             exit 0
           fi
 
-          declare -A PLATFORMS=(
-            ["WINDOWS"]="familion-windows-x64.exe"
-            ["LINUX"]="familion-linux-x64"
-            ["MACOS"]="familion-macos-arm64"
-            ["ANDROID"]="familion-android.apk"
-          )
-
-          for PLATFORM in "${!PLATFORMS[@]}"; do
-            FILE="${PLATFORMS[$PLATFORM]}"
-            if [ -f "release_artifacts/$FILE" ]; then
-              CHECKSUM=$(cut -d ' ' -f 1 "release_artifacts/${FILE}.sha256")
-              DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}/${FILE}"
-
-              echo "Registering $PLATFORM release $VERSION with backend..."
-              curl -s -X POST "${API_URL}/api/v1/releases/publish" \
+          API_URL="${API_URL%/}"
+          for PAIR in \
+            "windows:familion-windows-x86_64.exe" \
+            "linux:familion-linux-x86_64" \
+            "macos:familion-macos-arm64" \
+            "android:familion-android-arm64.apk"
+          do
+            PLATFORM="${PAIR%%:*}"
+            FILE="${PAIR#*:}"
+            if [ -f "release_artifacts/${FILE}" ]; then
+              CHECKSUM="$(awk '{print $1}' "release_artifacts/${FILE}.sha256")"
+              DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/download/${TAG_NAME}/${FILE}"
+              curl -fsS -X POST "${API_URL}/api/v1/releases/publish" \
                 -H "Content-Type: application/json" \
-                -H "X-Admin-Key: ${ADMIN_KEY}" \
+                -H "X-Release-Token: ${RELEASE_TOKEN}" \
                 -d @- <<EOF
           {
-            "version": "${VERSION}",
             "platform": "${PLATFORM}",
+            "version_name": "${VERSION_NAME}",
+            "build_number": ${BUILD_NUMBER},
+            "sha256": "${CHECKSUM}",
             "download_url": "${DOWNLOAD_URL}",
-            "sha256_checksum": "${CHECKSUM}",
-            "release_notes_en": "Familion version ${VERSION} with performance improvements and offline sync enhancements.",
-            "release_notes_rw": "Familion verisiyo ${VERSION} irimo ibintu bishya no kwihutisha ihuza ry'amakuru.",
-            "is_mandatory": ${IS_MANDATORY}
+            "is_mandatory": ${IS_MANDATORY},
+            "release_notes_en": "Familion version ${VERSION_NAME} with performance improvements and offline sync enhancements.",
+            "release_notes_rw": "Familion verisiyo ${VERSION_NAME} irimo ibintu bishya no kwihutisha ihuza ry'amakuru."
           }
           EOF
             fi
