@@ -30,9 +30,11 @@ pub struct EntityModalInputs {
 
 impl EntityModalInputs {
     pub fn new(locale: Locale, window: &mut Window, cx: &mut Context<RootView>) -> Self {
+        // Omit static placeholders on `primary`, `secondary`, and `amount` because they are
+        // paired with `FloatingInput`, whose spring-animated label acts as the resting prompt.
         let primary = cx.new(|cx| InputState::new(window, cx));
         let secondary = cx.new(|cx| InputState::new(window, cx));
-        let amount = cx.new(|cx| InputState::new(window, cx).placeholder("0"));
+        let amount = cx.new(|cx| InputState::new(window, cx));
         let hour_ph = umuryango_i18n::t(locale, "projects.hour_placeholder");
         let minute_ph = umuryango_i18n::t(locale, "projects.minute_placeholder");
         let task_hour = cx.new(|cx| two_digit_ascii_state(hour_ph, window, cx));

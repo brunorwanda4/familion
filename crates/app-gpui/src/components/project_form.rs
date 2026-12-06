@@ -10,9 +10,10 @@ use crate::RootView;
 use crate::common::{
     Button, ButtonGroup, ButtonSize, ButtonVariant, Calendar, CalendarSelection, Field, Input,
     Label, NativeSelect, NativeSelectOption, Popover, PopoverAlign, PopoverContent, PopoverSide,
-    Switch, text_field,
+    Switch,
 };
 use crate::components::entity_modal_inputs::EntityModalInputs;
+use crate::components::entity_modals::EntityModalDialog;
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::screens::dashboard::formatters::{month_full_name, month_short_name};
 use crate::state::AppState;
@@ -39,7 +40,7 @@ impl ProjectForm {
             .flex_col()
             .gap(px(12.0))
             .child(Self::render_kind_picker(kind, locale, theme, cx))
-            .child(text_field(
+            .child(EntityModalDialog::render_floating_input(
                 "modal-project-name",
                 t(locale, "projects.project_name"),
                 &inputs.primary,
@@ -59,7 +60,7 @@ impl ProjectForm {
                     .flex()
                     .flex_col()
                     .gap(px(12.0))
-                    .child(text_field(
+                    .child(EntityModalDialog::render_floating_input(
                         "modal-project-target",
                         format!("{} (RWF)", t(locale, "projects.target_amount")),
                         &inputs.amount,
@@ -73,13 +74,9 @@ impl ProjectForm {
                     .then(|| Self::render_task_time_section(inputs, locale, theme)),
             )
             .children(is_family.then(|| Self::render_organizer_picker(state, locale, theme, cx)))
-            .child(text_field(
+            .child(EntityModalDialog::render_floating_input(
                 "modal-project-desc",
-                format!(
-                    "{} ({})",
-                    t(locale, "projects.project_description"),
-                    t(locale, "common.optional")
-                ),
+                t(locale, "projects.project_description"),
                 &inputs.secondary,
                 theme,
             ))

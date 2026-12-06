@@ -2,7 +2,9 @@
 //! future plans, recurring schedules, and family invitations.
 
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, ElementId, IntoElement, ParentElement, Styled, div, px};
+use gpui_kit::{
+    Context, ElementId, Entity, IntoElement, ParentElement, SharedString, Styled, div, px,
+};
 use rust_decimal::prelude::ToPrimitive;
 use umuryango_core_domain::models::{LoanDirection, RecurringFrequency, TransactionType};
 use umuryango_i18n::{Locale, Translator, terms};
@@ -11,8 +13,8 @@ use uuid::Uuid;
 use crate::RootView;
 use crate::common::{
     Alert, AlertDescription, Button, ButtonGroup, ButtonSize, ButtonVariant, DialogContent,
-    DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTitle, Field, Label, PhoneInput,
-    text_field,
+    DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTitle, Field, FloatingInput,
+    InputState, Label, PhoneInput,
 };
 use crate::components::entity_modal_inputs::EntityModalInputs;
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
@@ -20,7 +22,7 @@ use crate::components::project_form::ProjectForm;
 use crate::components::wallet_form::WalletForm;
 use crate::screens::dashboard::formatters::format_grouped_i128;
 use crate::state::{ActiveModal, AppState};
-use crate::theme::SemanticTheme;
+use crate::theme::{SemanticTheme, ThemeMode};
 
 pub struct EntityModalDialog;
 
@@ -204,7 +206,7 @@ impl EntityModalDialog {
                                 .replace("{wallet}", w),
                         )
                     }))
-                    .child(text_field(
+                    .child(Self::render_floating_input(
                         "modal-project-allocate-amount",
                         umuryango_i18n::t(locale, "projects.allocate_amount_label"),
                         &inputs.amount,
@@ -219,19 +221,19 @@ impl EntityModalDialog {
                         theme,
                         cx,
                     ))
-                    .child(text_field(
+                    .child(Self::render_floating_input(
                         "modal-loan-counterparty",
                         umuryango_i18n::t(locale, "loans.counterparty"),
                         &inputs.primary,
                         theme,
                     ))
-                    .child(text_field(
+                    .child(Self::render_floating_input(
                         "modal-loan-amount",
                         format!("{} (RWF)", umuryango_i18n::t(locale, "loans.principal")),
                         &inputs.amount,
                         theme,
                     ))
-                    .child(text_field(
+                    .child(Self::render_floating_input(
                         "modal-loan-notes",
                         format!(
                             "{} ({})",
@@ -254,7 +256,7 @@ impl EntityModalDialog {
                             .theme(theme),
                         ),
                     )
-                    .child(text_field(
+                    .child(Self::render_floating_input(
                         "modal-repay-amount",
                         format!("{} (RWF)", umuryango_i18n::t(locale, "loans.repay_amount")),
                         &inputs.amount,
@@ -263,13 +265,13 @@ impl EntityModalDialog {
             }
             ActiveModal::AddPlan => {
                 container = container
-                    .child(text_field(
+                    .child(Self::render_floating_input(
                         "modal-plan-title",
                         umuryango_i18n::t(locale, "future_plans.plan_title"),
                         &inputs.primary,
                         theme,
                     ))
-                    .child(text_field(
+                    .child(Self::render_floating_input(
                         "modal-plan-cost",
                         format!(
                             "{} (RWF)",
@@ -278,19 +280,15 @@ impl EntityModalDialog {
                         &inputs.amount,
                         theme,
                     ))
-                    .child(text_field(
+                    .child(Self::render_floating_input(
                         "modal-plan-desc",
-                        format!(
-                            "{} ({})",
-                            umuryango_i18n::t(locale, "projects.project_description"),
-                            umuryango_i18n::t(locale, "common.optional")
-                        ),
+                        umuryango_i18n::t(locale, "projects.project_description"),
                         &inputs.secondary,
                         theme,
                     ));
             }
             ActiveModal::AllocatePlan { .. } => {
-                container = container.child(text_field(
+                container = container.child(Self::render_floating_input(
                     "modal-plan-allocate-amount",
                     format!(
                         "{} (RWF)",
@@ -325,13 +323,13 @@ impl EntityModalDialog {
                         theme,
                         cx,
                     ))
-                    .child(text_field(
+                    .child(Self::render_floating_input(
                         "modal-recurring-title",
                         umuryango_i18n::t(locale, "money_page.recurring_title_label"),
                         &inputs.primary,
                         theme,
                     ))
-                    .child(text_field(
+                    .child(Self::render_floating_input(
                         "modal-recurring-amount",
                         format!("{} (RWF)", umuryango_i18n::t(locale, "common.amount")),
                         &inputs.amount,
@@ -350,7 +348,7 @@ impl EntityModalDialog {
                         theme,
                         cx,
                     ))
-                    .child(text_field(
+                    .child(Self::render_floating_input(
                         "modal-recurring-category",
                         format!(
                             "{} ({})",
@@ -364,6 +362,32 @@ impl EntityModalDialog {
         }
 
         container
+    }
+
+    pub(crate) fn render_floating_input(
+        id: &'static str,
+        label: impl Into<SharedString>,
+        input_state: &Entity<InputState>,
+        theme: &SemanticTheme,
+    ) -> impl IntoElement {
+        let border_color = if theme.mode == ThemeMode::Dark {
+            theme.text_primary.opacity(0.16)
+        } else {
+            theme.border_subtle
+        };
+
+        FloatingInput::new(id, label, input_state)
+            .outlined()
+            .radius(theme.radius_lg())
+            .height_px(40.0)
+            .horizontal_padding(12.0)
+            .bg_color(theme.bg_canvas)
+            .border_color(border_color)
+            .focus_border_color(theme.primary_hover)
+            .on_surface()
+            .label_bg(theme.bg_surface)
+            .ring(false)
+            .theme(theme)
     }
 
     fn render_loan_direction_picker(
