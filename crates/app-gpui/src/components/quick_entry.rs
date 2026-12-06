@@ -8,14 +8,14 @@ use uuid::Uuid;
 use crate::RootView;
 use crate::common::{
     Button, ButtonGroup, ButtonSize, ButtonVariant, DialogContent, DialogOverlay, DialogPortal,
-    MoneyInput, NativeSelect, NativeSelectOption, input_primitive, parse_money_decimal,
+    FloatingInput, MoneyInput, NativeSelect, NativeSelectOption, parse_money_decimal,
     to_preset_uppercase,
 };
 use crate::components::icon::AppIcon;
 use crate::components::money::{MoneyCategoryForm, MoneyCategoryInputs};
 use crate::components::quick_entry_inputs::QuickEntryInputs;
 use crate::state::{ActiveModal, AppState};
-use crate::theme::SemanticTheme;
+use crate::theme::{SemanticTheme, ThemeMode};
 
 pub const DEFAULT_INCOME_CATEGORIES: &[&str] = &[
     "Monthly Contribution",
@@ -53,6 +53,17 @@ pub struct QuickEntryForm {
     pub authorized_by: Option<Uuid>,
     pub paid_to: String,
     pub receipt_url: String,
+}
+
+impl QuickEntryForm {
+    /// Returns `true` when the dialog should display the top mode-switching tabs.
+    ///
+    /// When opened directly for a specific entry type (e.g. clicking the Income or
+    /// Expenses tile on [`BalanceHeroCard`]), `locked_mode` is `true` so only that
+    /// form is shown without the top mode switcher.
+    pub fn shows_mode_tabs(&self) -> bool {
+        !self.locked_mode
+    }
 }
 
 impl Default for QuickEntryForm {
@@ -198,8 +209,6 @@ impl QuickEntryDialog {
                         .border_1()
                         .border_color(theme.border_subtle)
                         .theme(theme)
-                        // Top red primary accent stripe
-                        .child(div().w_full().h(px(3.0)).bg(theme.primary))
                         // Modal header with full-width bottom divider & square X close button
                         .child(
                             div()
@@ -232,7 +241,7 @@ impl QuickEntryDialog {
                                 ),
                         )
                         // Optional mode switcher (only when opened in unlocked mode)
-                        .children((!form.locked_mode).then(|| {
+                        .children(form.shows_mode_tabs().then(|| {
                             div().w_full().px(px(24.0)).pt(px(16.0)).child(
                                 ButtonGroup::horizontal()
                                     .w_full()
@@ -380,7 +389,7 @@ impl QuickEntryDialog {
                 });
             });
 
-        let title_label = umuryango_i18n::t(locale, "money_page.modal_title_label");
+        let title_label = Self::floating_description_label(form.mode, locale);
         let amount_label = to_preset_uppercase(&umuryango_i18n::t(locale, "transactions.amount"));
         let category_label = umuryango_i18n::t(locale, "money_page.col_category");
         let wallet_label = umuryango_i18n::t(locale, "money_page.modal_wallet_label");
@@ -394,20 +403,13 @@ impl QuickEntryDialog {
             .flex()
             .flex_col()
             .gap(px(18.0))
-            // 1. TITLE
-            .child(
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.0))
-                    .child(Self::render_field_label(title_label, theme))
-                    .child(Self::render_boxed_input(
-                        "quick-entry-description-input",
-                        &inputs.description,
-                        theme,
-                    )),
-            )
+            // 1. TITLE / DESCRIPTION (FloatingInput)
+            .child(Self::render_floating_description_input(
+                "quick-entry-description-input",
+                title_label,
+                &inputs.description,
+                theme,
+            ))
             // 2. AMOUNT (RWF MoneyInput) + 3. CATEGORY (+ Add New Category footer action)
             .child(
                 div()
@@ -486,7 +488,7 @@ impl QuickEntryDialog {
             "transactions.destination_wallet",
         ));
         let amount_label = to_preset_uppercase(&umuryango_i18n::t(locale, "transactions.amount"));
-        let desc_label = umuryango_i18n::t(locale, "money_page.modal_title_label");
+        let desc_label = Self::floating_description_label(form.mode, locale);
         let can_create_wallet = state.can_create_wallet();
 
         div()
@@ -537,19 +539,12 @@ impl QuickEntryDialog {
                         MoneyInput::new("quick-entry-handover-amount", &inputs.amount).theme(theme),
                     ),
             )
-            .child(
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.0))
-                    .child(Self::render_field_label(desc_label, theme))
-                    .child(Self::render_boxed_input(
-                        "quick-entry-handover-desc",
-                        &inputs.description,
-                        theme,
-                    )),
-            )
+            .child(Self::render_floating_description_input(
+                "quick-entry-handover-desc",
+                desc_label,
+                &inputs.description,
+                theme,
+            ))
     }
 
     fn render_actor_select_col(
@@ -723,21 +718,40 @@ impl QuickEntryDialog {
             .child(label)
     }
 
-    fn render_boxed_input(
+    pub fn floating_description_label(mode: QuickEntryMode, locale: Locale) -> String {
+        let key = match mode {
+            QuickEntryMode::Income => "money_page.modal_income_desc_placeholder",
+            QuickEntryMode::Expense | QuickEntryMode::Handover => {
+                "money_page.modal_expense_desc_placeholder"
+            }
+        };
+        umuryango_i18n::t(locale, key)
+    }
+
+    fn render_floating_description_input(
         id: &'static str,
+        label: String,
         input_state: &gpui_kit::Entity<crate::common::InputState>,
         theme: &SemanticTheme,
     ) -> impl IntoElement {
-        div()
-            .h(px(40.0))
-            .w_full()
-            .px(px(12.0))
-            .flex()
-            .items_center()
-            .bg(theme.bg_canvas)
-            .border_1()
-            .border_color(theme.border_subtle)
-            .child(input_primitive(id, input_state, theme).borderless(true))
+        let border_color = if theme.mode == ThemeMode::Dark {
+            theme.text_primary.opacity(0.16)
+        } else {
+            theme.border_subtle
+        };
+
+        FloatingInput::new(id, label, input_state)
+            .outlined()
+            .radius(theme.radius_lg())
+            .height_px(40.0)
+            .horizontal_padding(12.0)
+            .bg_color(theme.bg_canvas)
+            .border_color(border_color)
+            .focus_border_color(theme.primary_hover)
+            .on_surface()
+            .label_bg(theme.bg_surface)
+            .ring(false)
+            .theme(theme)
     }
 
     fn render_mode_tab(
@@ -760,8 +774,8 @@ impl QuickEntryDialog {
             .label(label)
             .flex_1()
             .theme(theme)
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.set_quick_entry_mode_with_window(mode, window, cx);
+            .on_click(cx.listener(move |this, _, _window, cx| {
+                this.set_quick_entry_mode(mode, cx);
             }))
     }
 
@@ -881,5 +895,45 @@ mod tests {
             QuickEntryDialog::build_transaction(&form, &family_scope, other_id, false, Locale::En)
                 .expect("member quick entry builds");
         assert_eq!(member_tx.authorized_by, other_id);
+    }
+
+    #[test]
+    fn locked_income_and_expense_forms_hide_top_mode_tabs() {
+        let unlocked = QuickEntryForm::default();
+        assert!(unlocked.shows_mode_tabs());
+
+        let locked_income = QuickEntryForm {
+            mode: QuickEntryMode::Income,
+            locked_mode: true,
+            source_wallet_id: Some(Uuid::new_v4()),
+            amount_input: "45,000".to_string(),
+            category: DEFAULT_INCOME_CATEGORIES[0].to_string(),
+            ..Default::default()
+        };
+        assert!(!locked_income.shows_mode_tabs());
+
+        let user_id = Uuid::new_v4();
+        let tx = QuickEntryDialog::build_transaction(
+            &locked_income,
+            &LedgerScope::Personal { user_id },
+            user_id,
+            false,
+            Locale::Rw,
+        )
+        .expect("locked income entry builds");
+        assert_eq!(tx.tx_type, TransactionType::Income);
+        assert_eq!(tx.amount, Decimal::new(45_000, 0));
+    }
+
+    #[test]
+    fn floating_description_label_matches_mode_and_locale() {
+        assert_eq!(
+            QuickEntryDialog::floating_description_label(QuickEntryMode::Income, Locale::En),
+            umuryango_i18n::t(Locale::En, "money_page.modal_income_desc_placeholder")
+        );
+        assert_eq!(
+            QuickEntryDialog::floating_description_label(QuickEntryMode::Expense, Locale::Rw),
+            umuryango_i18n::t(Locale::Rw, "money_page.modal_expense_desc_placeholder")
+        );
     }
 }

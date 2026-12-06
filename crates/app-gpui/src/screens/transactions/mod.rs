@@ -102,12 +102,12 @@ impl TransactionsScreen {
             theme,
             Some(Box::new(move |_, window, cx| {
                 view_income.update(cx, |this, cx| {
-                    this.open_quick_entry_with_mode(QuickEntryMode::Income, window, cx);
+                    this.open_money_entry(QuickEntryMode::Income, window, cx);
                 });
             })),
             Some(Box::new(move |_, window, cx| {
                 view_expense.update(cx, |this, cx| {
-                    this.open_quick_entry_with_mode(QuickEntryMode::Expense, window, cx);
+                    this.open_money_entry(QuickEntryMode::Expense, window, cx);
                 });
             })),
         );

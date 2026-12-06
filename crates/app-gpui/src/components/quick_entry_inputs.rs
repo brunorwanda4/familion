@@ -1,7 +1,7 @@
 //! Editable input entities for the Quick Entry Transaction dialog.
 
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{AppContext, Context, Entity, SharedString, Subscription, Window};
+use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
 
 use crate::RootView;
 use crate::common::{handle_money_input_change, money_input_state, set_money_input_value};
@@ -16,7 +16,9 @@ pub struct QuickEntryInputs {
 impl QuickEntryInputs {
     pub fn new(window: &mut Window, cx: &mut Context<RootView>) -> Self {
         let amount = cx.new(|cx| money_input_state("45,000", window, cx));
-        let description = cx.new(|cx| InputState::new(window, cx).placeholder("..."));
+        // `description` omits a static placeholder because it is paired with
+        // `FloatingInput`, whose spring-animated label acts as the resting prompt.
+        let description = cx.new(|cx| InputState::new(window, cx));
         let paid_to = cx.new(|cx| InputState::new(window, cx).placeholder("..."));
 
         let subscriptions = vec![
@@ -75,18 +77,6 @@ impl QuickEntryInputs {
     pub fn set_paid_to(&self, val: &str, window: &mut Window, cx: &mut Context<RootView>) {
         self.paid_to
             .update(cx, |input, cx| input.set_value(val, window, cx));
-    }
-
-    pub fn set_description_placeholder(
-        &self,
-        placeholder: impl Into<SharedString>,
-        window: &mut Window,
-        cx: &mut Context<RootView>,
-    ) {
-        let ph: SharedString = placeholder.into();
-        self.description.update(cx, |input, cx| {
-            input.set_placeholder(ph, window, cx);
-        });
     }
 
     pub fn reset(&self, window: &mut Window, cx: &mut Context<RootView>) {

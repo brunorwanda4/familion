@@ -38,7 +38,7 @@ impl RootView {
         self.open_quick_entry(window, cx);
         if self.state.active_scope.is_family() {
             self.quick_entry_form.locked_mode = true;
-            self.set_quick_entry_mode_with_window(QuickEntryMode::Handover, window, cx);
+            self.set_quick_entry_mode(QuickEntryMode::Handover, cx);
         }
     }
 
@@ -50,19 +50,7 @@ impl RootView {
     ) {
         self.open_quick_entry(window, cx);
         self.quick_entry_form.locked_mode = true;
-        self.set_quick_entry_mode_with_window(mode, window, cx);
-    }
-
-    /// Opens Quick Entry pre-selected to `mode` while keeping mode switching unlocked.
-    pub fn open_quick_entry_with_mode(
-        &mut self,
-        mode: QuickEntryMode,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_quick_entry(window, cx);
-        self.quick_entry_form.locked_mode = false;
-        self.set_quick_entry_mode_with_window(mode, window, cx);
+        self.set_quick_entry_mode(mode, cx);
     }
 
     pub fn open_quick_entry(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -95,7 +83,6 @@ impl RootView {
         self.quick_entry_form.description.clear();
         self.quick_entry_form.paid_to.clear();
         self.quick_entry_inputs.reset(window, cx);
-        self.sync_quick_entry_placeholder(window, cx);
         self.state.show_quick_entry = true;
         cx.notify();
     }
@@ -146,7 +133,6 @@ impl RootView {
         self.quick_entry_inputs
             .set_description(&desc_str, window, cx);
         self.quick_entry_inputs.set_paid_to(&paid_str, window, cx);
-        self.sync_quick_entry_placeholder(window, cx);
         self.state.show_quick_entry = true;
         cx.notify();
     }
@@ -172,16 +158,6 @@ impl RootView {
         cx.notify();
     }
 
-    pub fn set_quick_entry_mode_with_window(
-        &mut self,
-        mode: QuickEntryMode,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.set_quick_entry_mode(mode, cx);
-        self.sync_quick_entry_placeholder(window, cx);
-    }
-
     fn sync_quick_entry_category_for_mode(&mut self, mode: QuickEntryMode) {
         let kind = match mode {
             QuickEntryMode::Income => CategoryKind::Income,
@@ -195,18 +171,6 @@ impl RootView {
         {
             self.quick_entry_form.category = first;
         }
-    }
-
-    fn sync_quick_entry_placeholder(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let key = match self.quick_entry_form.mode {
-            QuickEntryMode::Income => "money_page.modal_income_desc_placeholder",
-            QuickEntryMode::Expense | QuickEntryMode::Handover => {
-                "money_page.modal_expense_desc_placeholder"
-            }
-        };
-        let ph = umuryango_i18n::t(self.state.locale, key);
-        self.quick_entry_inputs
-            .set_description_placeholder(ph, window, cx);
     }
 
     pub fn set_quick_entry_amount_preset(
