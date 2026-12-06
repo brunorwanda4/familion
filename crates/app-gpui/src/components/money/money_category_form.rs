@@ -1,5 +1,5 @@
 //! Money category creation & update dialog (`Income` vs `Expense` radio + category name input)
-//! composed from `common` primitives (`AlertDialog`, `RadioGroupContainer`, `text_field`, `Button`)
+//! composed from `common` primitives (`AlertDialog`, `RadioGroupContainer`, `FloatingInput`, `Button`)
 //! and persisted to both local SQLite (`money_categories` + `sync_queue`) and PostgreSQL.
 
 use chrono::Utc;
@@ -18,13 +18,13 @@ use umuryango_api_client::{CreateCategoryRequest, UpdateCategoryRequest};
 use crate::RootView;
 use crate::common::{
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter,
-    AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger, Button, ButtonSize, Field, Label,
-    RadioGroupContainer, RadioGroupItem, text_field,
+    AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger, Button, ButtonSize, Field,
+    FloatingInput, Label, RadioGroupContainer, RadioGroupItem,
 };
 use crate::components::icon::AppIcon;
 use crate::components::quick_entry::QuickEntryMode;
 use crate::state::AppState;
-use crate::theme::SemanticTheme;
+use crate::theme::{SemanticTheme, ThemeMode};
 
 /// Managed text input entity for [`MoneyCategoryForm`].
 pub struct MoneyCategoryInputs {
@@ -33,9 +33,10 @@ pub struct MoneyCategoryInputs {
 }
 
 impl MoneyCategoryInputs {
-    pub fn new(locale: Locale, window: &mut Window, cx: &mut Context<RootView>) -> Self {
-        let placeholder = t(locale, "categories.name_placeholder");
-        let name = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
+    pub fn new(_locale: Locale, window: &mut Window, cx: &mut Context<RootView>) -> Self {
+        // Omit a static placeholder because `name` is paired with `FloatingInput`,
+        // whose spring-animated label acts as the resting prompt.
+        let name = cx.new(|cx| InputState::new(window, cx));
 
         let subscription = cx.subscribe(&name, |this, input, event: &InputEvent, cx| match event {
             InputEvent::Change => {
@@ -60,14 +61,12 @@ impl MoneyCategoryInputs {
     pub fn set_name_and_focus(
         &self,
         value: &str,
-        locale: Locale,
+        _locale: Locale,
         window: &mut Window,
         cx: &mut Context<RootView>,
     ) {
-        let placeholder = t(locale, "categories.name_placeholder");
         let text = value.to_string();
         self.name.update(cx, |input, cx| {
-            input.set_placeholder(placeholder, window, cx);
             input.set_value(text, window, cx);
             input.focus(window, cx);
         });
@@ -167,41 +166,13 @@ impl MoneyCategoryForm {
                                         RadioGroupItem::new(format!("{dialog_key}-kind-income"))
                                             .label(t(locale, "categories.income"))
                                             .primary_accent(true)
-                                            .flex_1()
-                                            .min_w(px(168.0))
-                                            .px(px(12.0))
-                                            .py(px(10.0))
-                                            .border_1()
-                                            .border_color(if is_income {
-                                                theme.primary
-                                            } else {
-                                                theme.border_subtle
-                                            })
-                                            .bg(if is_income {
-                                                theme.primary.opacity(0.10)
-                                            } else {
-                                                theme.bg_canvas
-                                            }),
+                                            .flex_1(),
                                     )
                                     .item(
                                         RadioGroupItem::new(format!("{dialog_key}-kind-expense"))
                                             .label(t(locale, "categories.expense"))
                                             .primary_accent(true)
-                                            .flex_1()
-                                            .min_w(px(168.0))
-                                            .px(px(12.0))
-                                            .py(px(10.0))
-                                            .border_1()
-                                            .border_color(if !is_income {
-                                                theme.primary
-                                            } else {
-                                                theme.border_subtle
-                                            })
-                                            .bg(if !is_income {
-                                                theme.primary.opacity(0.10)
-                                            } else {
-                                                theme.bg_canvas
-                                            }),
+                                            .flex_1(),
                                     )
                                     .theme(theme)
                                     .on_change(move |idx, _window, cx| {
@@ -217,11 +188,10 @@ impl MoneyCategoryForm {
                                     }),
                             ),
                     )
-                    // 2. Category Name text input
-                    .child(text_field(
-                        "money-category-name-input",
-                        t(locale, "categories.name_label"),
+                    // 2. Category Name text input (FloatingInput)
+                    .child(Self::render_floating_name_input(
                         &inputs.name,
+                        locale,
                         theme,
                     )),
             )
@@ -279,6 +249,35 @@ impl MoneyCategoryForm {
         }
 
         div().id(elem_id).child(dialog)
+    }
+
+    fn render_floating_name_input(
+        input_state: &Entity<InputState>,
+        locale: Locale,
+        theme: &SemanticTheme,
+    ) -> impl IntoElement {
+        let border_color = if theme.mode == ThemeMode::Dark {
+            theme.text_primary.opacity(0.16)
+        } else {
+            theme.border_subtle
+        };
+
+        FloatingInput::new(
+            "money-category-name",
+            t(locale, "categories.name_label"),
+            input_state,
+        )
+        .outlined()
+        .radius(theme.radius_lg())
+        .height_px(40.0)
+        .horizontal_padding(12.0)
+        .bg_color(theme.bg_canvas)
+        .border_color(border_color)
+        .focus_border_color(theme.primary_hover)
+        .on_surface()
+        .label_bg(theme.bg_surface)
+        .ring(false)
+        .theme(theme)
     }
 
     /// Validates category inputs and builds a [`MoneyCategory`] ready for database persistence

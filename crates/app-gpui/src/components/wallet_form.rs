@@ -1,19 +1,23 @@
 //! Dedicated Wallet creation form component (`Name`, `Type`, and `Family Member` custodian).
 
-use gpui_kit::{Context, IntoElement, ParentElement, Styled, div, px};
+use gpui_kit::{Context, Entity, IntoElement, ParentElement, Styled, div, px};
 use umuryango_core_domain::models::WalletChannel;
 use umuryango_i18n::{Locale, t};
 use uuid::Uuid;
 
 use crate::RootView;
-use crate::common::{Field, Label, NativeSelect, NativeSelectOption, text_field};
+use crate::common::{Field, FloatingInput, InputState, Label, NativeSelect, NativeSelectOption};
 use crate::components::entity_modal_inputs::EntityModalInputs;
 use crate::state::AppState;
-use crate::theme::SemanticTheme;
+use crate::theme::{SemanticTheme, ThemeMode};
 
 pub struct WalletForm;
 
 impl WalletForm {
+    pub fn wallet_name_label(locale: Locale) -> String {
+        t(locale, "wallets.wallet_name")
+    }
+
     pub fn render_fields(
         state: &AppState,
         inputs: &EntityModalInputs,
@@ -62,14 +66,42 @@ impl WalletForm {
             .flex()
             .flex_col()
             .gap(px(12.0))
-            .child(text_field(
-                "modal-wallet-name",
-                t(locale, "wallets.wallet_name"),
+            .child(Self::render_wallet_name_input(
                 &inputs.primary,
+                locale,
                 theme,
             ))
             .child(type_field)
             .children(is_family.then(|| Self::render_custodian_field(state, locale, theme, cx)))
+    }
+
+    fn render_wallet_name_input(
+        input_state: &Entity<InputState>,
+        locale: Locale,
+        theme: &SemanticTheme,
+    ) -> impl IntoElement {
+        let border_color = if theme.mode == ThemeMode::Dark {
+            theme.text_primary.opacity(0.16)
+        } else {
+            theme.border_subtle
+        };
+
+        FloatingInput::new(
+            "modal-wallet-name",
+            Self::wallet_name_label(locale),
+            input_state,
+        )
+        .outlined()
+        .radius(theme.radius_lg())
+        .height_px(40.0)
+        .horizontal_padding(12.0)
+        .bg_color(theme.bg_canvas)
+        .border_color(border_color)
+        .focus_border_color(theme.primary_hover)
+        .on_surface()
+        .label_bg(theme.bg_surface)
+        .ring(false)
+        .theme(theme)
     }
 
     fn render_custodian_field(
@@ -130,5 +162,23 @@ impl WalletForm {
             .theme(theme)
             .child(Label::new(t(locale, "wallets.custodian_member_label")).theme(theme))
             .child(member_select)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WalletForm;
+    use umuryango_i18n::{Locale, t};
+
+    #[test]
+    fn wallet_name_label_uses_localized_wallet_name_key() {
+        assert_eq!(
+            WalletForm::wallet_name_label(Locale::En),
+            t(Locale::En, "wallets.wallet_name")
+        );
+        assert_eq!(
+            WalletForm::wallet_name_label(Locale::Rw),
+            t(Locale::Rw, "wallets.wallet_name")
+        );
     }
 }

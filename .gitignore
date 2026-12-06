@@ -1,6 +1,7 @@
 # Rust
 target/
 target_check/
+target_check_android/
 **/target/
 Cargo.lock
 
