@@ -97,7 +97,8 @@ pub struct AppState {
     pub report_anchor_date: NaiveDate,
     pub report_category_kind: CategoryKind,
     pub report_include_tx_appendix: bool,
-    pub report_scope_menu_open: bool,
+    pub report_period_menu_open: bool,
+    pub report_export_menu_open: bool,
     pub report_share_dialog_open: bool,
     pub report_last_export_path: Option<String>,
 
@@ -269,7 +270,8 @@ impl Default for AppState {
             report_anchor_date: Utc::now().date_naive(),
             report_category_kind: CategoryKind::Expense,
             report_include_tx_appendix: false,
-            report_scope_menu_open: false,
+            report_period_menu_open: false,
+            report_export_menu_open: false,
             report_share_dialog_open: false,
             report_last_export_path: None,
 
@@ -507,7 +509,8 @@ impl AppState {
         self.money_recurring_search.clear();
         self.period_menu_open = false;
         self.money_filter_menu_open = false;
-        self.report_scope_menu_open = false;
+        self.report_period_menu_open = false;
+        self.report_export_menu_open = false;
         self.report_share_dialog_open = false;
         self.report_last_export_path = None;
         self.wallets.clear();
@@ -552,7 +555,8 @@ impl AppState {
         self.families_menu_open = false;
         self.period_menu_open = false;
         self.money_filter_menu_open = false;
-        self.report_scope_menu_open = false;
+        self.report_period_menu_open = false;
+        self.report_export_menu_open = false;
         self.report_share_dialog_open = false;
         self.auth_prefs_open = false;
         self.show_command_palette = false;

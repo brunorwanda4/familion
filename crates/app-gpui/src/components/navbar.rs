@@ -5,13 +5,13 @@
 //!   `Families` workspace switcher (`DropdownMenu`), and notifications bell button.
 //! - Mobile (`is_mobile`): compact 54px bar with Brand Logo + uppercase scope switcher dropdown
 //!   (`MUGISHA FAMILY ▾` / `PERSONAL ▾`) on the left and notifications bell with crimson badge on
-//!   the right, or `← Money` + `This month ⌄` when on `Screen::Transactions`.
+//!   the right, or dedicated back-header bars for `Money`, `Projects`, `Reports`, and `Notifications`.
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    AppContext, Context, ElementId, Entity, Focusable as _, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, StatefulInteractiveElement, Styled, Subscription, Window, div, px,
-    svg,
+    App, AppContext, ClickEvent, Context, ElementId, Entity, Focusable as _, FontWeight,
+    InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
+    Subscription, Window, div, px, svg,
 };
 use umuryango_i18n::{Locale, t};
 
@@ -25,6 +25,7 @@ use crate::common::{
 use crate::components::icon::{AppIcon, BrandMark, IconSize, IconTone, app_icon, brand_mark};
 use crate::components::money::PeriodDropdown;
 use crate::components::wallet_card::WalletCard;
+use crate::screens::report::nav_controls::ReportNavControls;
 use crate::state::{ActiveModal, AppState, Screen, SettingsSubpage};
 use crate::theme::{SemanticTheme, ThemeMode};
 
@@ -207,35 +208,14 @@ impl Navbar {
 
         if state.current_screen == Screen::Transactions {
             return bar
-                .child(
-                    div()
-                        .id("navbar-money-back-btn")
-                        .h(px(36.0))
-                        .pr(px(10.0))
-                        .rounded(theme.radius_sm())
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(10.0))
-                        .cursor_pointer()
-                        .hover(|s| s.bg(theme.bg_surface))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.select_screen(Screen::Dashboard, cx);
-                        }))
-                        .child(app_icon(
-                            AppIcon::ArrowLeft,
-                            IconSize::Md,
-                            IconTone::Default,
-                            theme,
-                        ))
-                        .child(
-                            div()
-                                .text_base()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(theme.text_primary)
-                                .child(t(loc, "nav.money")),
-                        ),
-                )
+                .child(render_mobile_back_button(
+                    "navbar-money-back-btn",
+                    t(loc, "nav.money"),
+                    theme,
+                    cx.listener(|this, _, _, cx| {
+                        this.select_screen(Screen::Dashboard, cx);
+                    }),
+                ))
                 .child(PeriodDropdown::render(
                     "navbar-mobile-period-dropdown",
                     state,
@@ -246,37 +226,53 @@ impl Navbar {
                 .into_any_element();
         }
 
+        if state.current_screen == Screen::Projects {
+            return bar
+                .child(render_mobile_back_button(
+                    "navbar-projects-back-btn",
+                    t(loc, "projects.title"),
+                    theme,
+                    cx.listener(|this, _, _, cx| {
+                        this.select_screen(Screen::Dashboard, cx);
+                    }),
+                ))
+                .child(
+                    Button::new("navbar-projects-add-btn")
+                        .size(ButtonSize::Sm)
+                        .icon_start(AppIcon::Add)
+                        .label(t(loc, "projects.new_short_btn"))
+                        .theme(theme)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_modal(ActiveModal::AddProject, window, cx);
+                        })),
+                )
+                .into_any_element();
+        }
+
+        if state.current_screen == Screen::Reports {
+            return bar
+                .child(render_mobile_back_button(
+                    "navbar-reports-back-btn",
+                    t(loc, "report.title"),
+                    theme,
+                    cx.listener(|this, _, _, cx| {
+                        this.select_screen(Screen::Dashboard, cx);
+                    }),
+                ))
+                .child(ReportNavControls::render_mobile_right(state, theme, cx))
+                .into_any_element();
+        }
+
         if state.current_screen == Screen::Notifications {
             return bar
-                .child(
-                    div()
-                        .id("navbar-notifications-back-btn")
-                        .h(px(36.0))
-                        .pr(px(10.0))
-                        .rounded(theme.radius_sm())
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(10.0))
-                        .cursor_pointer()
-                        .hover(|s| s.bg(theme.bg_surface))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.toggle_notifications(cx);
-                        }))
-                        .child(app_icon(
-                            AppIcon::ArrowLeft,
-                            IconSize::Md,
-                            IconTone::Default,
-                            theme,
-                        ))
-                        .child(
-                            div()
-                                .text_base()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(theme.text_primary)
-                                .child(t(loc, "notifications.title")),
-                        ),
-                )
+                .child(render_mobile_back_button(
+                    "navbar-notifications-back-btn",
+                    t(loc, "notifications.title"),
+                    theme,
+                    cx.listener(|this, _, _, cx| {
+                        this.toggle_notifications(cx);
+                    }),
+                ))
                 .child(
                     Button::new("navbar-notifications-settings-btn")
                         .variant(ButtonVariant::Ghost)
@@ -578,6 +574,42 @@ impl Navbar {
                     .child(list),
             )
     }
+}
+
+fn render_mobile_back_button(
+    id: impl Into<ElementId>,
+    title: String,
+    theme: &SemanticTheme,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    div()
+        .id(id)
+        .h(px(36.0))
+        .pr(px(10.0))
+        .rounded(theme.radius_sm())
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(10.0))
+        .min_w_0()
+        .cursor_pointer()
+        .hover(|s| s.bg(theme.bg_surface))
+        .on_click(on_click)
+        .child(app_icon(
+            AppIcon::ArrowLeft,
+            IconSize::Md,
+            IconTone::Default,
+            theme,
+        ))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_base()
+                .font_weight(FontWeight::BOLD)
+                .text_color(theme.text_primary)
+                .child(title),
+        )
 }
 
 fn search_shortcut_label() -> &'static str {

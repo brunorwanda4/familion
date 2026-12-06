@@ -391,7 +391,8 @@ impl AppState {
         self.report_period = ReportPeriod::Month;
         self.report_anchor_date = chrono::Utc::now().date_naive();
         self.report_include_tx_appendix = false;
-        self.report_scope_menu_open = false;
+        self.report_period_menu_open = false;
+        self.report_export_menu_open = false;
         self.report_share_dialog_open = false;
         self.report_last_export_path = None;
         self.is_busy = false;

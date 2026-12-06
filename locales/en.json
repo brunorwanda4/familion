@@ -535,6 +535,8 @@
     "tab_month": "Month",
     "tab_year": "Year",
     "tab_all": "All",
+    "this_week": "This week",
+    "period_section_label": "Report Period",
     "prev_period": "Prev",
     "next_period": "Next",
     "jump_today": "Today",

@@ -47,9 +47,22 @@ impl RootView {
         }
     }
 
-    pub fn set_report_scope_menu_open(&mut self, open: bool, cx: &mut Context<Self>) {
-        if self.state.report_scope_menu_open != open {
-            self.state.report_scope_menu_open = open;
+    pub fn set_report_period_menu_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.state.report_period_menu_open != open {
+            self.state.report_period_menu_open = open;
+            if open {
+                self.state.report_export_menu_open = false;
+            }
+            cx.notify();
+        }
+    }
+
+    pub fn set_report_export_menu_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.state.report_export_menu_open != open {
+            self.state.report_export_menu_open = open;
+            if open {
+                self.state.report_period_menu_open = false;
+            }
             cx.notify();
         }
     }
