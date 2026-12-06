@@ -2,9 +2,9 @@ use umuryango_core_domain::DomainError;
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_core_domain::SyncStatus;
 use umuryango_core_domain::ledger::LedgerValidator;
-use umuryango_core_domain::models::{CategoryKind, FamilyRole, MoneyCategory, Transaction};
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_core_domain::models::{FamilyRelationship, TransactionType};
+use umuryango_core_domain::models::{FamilyRole, MoneyCategory, Transaction};
 use umuryango_core_domain::scope::LedgerScope;
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_i18n::Locale;
@@ -17,8 +17,9 @@ use crate::db_facade::{
     SyncQueueRepository,
 };
 use crate::state::{
-    AppState, AuthViewMode, CashFlowSubTab, CommitSubTab, MoneyCashflowFilter, MoneyLoanFilter,
-    MoneyRecurringFilter, MoneyTab, OnboardingStep, ProjectsFilter, Screen, SettingsSubpage,
+    AppState, AuthViewMode, CommitSubTab, MoneyCashflowFilter, MoneyLoanFilter,
+    MoneyRecurringFilter, MoneyTab, OnboardingStep, ProjectsFilter, ReportPeriod, Screen,
+    SettingsSubpage,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::state::{
@@ -123,6 +124,9 @@ impl AppState {
             .unwrap_or_default();
         self.transactions = repo
             .list_transactions(&self.active_scope, 100)
+            .unwrap_or_default();
+        self.report_transactions = repo
+            .list_transactions(&self.active_scope, 50_000)
             .unwrap_or_default();
         self.recurring_rules = recurring_repo
             .list_recurring_rules(&self.active_scope)
@@ -346,6 +350,7 @@ impl AppState {
         self.wallet_custodian_names.clear();
         self.categories.clear();
         self.transactions.clear();
+        self.report_transactions.clear();
         self.recurring_rules.clear();
         self.projects.clear();
         self.loans.clear();
@@ -370,7 +375,6 @@ impl AppState {
         self.command_query.clear();
         self.dashboard_period = None;
         self.money_tab = MoneyTab::Overview;
-        self.cashflow_sub_tab = CashFlowSubTab::All;
         self.commit_sub_tab = CommitSubTab::Loans;
         self.projects_filter = ProjectsFilter::All;
         self.money_cashflow_filter = MoneyCashflowFilter::All;
@@ -382,7 +386,12 @@ impl AppState {
         self.money_recurring_search.clear();
         self.period_menu_open = false;
         self.money_filter_menu_open = false;
-        self.money_share_kind = CategoryKind::Expense;
+        self.report_period = ReportPeriod::Month;
+        self.report_anchor_date = chrono::Utc::now().date_naive();
+        self.report_include_tx_appendix = false;
+        self.report_scope_menu_open = false;
+        self.report_share_dialog_open = false;
+        self.report_last_export_path = None;
         self.is_busy = false;
         self.auth_password.clear();
         self.auth_confirm_password.clear();
@@ -465,6 +474,11 @@ impl AppState {
             && !old.trim().eq_ignore_ascii_case(category.name.trim())
         {
             for tx in &mut self.transactions {
+                if tx.category.trim().eq_ignore_ascii_case(old.trim()) {
+                    tx.category = category.name.clone();
+                }
+            }
+            for tx in &mut self.report_transactions {
                 if tx.category.trim().eq_ignore_ascii_case(old.trim()) {
                     tx.category = category.name.clone();
                 }
@@ -586,6 +600,7 @@ impl AppState {
         #[cfg(target_arch = "wasm32")]
         let _ = db;
 
+        self.report_transactions.insert(0, tx.clone());
         self.transactions.insert(0, tx);
         Ok(())
     }

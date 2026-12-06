@@ -8,7 +8,7 @@ use umuryango_i18n::{Locale, t};
 use crate::RootView;
 use crate::common::{Avatar, AvatarSize, Button, ButtonSize, ButtonVariant};
 use crate::components::icon::AppIcon;
-use crate::state::{DashboardTxFilter, Screen};
+use crate::state::{DashboardTxFilter, MoneyTab, Screen};
 use crate::theme::SemanticTheme;
 
 /// Display mode for [`RecentTransactionsCard`].
@@ -183,7 +183,7 @@ impl RecentTransactionsCard {
                         this.select_screen(Screen::Transactions, cx);
                     }
                     RecentTxFooterAction::SwitchToCashFlow => {
-                        this.open_money_cashflow_all_tab(cx);
+                        this.set_money_tab(MoneyTab::CashFlow, cx);
                     }
                 }))
                 .child(t(locale, "dashboard.view_all")),

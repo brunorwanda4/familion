@@ -1,4 +1,4 @@
-//! Money page tab switching, filters, period menu, category sub-tab, and recurring schedule actions.
+//! Money page tab switching, filters, period menu, and recurring schedule actions.
 
 use chrono::Utc;
 use gpui_kit::Context;
@@ -6,7 +6,7 @@ use gpui_kit::Context;
 use umuryango_api_client::CreateTransactionRequest;
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_core_domain::SyncStatus;
-use umuryango_core_domain::models::{CategoryKind, Transaction};
+use umuryango_core_domain::models::Transaction;
 use umuryango_i18n::t;
 use uuid::Uuid;
 
@@ -14,8 +14,7 @@ use crate::RootView;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::db_facade::RecurringRepository;
 use crate::state::{
-    CashFlowSubTab, CommitSubTab, MoneyCashflowFilter, MoneyLoanFilter, MoneyRecurringFilter,
-    MoneyTab,
+    CommitSubTab, MoneyCashflowFilter, MoneyLoanFilter, MoneyRecurringFilter, MoneyTab,
 };
 
 impl RootView {
@@ -27,39 +26,10 @@ impl RootView {
         }
     }
 
-    pub fn set_cashflow_sub_tab(&mut self, tab: CashFlowSubTab, cx: &mut Context<Self>) {
-        if self.state.cashflow_sub_tab != tab {
-            self.state.cashflow_sub_tab = tab;
-            self.state.money_filter_menu_open = false;
-            cx.notify();
-        }
-    }
-
-    pub fn open_money_cashflow_all_tab(&mut self, cx: &mut Context<Self>) {
-        self.state.money_tab = MoneyTab::CashFlow;
-        self.state.cashflow_sub_tab = CashFlowSubTab::All;
-        self.state.money_filter_menu_open = false;
-        cx.notify();
-    }
-
-    pub fn open_money_categories_tab(&mut self, cx: &mut Context<Self>) {
-        self.state.money_tab = MoneyTab::CashFlow;
-        self.state.cashflow_sub_tab = CashFlowSubTab::Categories;
-        self.state.money_filter_menu_open = false;
-        cx.notify();
-    }
-
     pub fn set_commit_sub_tab(&mut self, tab: CommitSubTab, cx: &mut Context<Self>) {
         if self.state.commit_sub_tab != tab {
             self.state.commit_sub_tab = tab;
             self.state.money_filter_menu_open = false;
-            cx.notify();
-        }
-    }
-
-    pub fn set_money_share_kind(&mut self, kind: CategoryKind, cx: &mut Context<Self>) {
-        if self.state.money_share_kind != kind {
-            self.state.money_share_kind = kind;
             cx.notify();
         }
     }

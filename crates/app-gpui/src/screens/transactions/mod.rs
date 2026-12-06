@@ -1,8 +1,8 @@
 //! Unified Money page (`Screen::Transactions`) supporting both Family and Personal scopes
 //! across Mobile (single-column stack) and Tablet/Desktop (2-column bento grid).
 //!
-//! 4 primary tabs (`Overview | Cash Flow | Commit | Savings`), with secondary Cash Flow tabs
-//! (`All | Categories`) and secondary Commit tabs (`Loans & Debts | Handovers | Recurring`).
+//! 4 primary tabs (`Overview | Cash Flow | Commit | Savings`), with secondary Commit tabs
+//! (`Loans & Debts | Handovers | Recurring`).
 
 pub mod cashflow_tab;
 pub mod categories;
@@ -224,7 +224,7 @@ impl TransactionsScreen {
                             .label(t(locale, "money_page.manage_categories_btn"))
                             .theme(theme)
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.open_money_categories_tab(cx);
+                                this.set_money_tab(MoneyTab::CashFlow, cx);
                             })),
                     )
                     .children(snap.is_family.then(|| {

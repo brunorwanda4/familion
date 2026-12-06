@@ -62,29 +62,6 @@ impl MoneyTab {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum CashFlowSubTab {
-    #[default]
-    All,
-    Categories,
-}
-
-impl CashFlowSubTab {
-    pub const fn to_index(self) -> usize {
-        match self {
-            Self::All => 0,
-            Self::Categories => 1,
-        }
-    }
-
-    pub const fn from_index(index: usize) -> Self {
-        match index {
-            1 => Self::Categories,
-            _ => Self::All,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum CommitSubTab {
     #[default]
     Loans,
@@ -135,6 +112,51 @@ impl ProjectsFilter {
             2 => Self::Events,
             3 => Self::Tasks,
             _ => Self::All,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ReportPeriod {
+    Day,
+    Week,
+    #[default]
+    Month,
+    Year,
+    All,
+}
+
+impl ReportPeriod {
+    pub const ALL: [Self; 5] = [Self::Day, Self::Week, Self::Month, Self::Year, Self::All];
+
+    pub const fn to_index(self) -> usize {
+        match self {
+            Self::Day => 0,
+            Self::Week => 1,
+            Self::Month => 2,
+            Self::Year => 3,
+            Self::All => 4,
+        }
+    }
+
+    pub const fn from_index(index: usize) -> Self {
+        match index {
+            0 => Self::Day,
+            1 => Self::Week,
+            2 => Self::Month,
+            3 => Self::Year,
+            4 => Self::All,
+            _ => Self::Month,
+        }
+    }
+
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::Day => "day",
+            Self::Week => "week",
+            Self::Month => "month",
+            Self::Year => "year",
+            Self::All => "all",
         }
     }
 }

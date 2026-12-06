@@ -80,7 +80,6 @@ fn build_kind_breakdown_rows(
         }
     }
 
-    let mut grand_total = Decimal::ZERO;
     for tx in &state.transactions {
         let matches_kind = matches!(
             (kind, tx.tx_type),
@@ -97,7 +96,6 @@ fn build_kind_breakdown_rows(
             let entry = map.entry(key).or_insert((display, Decimal::ZERO, 0));
             entry.1 += tx.amount;
             entry.2 += 1;
-            grand_total += tx.amount;
         }
     }
 
@@ -108,15 +106,6 @@ fn build_kind_breakdown_rows(
         .into_iter()
         .enumerate()
         .map(|(idx, (name, amount, count))| {
-            let share_pct = if grand_total > Decimal::ZERO && amount > Decimal::ZERO {
-                ((amount / grand_total) * Decimal::from(100))
-                    .round()
-                    .to_i32()
-                    .unwrap_or(0)
-            } else {
-                0
-            };
-
             let custom_cat = state
                 .categories
                 .iter()
@@ -136,7 +125,7 @@ fn build_kind_breakdown_rows(
                 kind,
                 amount,
                 count,
-                share_pct,
+                share_pct: 0,
                 color: category_slice_color(kind, idx, theme),
                 is_active,
                 owned_category_id,
@@ -144,6 +133,45 @@ fn build_kind_breakdown_rows(
             }
         })
         .collect()
+}
+
+fn build_combined_breakdown_rows(
+    state: &AppState,
+    theme: &SemanticTheme,
+) -> (Vec<CategoryBreakdownRow>, Decimal) {
+    let mut rows = build_kind_breakdown_rows(state, CategoryKind::Expense, theme);
+    rows.extend(build_kind_breakdown_rows(
+        state,
+        CategoryKind::Income,
+        theme,
+    ));
+
+    let combined_total: Decimal = rows.iter().map(|r| r.amount).sum();
+    rows.sort_by(|a, b| {
+        b.amount
+            .cmp(&a.amount)
+            .then_with(|| b.is_active.cmp(&a.is_active))
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            .then_with(|| {
+                let a_rank = matches!(a.kind, CategoryKind::Income) as u8;
+                let b_rank = matches!(b.kind, CategoryKind::Income) as u8;
+                a_rank.cmp(&b_rank)
+            })
+    });
+
+    for (idx, row) in rows.iter_mut().enumerate() {
+        row.color = category_slice_color(row.kind, idx, theme);
+        row.share_pct = if combined_total > Decimal::ZERO && row.amount > Decimal::ZERO {
+            ((row.amount / combined_total) * Decimal::from(100))
+                .round()
+                .to_i32()
+                .unwrap_or(0)
+        } else {
+            0
+        };
+    }
+
+    (rows, combined_total)
 }
 
 pub fn render_categories_tab(
@@ -155,15 +183,9 @@ pub fn render_categories_tab(
     cx: &Context<RootView>,
 ) -> impl IntoElement {
     let locale = state.locale;
-    let expense_rows = build_kind_breakdown_rows(state, CategoryKind::Expense, theme);
-    let income_rows = build_kind_breakdown_rows(state, CategoryKind::Income, theme);
+    let (rows, share_total) = build_combined_breakdown_rows(state, theme);
 
-    let active_share_rows = match state.money_share_kind {
-        CategoryKind::Income => &income_rows,
-        CategoryKind::Expense => &expense_rows,
-    };
-    let share_total: Decimal = active_share_rows.iter().map(|r| r.amount).sum();
-    let share_items: Vec<CategorySpendingItem> = active_share_rows
+    let share_items: Vec<CategorySpendingItem> = rows
         .iter()
         .filter(|r| r.amount > Decimal::ZERO)
         .take(5)
@@ -176,33 +198,18 @@ pub fn render_categories_tab(
         })
         .collect();
 
-    let kind_toggle = render_share_kind_toggle(state.money_share_kind, locale, theme, cx);
-    let pie_panel = div()
-        .w_full()
-        .flex()
-        .flex_col()
-        .gap(px(8.0))
-        .child(kind_toggle)
-        .child(CategorySpendingCard::render_custom(
-            "money-cat-tab-pie",
-            &t(locale, "money_page.share_title"),
-            &t(locale, "money_page.total_caps"),
-            &format_compact_rwf_precise(share_total),
-            &t(locale, "dashboard.rwf_pct_header"),
-            &t(locale, "money_page.share_empty"),
-            &share_items,
-            is_mobile,
-            theme,
-        ));
+    let pie_panel = CategorySpendingCard::render_custom(
+        "money-cat-tab-pie",
+        &t(locale, "money_page.share_title"),
+        &t(locale, "money_page.total_caps"),
+        &format_compact_rwf_precise(share_total),
+        &t(locale, "dashboard.rwf_pct_header"),
+        &t(locale, "money_page.share_empty"),
+        &share_items,
+        is_mobile,
+        theme,
+    );
 
-    let mut rows = expense_rows;
-    rows.extend(income_rows);
-    rows.sort_by(|a, b| {
-        b.amount
-            .cmp(&a.amount)
-            .then_with(|| b.is_active.cmp(&a.is_active))
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-    });
     let total_len = rows.len();
 
     let header_block = div()
@@ -237,7 +244,7 @@ pub fn render_categories_tab(
         )
         .child(MoneyCategoryForm::render(
             "categories-tab-add-form",
-            state.money_share_kind,
+            CategoryKind::Expense,
             state,
             category_inputs,
             theme,
@@ -302,7 +309,7 @@ pub fn render_categories_tab(
                             TableHead::new()
                                 .label(t(locale, "money_page.col_actions"))
                                 .flex_none()
-                                .w(px(230.0))
+                                .w(px(250.0))
                                 .align_right()
                                 .theme(theme),
                         ),
@@ -335,69 +342,6 @@ pub fn render_categories_tab(
         .gap(px(14.0))
         .child(pie_panel)
         .child(breakdown_card)
-}
-
-fn render_share_kind_toggle(
-    active: CategoryKind,
-    locale: Locale,
-    theme: &SemanticTheme,
-    cx: &Context<RootView>,
-) -> impl IntoElement {
-    let options = [
-        (
-            "cat-kind-expense",
-            CategoryKind::Expense,
-            t(locale, "money_page.legend_expenses"),
-        ),
-        (
-            "cat-kind-income",
-            CategoryKind::Income,
-            t(locale, "money_page.legend_income"),
-        ),
-    ];
-
-    div()
-        .w_full()
-        .p(px(3.0))
-        .rounded(theme.radius_lg())
-        .bg(theme.bg_surface)
-        .border_1()
-        .border_color(theme.border_subtle)
-        .grid()
-        .grid_cols(2)
-        .gap(px(2.0))
-        .children(options.into_iter().map(|(id, kind, label)| {
-            let is_sel = active == kind;
-            div()
-                .id(id)
-                .py(px(6.0))
-                .px(px(8.0))
-                .rounded(theme.radius_md())
-                .bg(if is_sel {
-                    theme.primary
-                } else {
-                    gpui_kit::transparent_black()
-                })
-                .cursor_pointer()
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_xs()
-                .font_weight(if is_sel {
-                    FontWeight::BOLD
-                } else {
-                    FontWeight::MEDIUM
-                })
-                .text_color(if is_sel {
-                    gpui_kit::white()
-                } else {
-                    theme.text_muted
-                })
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.set_money_share_kind(kind, cx);
-                }))
-                .child(label)
-        }))
 }
 
 fn render_mobile_category_row(
@@ -472,7 +416,20 @@ fn render_mobile_category_row(
                             theme.text_muted
                         })
                         .child(row.name),
-                ),
+                )
+                .children((!is_active).then(|| {
+                    div()
+                        .flex_shrink_0()
+                        .px(px(5.0))
+                        .py(px(1.5))
+                        .rounded(theme.radius_sm())
+                        .bg(theme.bg_canvas)
+                        .border_1()
+                        .border_color(theme.border_subtle)
+                        .text_size(px(10.0))
+                        .text_color(theme.text_muted)
+                        .child(t(locale, "categories.status_disabled"))
+                })),
         )
         .child(
             div()
@@ -502,6 +459,7 @@ fn render_mobile_category_row(
             .w_full()
             .flex()
             .flex_row()
+            .flex_wrap()
             .items_center()
             .justify_between()
             .gap(px(8.0))
@@ -682,7 +640,7 @@ fn render_category_breakdown_row(
         .child(
             TableCell::new()
                 .flex_none()
-                .w(px(230.0))
+                .w(px(250.0))
                 .align_right()
                 .theme(theme)
                 .child(render_category_actions(
@@ -764,5 +722,130 @@ fn render_category_actions(
             .text_color(theme.text_muted)
             .child("—")
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use rust_decimal::Decimal;
+    use umuryango_core_domain::models::{
+        CategoryKind, MoneyCategory, Transaction, TransactionType,
+    };
+    use umuryango_core_domain::scope::LedgerScope;
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::theme::{ThemeConfig, ThemeMode};
+
+    #[test]
+    fn combined_breakdown_includes_both_income_and_expense_with_delete_guards() {
+        let uid = Uuid::new_v4();
+        let other_uid = Uuid::new_v4();
+        let scope = LedgerScope::Family {
+            family_id: Uuid::new_v4(),
+        };
+        let wallet_id = Uuid::new_v4();
+        let now = Utc::now();
+
+        let used_expense_id = Uuid::new_v4();
+        let unused_income_id = Uuid::new_v4();
+        let disabled_other_id = Uuid::new_v4();
+
+        let state = AppState {
+            user_id: uid,
+            active_scope: scope,
+            categories: vec![
+                MoneyCategory {
+                    id: used_expense_id,
+                    scope,
+                    kind: CategoryKind::Expense,
+                    name: "School Fees".to_string(),
+                    created_by: Some(uid),
+                    is_active: true,
+                    created_at: now,
+                },
+                MoneyCategory {
+                    id: unused_income_id,
+                    scope,
+                    kind: CategoryKind::Income,
+                    name: "Coffee Harvest".to_string(),
+                    created_by: Some(uid),
+                    is_active: true,
+                    created_at: now,
+                },
+                MoneyCategory {
+                    id: disabled_other_id,
+                    scope,
+                    kind: CategoryKind::Expense,
+                    name: "Legacy Fuel".to_string(),
+                    created_by: Some(other_uid),
+                    is_active: false,
+                    created_at: now,
+                },
+            ],
+            transactions: vec![
+                Transaction {
+                    id: Uuid::new_v4(),
+                    scope,
+                    source_wallet_id: wallet_id,
+                    destination_wallet_id: None,
+                    tx_type: TransactionType::Expense,
+                    amount: Decimal::from(6000),
+                    currency: "RWF".to_string(),
+                    category: "School Fees".to_string(),
+                    description: None,
+                    authorized_by: uid,
+                    paid_to: None,
+                    tx_date: now,
+                    created_at: now,
+                },
+                Transaction {
+                    id: Uuid::new_v4(),
+                    scope,
+                    source_wallet_id: wallet_id,
+                    destination_wallet_id: None,
+                    tx_type: TransactionType::Income,
+                    amount: Decimal::from(4000),
+                    currency: "RWF".to_string(),
+                    category: "Salary".to_string(),
+                    description: None,
+                    authorized_by: uid,
+                    paid_to: None,
+                    tx_date: now,
+                    created_at: now,
+                },
+            ],
+            ..Default::default()
+        };
+
+        let theme = SemanticTheme::from_config(&ThemeConfig::default(), ThemeMode::Dark);
+        let (rows, total) = build_combined_breakdown_rows(&state, &theme);
+
+        assert_eq!(total, Decimal::from(10000));
+        assert!(rows.iter().any(|r| r.kind == CategoryKind::Income));
+        assert!(rows.iter().any(|r| r.kind == CategoryKind::Expense));
+
+        let school_row = rows.iter().find(|r| r.name == "School Fees").unwrap();
+        assert_eq!(school_row.kind, CategoryKind::Expense);
+        assert_eq!(school_row.amount, Decimal::from(6000));
+        assert_eq!(school_row.share_pct, 60);
+        assert_eq!(school_row.owned_category_id, Some(used_expense_id));
+        assert!(school_row.has_any_tx_relationship);
+
+        let salary_row = rows.iter().find(|r| r.name == "Salary").unwrap();
+        assert_eq!(salary_row.kind, CategoryKind::Income);
+        assert_eq!(salary_row.amount, Decimal::from(4000));
+        assert_eq!(salary_row.share_pct, 40);
+
+        let coffee_row = rows.iter().find(|r| r.name == "Coffee Harvest").unwrap();
+        assert_eq!(coffee_row.kind, CategoryKind::Income);
+        assert_eq!(coffee_row.amount, Decimal::ZERO);
+        assert_eq!(coffee_row.owned_category_id, Some(unused_income_id));
+        assert!(!coffee_row.has_any_tx_relationship);
+
+        let disabled_row = rows.iter().find(|r| r.name == "Legacy Fuel").unwrap();
+        assert!(!disabled_row.is_active);
+        assert_eq!(disabled_row.owned_category_id, None);
     }
 }
