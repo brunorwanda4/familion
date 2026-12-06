@@ -851,7 +851,7 @@ impl RenderOnce for Select {
             })
             .child(content);
 
-            root = root.child(deferred(popup).with_priority(5));
+            root = root.child(deferred(popup).with_priority(30));
         }
 
         root

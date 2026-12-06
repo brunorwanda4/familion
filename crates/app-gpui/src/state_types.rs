@@ -314,6 +314,12 @@ pub struct EntityFormState {
     pub recurring_tx_type: TransactionType,
     pub recurring_frequency: RecurringFrequency,
     pub recurring_wallet_id: Option<Uuid>,
+    pub recurring_category: String,
+    pub recurring_weekday: u32,
+    pub recurring_month_day: u32,
+    pub recurring_yearly_month: u32,
+    pub recurring_yearly_day: u32,
+    pub recurring_date_picker_open: bool,
 }
 
 impl Default for EntityFormState {
@@ -337,6 +343,12 @@ impl Default for EntityFormState {
             recurring_tx_type: TransactionType::Income,
             recurring_frequency: RecurringFrequency::Monthly,
             recurring_wallet_id: None,
+            recurring_category: String::new(),
+            recurring_weekday: 0,
+            recurring_month_day: 1,
+            recurring_yearly_month: 1,
+            recurring_yearly_day: 1,
+            recurring_date_picker_open: false,
         }
     }
 }

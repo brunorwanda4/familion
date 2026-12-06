@@ -1253,7 +1253,19 @@
     "recurring_paused_badge": "Paused",
     "recurring_run_now": "Run Now",
     "recurring_pause": "Pause",
-    "recurring_resume": "Resume"
+    "recurring_resume": "Resume",
+    "recurring_weekday_label": "Day of Week",
+    "recurring_month_day_label": "Day of Month",
+    "recurring_quarter_day_label": "Day of Quarter Month",
+    "recurring_day_number": "Day {day}",
+    "recurring_yearly_date_label": "Month & Day",
+    "recurring_pick_yearly_date": "Select month and day",
+    "recurring_yearly_month_day": "{month} {day}",
+    "recurring_next_due_preview": "First occurrence: {date}",
+    "recurring_select_category_placeholder": "Select category",
+    "recurring_select_wallet_placeholder": "Select wallet",
+    "recurring_no_wallets_available": "No wallets available",
+    "recurring_select_day_placeholder": "Select day"
   },
   "window": {
     "minimize": "Minimize",

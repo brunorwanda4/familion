@@ -2,12 +2,14 @@
 
 use std::str::FromStr;
 
-use chrono::Utc;
+use chrono::{Datelike, Utc};
 use gpui_kit::{Context, Window};
 use rust_decimal::Decimal;
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_core_domain::SyncStatus;
-use umuryango_core_domain::models::{FamilyRole, ProjectItemKind, RecurringRule, TransactionType};
+use umuryango_core_domain::models::{
+    CategoryKind, FamilyRole, ProjectItemKind, RecurringRule, TransactionType,
+};
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_core_domain::models::{FuturePlan, Loan, LoanStatus, Wallet};
 use uuid::Uuid;
@@ -15,6 +17,8 @@ use uuid::Uuid;
 use crate::RootView;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::actions_auth_oauth::normalize_rw_phone_input;
+use crate::components::quick_entry::QuickEntryDialog;
+use crate::components::recurring_form::compute_recurring_next_due_date;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::db_facade::CacheRepository;
 use crate::state::{
@@ -45,6 +49,12 @@ impl RootView {
             ProjectsFilter::All | ProjectsFilter::Savings => ProjectItemKind::Savings,
         };
         let default_connect_savings = default_project_kind == ProjectItemKind::Savings;
+        let today = Utc::now().date_naive();
+        let default_recurring_category =
+            QuickEntryDialog::categories_for_kind(&self.state, CategoryKind::Income)
+                .into_iter()
+                .next()
+                .unwrap_or_default();
 
         self.state.entity_form = EntityFormState {
             project_kind: default_project_kind,
@@ -56,6 +66,12 @@ impl RootView {
                 .first()
                 .or_else(|| self.state.wallets.first())
                 .map(|w| w.id),
+            recurring_category: default_recurring_category,
+            recurring_weekday: today.weekday().num_days_from_monday(),
+            recurring_month_day: today.day(),
+            recurring_yearly_month: today.month(),
+            recurring_yearly_day: today.day(),
+            recurring_date_picker_open: false,
             ..Default::default()
         };
         self.entity_modal_inputs.reset(window, cx);
@@ -66,6 +82,7 @@ impl RootView {
     pub fn close_modal(&mut self, cx: &mut Context<Self>) {
         self.state.active_modal = None;
         self.state.entity_form.project_date_picker_open = false;
+        self.state.entity_form.recurring_date_picker_open = false;
         cx.notify();
     }
 
@@ -239,7 +256,7 @@ impl RootView {
                     .filter(|id| self.state.wallets.iter().any(|w| w.id == *id))
                     .or_else(|| self.state.active_wallets().first().map(|w| w.id))
                     .or_else(|| self.state.wallets.first().map(|w| w.id));
-                let category = secondary.unwrap_or_else(|| {
+                let category = opt_non_empty(&form.recurring_category).unwrap_or_else(|| {
                     if form.recurring_tx_type == TransactionType::Income {
                         "Salary".to_string()
                     } else {
@@ -247,6 +264,14 @@ impl RootView {
                     }
                 });
                 let now = Utc::now();
+                let next_due_date = compute_recurring_next_due_date(
+                    now.date_naive(),
+                    form.recurring_frequency,
+                    form.recurring_weekday,
+                    form.recurring_month_day,
+                    form.recurring_yearly_month,
+                    form.recurring_yearly_day,
+                );
                 let rule = RecurringRule {
                     id: Uuid::new_v4(),
                     scope,
@@ -256,7 +281,7 @@ impl RootView {
                     category,
                     wallet_id,
                     frequency: form.recurring_frequency,
-                    next_due_date: now.date_naive(),
+                    next_due_date,
                     is_active: true,
                     created_at: now,
                     updated_at: now,
@@ -268,6 +293,7 @@ impl RootView {
                 }
                 self.state.recurring_rules.insert(0, rule);
                 self.state.active_modal = None;
+                self.state.entity_form.recurring_date_picker_open = false;
                 self.state.set_toast(
                     umuryango_i18n::t(locale, "money_page.recurring_created_toast"),
                     false,

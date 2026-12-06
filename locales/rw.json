@@ -1253,7 +1253,19 @@
     "recurring_paused_badge": "Gihagaze",
     "recurring_run_now": "Kora Ubu",
     "recurring_pause": "Hagarika",
-    "recurring_resume": "Komeza"
+    "recurring_resume": "Komeza",
+    "recurring_weekday_label": "Umunsi w'Icyumweru",
+    "recurring_month_day_label": "Itariki y'Ukwezi",
+    "recurring_quarter_day_label": "Itariki y'Ukwezi kw'Igihembwe",
+    "recurring_day_number": "Ku wa {day}",
+    "recurring_yearly_date_label": "Ukwezi n'Umunsi",
+    "recurring_pick_yearly_date": "Hitamo ukwezi n'umunsi",
+    "recurring_yearly_month_day": "{day} {month}",
+    "recurring_next_due_preview": "Bizatangira ku ya {date}",
+    "recurring_select_category_placeholder": "Hitamo icyiciro",
+    "recurring_select_wallet_placeholder": "Hitamo konti",
+    "recurring_no_wallets_available": "Nta konti zihari",
+    "recurring_select_day_placeholder": "Hitamo umunsi"
   },
   "window": {
     "minimize": "Gabanya Idirishya",
