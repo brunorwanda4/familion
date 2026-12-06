@@ -14,7 +14,7 @@ use crate::RootView;
 use crate::common::{
     Alert, AlertDescription, Button, ButtonGroup, ButtonSize, ButtonVariant, DialogContent,
     DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTitle, Field, FloatingInput,
-    InputState, Label, PhoneInput,
+    InputState, Label, MoneyInput, PhoneInput, Textarea, TextareaState,
 };
 use crate::components::entity_modal_inputs::EntityModalInputs;
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
@@ -206,7 +206,7 @@ impl EntityModalDialog {
                                 .replace("{wallet}", w),
                         )
                     }))
-                    .child(Self::render_floating_input(
+                    .child(Self::render_money_input(
                         "modal-project-allocate-amount",
                         umuryango_i18n::t(locale, "projects.allocate_amount_label"),
                         &inputs.amount,
@@ -227,20 +227,19 @@ impl EntityModalDialog {
                         &inputs.primary,
                         theme,
                     ))
-                    .child(Self::render_floating_input(
+                    .child(Self::render_money_input(
                         "modal-loan-amount",
-                        format!("{} (RWF)", umuryango_i18n::t(locale, "loans.principal")),
+                        umuryango_i18n::t(locale, "loans.principal"),
                         &inputs.amount,
                         theme,
                     ))
-                    .child(Self::render_floating_input(
-                        "modal-loan-notes",
+                    .child(Self::render_textarea_input(
                         format!(
                             "{} ({})",
                             umuryango_i18n::t(locale, "common.notes"),
                             umuryango_i18n::t(locale, "common.optional")
                         ),
-                        &inputs.secondary,
+                        &inputs.description,
                         theme,
                     ));
             }
@@ -256,9 +255,9 @@ impl EntityModalDialog {
                             .theme(theme),
                         ),
                     )
-                    .child(Self::render_floating_input(
+                    .child(Self::render_money_input(
                         "modal-repay-amount",
-                        format!("{} (RWF)", umuryango_i18n::t(locale, "loans.repay_amount")),
+                        umuryango_i18n::t(locale, "loans.repay_amount"),
                         &inputs.amount,
                         theme,
                     ));
@@ -271,29 +270,22 @@ impl EntityModalDialog {
                         &inputs.primary,
                         theme,
                     ))
-                    .child(Self::render_floating_input(
+                    .child(Self::render_money_input(
                         "modal-plan-cost",
-                        format!(
-                            "{} (RWF)",
-                            umuryango_i18n::t(locale, "future_plans.estimated_cost")
-                        ),
+                        umuryango_i18n::t(locale, "future_plans.estimated_cost"),
                         &inputs.amount,
                         theme,
                     ))
-                    .child(Self::render_floating_input(
-                        "modal-plan-desc",
+                    .child(Self::render_textarea_input(
                         umuryango_i18n::t(locale, "projects.project_description"),
-                        &inputs.secondary,
+                        &inputs.description,
                         theme,
                     ));
             }
             ActiveModal::AllocatePlan { .. } => {
-                container = container.child(Self::render_floating_input(
+                container = container.child(Self::render_money_input(
                     "modal-plan-allocate-amount",
-                    format!(
-                        "{} (RWF)",
-                        umuryango_i18n::t(locale, "future_plans.allocate_amount")
-                    ),
+                    umuryango_i18n::t(locale, "future_plans.allocate_amount"),
                     &inputs.amount,
                     theme,
                 ));
@@ -329,9 +321,9 @@ impl EntityModalDialog {
                         &inputs.primary,
                         theme,
                     ))
-                    .child(Self::render_floating_input(
+                    .child(Self::render_money_input(
                         "modal-recurring-amount",
-                        format!("{} (RWF)", umuryango_i18n::t(locale, "common.amount")),
+                        umuryango_i18n::t(locale, "common.amount"),
                         &inputs.amount,
                         theme,
                     ))
@@ -388,6 +380,30 @@ impl EntityModalDialog {
             .label_bg(theme.bg_surface)
             .ring(false)
             .theme(theme)
+    }
+
+    pub(crate) fn render_money_input(
+        id: &'static str,
+        label: impl Into<SharedString>,
+        input_state: &Entity<InputState>,
+        theme: &SemanticTheme,
+    ) -> impl IntoElement {
+        MoneyInput::new(id, input_state)
+            .label(label)
+            .radius(theme.radius_lg())
+            .theme(theme)
+    }
+
+    pub(crate) fn render_textarea_input(
+        label: impl Into<SharedString>,
+        textarea_state: &Entity<TextareaState>,
+        theme: &SemanticTheme,
+    ) -> impl IntoElement {
+        Field::new()
+            .gap(px(6.0))
+            .theme(theme)
+            .child(Label::new(label).theme(theme))
+            .child(Textarea::new(textarea_state).outlined(true).theme(theme))
     }
 
     fn render_loan_direction_picker(

@@ -6,7 +6,9 @@ use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
 use umuryango_i18n::Locale;
 
 use crate::RootView;
-use crate::common::phone_input_state;
+use crate::common::{
+    TextareaState, handle_money_input_change, money_input_state, phone_input_state,
+};
 
 fn two_digit_ascii_state(
     placeholder: String,
@@ -21,6 +23,7 @@ fn two_digit_ascii_state(
 pub struct EntityModalInputs {
     pub primary: Entity<InputState>,
     pub secondary: Entity<InputState>,
+    pub description: Entity<TextareaState>,
     pub amount: Entity<InputState>,
     pub task_hour: Entity<InputState>,
     pub task_minute: Entity<InputState>,
@@ -30,11 +33,12 @@ pub struct EntityModalInputs {
 
 impl EntityModalInputs {
     pub fn new(locale: Locale, window: &mut Window, cx: &mut Context<RootView>) -> Self {
-        // Omit static placeholders on `primary`, `secondary`, and `amount` because they are
-        // paired with `FloatingInput`, whose spring-animated label acts as the resting prompt.
+        // Omit static placeholders on `primary` and `secondary` because they are paired with
+        // `FloatingInput`, whose spring-animated label acts as the resting prompt.
         let primary = cx.new(|cx| InputState::new(window, cx));
         let secondary = cx.new(|cx| InputState::new(window, cx));
-        let amount = cx.new(|cx| InputState::new(window, cx));
+        let description = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 5));
+        let amount = cx.new(|cx| money_input_state("0", window, cx));
         let hour_ph = umuryango_i18n::t(locale, "projects.hour_placeholder");
         let minute_ph = umuryango_i18n::t(locale, "projects.minute_placeholder");
         let task_hour = cx.new(|cx| two_digit_ascii_state(hour_ph, window, cx));
@@ -63,13 +67,29 @@ impl EntityModalInputs {
                     InputEvent::Focus | InputEvent::Blur => cx.notify(),
                 },
             ),
-            cx.subscribe(&amount, |this, input, event: &InputEvent, cx| match event {
-                InputEvent::Change => {
-                    this.state.entity_form.amount_text = input.read(cx).value().to_string();
-                }
-                InputEvent::PressEnter { .. } => this.submit_entity_modal(cx),
-                InputEvent::Focus | InputEvent::Blur => cx.notify(),
-            }),
+            cx.subscribe(
+                &description,
+                |this, input, event: &InputEvent, cx| match event {
+                    InputEvent::Change => {
+                        this.state.entity_form.secondary_text = input.read(cx).value().to_string();
+                    }
+                    InputEvent::PressEnter { .. } => {}
+                    InputEvent::Focus | InputEvent::Blur => cx.notify(),
+                },
+            ),
+            cx.subscribe_in(
+                &amount,
+                window,
+                |this, input, event: &InputEvent, window, cx| match event {
+                    InputEvent::Change => {
+                        let formatted = input
+                            .update(cx, |state, cx| handle_money_input_change(state, window, cx));
+                        this.state.entity_form.amount_text = formatted;
+                    }
+                    InputEvent::PressEnter { .. } => this.submit_entity_modal(cx),
+                    InputEvent::Focus | InputEvent::Blur => cx.notify(),
+                },
+            ),
             cx.subscribe(
                 &task_hour,
                 |this, input, event: &InputEvent, cx| match event {
@@ -106,6 +126,7 @@ impl EntityModalInputs {
         Self {
             primary,
             secondary,
+            description,
             amount,
             task_hour,
             task_minute,
@@ -118,6 +139,8 @@ impl EntityModalInputs {
         self.primary
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.secondary
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.description
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.amount
             .update(cx, |input, cx| input.set_value("", window, cx));

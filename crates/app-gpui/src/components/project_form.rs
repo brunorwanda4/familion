@@ -60,9 +60,9 @@ impl ProjectForm {
                     .flex()
                     .flex_col()
                     .gap(px(12.0))
-                    .child(EntityModalDialog::render_floating_input(
+                    .child(EntityModalDialog::render_money_input(
                         "modal-project-target",
-                        format!("{} (RWF)", t(locale, "projects.target_amount")),
+                        t(locale, "projects.target_amount"),
                         &inputs.amount,
                         theme,
                     ))
@@ -74,10 +74,9 @@ impl ProjectForm {
                     .then(|| Self::render_task_time_section(inputs, locale, theme)),
             )
             .children(is_family.then(|| Self::render_organizer_picker(state, locale, theme, cx)))
-            .child(EntityModalDialog::render_floating_input(
-                "modal-project-desc",
+            .child(EntityModalDialog::render_textarea_input(
                 t(locale, "projects.project_description"),
-                &inputs.secondary,
+                &inputs.description,
                 theme,
             ))
     }

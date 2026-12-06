@@ -22,6 +22,7 @@ pub struct Textarea {
     readonly: bool,
     invalid: bool,
     borderless: bool,
+    outlined: bool,
     height: Option<DefiniteLength>,
     theme: Option<SemanticTheme>,
     style: StyleRefinement,
@@ -35,6 +36,7 @@ impl Textarea {
             readonly: false,
             invalid: false,
             borderless: false,
+            outlined: false,
             height: None,
             theme: None,
             style: StyleRefinement::default(),
@@ -59,6 +61,13 @@ impl Textarea {
     /// Removes the bottom underline when nested inside `InputGroup`.
     pub fn borderless(mut self, borderless: bool) -> Self {
         self.borderless = borderless;
+        self
+    }
+
+    /// Renders a full 1px outlined surface box matching [`FloatingInputVariant::Outline`](crate::common::FloatingInputVariant::Outline)
+    /// and [`MoneyInput`](crate::common::MoneyInput).
+    pub fn outlined(mut self, outlined: bool) -> Self {
+        self.outlined = outlined;
         self
     }
 
@@ -109,15 +118,35 @@ impl RenderOnce for Textarea {
             inner = inner.h(h);
         }
 
+        let outline_border = if self.invalid {
+            tokens.destructive
+        } else if is_focused {
+            theme.primary_hover
+        } else if tokens.is_dark {
+            theme.text_primary.opacity(0.16)
+        } else {
+            theme.border_subtle
+        };
+
         div()
             .flex()
             .flex_col()
-            .min_h(px(64.0)) // min-h-16
+            .min_h(px(if self.outlined { 68.0 } else { 64.0 }))
             .w_full()
-            .py(px(12.0)) // py-3
-            .rounded(tokens.radius_md)
-            .cx_when(!self.borderless, |d| {
-                d.border_b_1().border_color(border_bottom)
+            .cx_when(self.outlined && !self.borderless, |d| {
+                d.px(px(12.0))
+                    .py(px(10.0))
+                    .rounded(tokens.radius_lg)
+                    .border_1()
+                    .border_color(outline_border)
+                    .bg(theme.bg_canvas)
+            })
+            .cx_when(!self.outlined, |d| {
+                d.py(px(12.0))
+                    .rounded(tokens.radius_md)
+                    .cx_when(!self.borderless, |d| {
+                        d.border_b_1().border_color(border_bottom)
+                    })
             })
             .preset_disabled(self.disabled)
             .refine_style(&self.style)
