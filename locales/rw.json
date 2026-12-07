@@ -873,6 +873,8 @@
   "members": {
     "title": "Abagize Umuryango",
     "subtitle": "Abagize umuryango n'inshingano zabo",
+    "invite_code": "Kode yo Gutumira",
+    "invite_short_btn": "Tumira",
     "invite_code_label": "Kode yo Gutumira",
     "copy_code": "Kopera Kode",
     "code_copied": "Kode y'umuryango yakoporowe!",

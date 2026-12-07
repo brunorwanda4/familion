@@ -873,6 +873,8 @@
   "members": {
     "title": "Family Members",
     "subtitle": "Family members and custody authorization roles",
+    "invite_code": "Invite Code",
+    "invite_short_btn": "Invite",
     "invite_code_label": "Family Invite Code",
     "copy_code": "Copy Code",
     "code_copied": "Invite code copied to clipboard!",

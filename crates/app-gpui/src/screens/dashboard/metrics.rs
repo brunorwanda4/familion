@@ -14,7 +14,7 @@ use umuryango_i18n::{Locale, t};
 use crate::components::dashboard::{
     BalanceHeroData, CategorySpendingItem, FamilyNetworkItem, GoalProgressItem, GoalTarget,
     JoinRequestNetworkItem, LoansOverviewBox, MemberNetworkItem, PendingInviteItem, RecentTxItem,
-    ScopeNetworkData, WalletStripItem, WeeklyCashflowBar,
+    ScopeNetworkData, WalletStripItem, WeeklyCashflowBar, short_role_label,
 };
 use crate::state::{AppState, DashboardTxFilter};
 
@@ -722,61 +722,13 @@ fn build_scope_network(state: &AppState, is_family: bool, locale: Locale) -> Sco
         let pending_requests = state
             .family_join_requests
             .iter()
-            .map(|r| {
-                let relationship_label = r
-                    .relationship_role
-                    .as_deref()
-                    .filter(|s| !s.trim().is_empty())
-                    .map(|raw| {
-                        FamilyRelationship::from_slug(raw)
-                            .map(|rel| t(locale, rel.i18n_key()))
-                            .unwrap_or_else(|| raw.to_string())
-                    })
-                    .unwrap_or_else(|| t(locale, FamilyRelationship::Other.i18n_key()));
-                JoinRequestNetworkItem {
-                    request_id: r.id,
-                    family_id: r.family_id,
-                    full_name: r.full_name.clone(),
-                    phone: r.phone.clone(),
-                    avatar_url: r.avatar_url.clone(),
-                    relationship_label,
-                }
-            })
+            .map(|r| JoinRequestNetworkItem::from_request(r, locale))
             .collect();
 
         let members = active_members
             .into_iter()
             .take(3)
-            .map(|m| {
-                let name = m
-                    .display_name
-                    .as_deref()
-                    .filter(|s| !s.trim().is_empty())
-                    .unwrap_or(&m.full_name)
-                    .to_string();
-                let next_role = match m.role {
-                    FamilyRole::Member => FamilyRole::Custodian,
-                    FamilyRole::Custodian => FamilyRole::Head,
-                    FamilyRole::Head => FamilyRole::Member,
-                };
-                let relationship_label = m
-                    .relationship_role
-                    .as_deref()
-                    .and_then(FamilyRelationship::from_slug)
-                    .map(|rel| t(locale, rel.i18n_key()));
-
-                MemberNetworkItem {
-                    member_id: m.id,
-                    name,
-                    phone: m.phone.clone(),
-                    avatar_url: m.avatar_url.clone(),
-                    role: m.role,
-                    role_short_label: short_role_label(locale, m.role),
-                    relationship_label,
-                    next_role,
-                    is_you: m.user_id == state.user_id,
-                }
-            })
+            .map(|m| MemberNetworkItem::from_member(m, state.user_id, locale))
             .collect();
 
         ScopeNetworkData::Members {
@@ -832,14 +784,6 @@ fn build_scope_network(state: &AppState, is_family: bool, locale: Locale) -> Sco
             pending_invites,
             families,
         }
-    }
-}
-
-fn short_role_label(locale: Locale, role: FamilyRole) -> String {
-    match role {
-        FamilyRole::Head => t(locale, "members.role_head_short"),
-        FamilyRole::Custodian => t(locale, "members.role_custodian_short"),
-        FamilyRole::Member => t(locale, "members.role_member_short"),
     }
 }
 

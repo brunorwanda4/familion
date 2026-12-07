@@ -6,6 +6,7 @@ pub mod icon;
 pub mod lang_toggle;
 pub mod money;
 pub mod navbar;
+mod navbar_command;
 pub mod notification_row;
 pub mod project_form;
 pub mod quick_entry;

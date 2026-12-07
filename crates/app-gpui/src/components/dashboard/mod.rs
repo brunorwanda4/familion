@@ -21,7 +21,7 @@ pub use recent_transactions_card::{
 };
 pub use scope_network_card::{
     FamilyNetworkItem, JoinRequestNetworkItem, MemberNetworkItem, PendingInviteItem,
-    ScopeNetworkCard, ScopeNetworkData,
+    ScopeNetworkCard, ScopeNetworkData, short_role_label,
 };
 pub use wallet_strip::{WalletStrip, WalletStripItem, WalletStripVariant};
 pub use weekly_cashflow_card::{WeeklyCashflowBar, WeeklyCashflowCard};

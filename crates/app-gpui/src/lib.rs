@@ -626,7 +626,7 @@ impl RootView {
             )
             .into_any_element(),
             Screen::Members => {
-                screens::MembersScreen::render("screen-members", &self.state, theme, cx)
+                screens::MembersScreen::render("screen-members", &self.state, theme, window, cx)
                     .into_any_element()
             }
             Screen::Settings => screens::SettingsScreen::render(
