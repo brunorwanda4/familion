@@ -1,4 +1,4 @@
-//! Notifications subpage: persistent toggle switches, OS permission banner, and recent alerts.
+//! Notifications subpage: persistent toggle switches and OS permission banner.
 
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, FontWeight, IntoElement, ParentElement, Styled, div, px};
@@ -6,10 +6,9 @@ use umuryango_i18n::t;
 
 use crate::RootView;
 use crate::common::{
-    Button, ButtonSize, Card, CardAction, CardContent, CardHeader, CardSize, CardTitle, Switch,
+    Button, ButtonSize, Card, CardContent, CardHeader, CardSize, CardTitle, Switch,
 };
-use crate::components::notification_row::NotificationRow;
-use crate::state::{AppState, Screen};
+use crate::state::AppState;
 use crate::theme::SemanticTheme;
 
 pub(super) fn render(
@@ -173,88 +172,6 @@ pub(super) fn render(
                                     )
                             },
                         )),
-                ),
-        )
-        .child(
-            Card::new()
-                .size(CardSize::Sm)
-                .gap(px(10.0))
-                .py(px(16.0))
-                .border_1()
-                .border_color(theme.border_subtle)
-                .theme(theme)
-                .child(
-                    CardHeader::new()
-                        .size(CardSize::Sm)
-                        .action(
-                            CardAction::new().child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap(px(6.0))
-                                    .child(
-                                        Button::new("settings-notif-open-page")
-                                            .ghost()
-                                            .size(ButtonSize::Xs)
-                                            .label(t(loc, "dashboard.view_all"))
-                                            .theme(theme)
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.select_screen(Screen::Notifications, cx);
-                                            })),
-                                    )
-                                    .child(
-                                        Button::new("settings-notif-mark-read")
-                                            .outline()
-                                            .size(ButtonSize::Xs)
-                                            .label(t(loc, "notifications.mark_all_read"))
-                                            .disabled(state.unread_notifications_count == 0)
-                                            .theme(theme)
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.mark_all_notifications_read(cx);
-                                            })),
-                                    ),
-                            ),
-                        )
-                        .theme(theme)
-                        .child(
-                            CardTitle::new(t(loc, "notifications.title"))
-                                .text_base()
-                                .theme(theme),
-                        ),
-                )
-                .child(
-                    CardContent::new()
-                        .size(CardSize::Sm)
-                        .flex()
-                        .flex_col()
-                        .gap(px(8.0))
-                        .children(if state.notifications.is_empty() {
-                            vec![
-                                div()
-                                    .text_xs()
-                                    .text_color(theme.text_muted)
-                                    .child(t(loc, "notifications.empty"))
-                                    .into_any_element(),
-                            ]
-                        } else {
-                            state
-                                .notifications
-                                .iter()
-                                .take(8)
-                                .map(|item| {
-                                    NotificationRow::render(
-                                        format!("settings-notif-row-{}", item.id),
-                                        item,
-                                        state,
-                                        true,
-                                        theme,
-                                        cx,
-                                    )
-                                    .into_any_element()
-                                })
-                                .collect()
-                        }),
                 ),
         )
 }
