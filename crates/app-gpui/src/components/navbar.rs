@@ -264,6 +264,31 @@ impl Navbar {
         }
 
         if state.current_screen == Screen::Members {
+            if let Some(member_uid) = state.selected_member_id {
+                let member_title = state
+                    .family_members
+                    .iter()
+                    .find(|m| m.user_id == member_uid)
+                    .map(|m| {
+                        m.display_name
+                            .as_deref()
+                            .filter(|s| !s.trim().is_empty())
+                            .unwrap_or(&m.full_name)
+                            .to_string()
+                    })
+                    .unwrap_or_else(|| t(loc, "members.detail_title"));
+                return bar
+                    .child(render_mobile_back_button(
+                        "navbar-member-detail-back-btn",
+                        member_title,
+                        theme,
+                        cx.listener(|this, _, _, cx| {
+                            this.close_member_detail(cx);
+                        }),
+                    ))
+                    .into_any_element();
+            }
+
             let can_invite =
                 state.active_scope.is_family() && state.active_role == FamilyRole::Head;
             return bar

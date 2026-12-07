@@ -215,6 +215,35 @@ pub enum MoneyRecurringFilter {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum MemberTxFilter {
+    #[default]
+    All,
+    Income,
+    Expense,
+    Handover,
+}
+
+impl MemberTxFilter {
+    pub const fn to_index(self) -> usize {
+        match self {
+            Self::All => 0,
+            Self::Income => 1,
+            Self::Expense => 2,
+            Self::Handover => 3,
+        }
+    }
+
+    pub const fn from_index(index: usize) -> Self {
+        match index {
+            1 => Self::Income,
+            2 => Self::Expense,
+            3 => Self::Handover,
+            _ => Self::All,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum SettingsSubpage {
     #[default]
     Main,

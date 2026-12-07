@@ -17,9 +17,9 @@ use crate::db_facade::{
     SyncQueueRepository,
 };
 use crate::state::{
-    AppState, AuthViewMode, CashFlowSubTab, CommitSubTab, MoneyCashflowFilter, MoneyLoanFilter,
-    MoneyRecurringFilter, MoneyTab, OnboardingStep, ProjectsFilter, ReportPeriod, Screen,
-    SettingsSubpage,
+    AppState, AuthViewMode, CashFlowSubTab, CommitSubTab, MemberTxFilter, MoneyCashflowFilter,
+    MoneyLoanFilter, MoneyRecurringFilter, MoneyTab, OnboardingStep, ProjectsFilter, ReportPeriod,
+    Screen, SettingsSubpage,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::state::{
@@ -97,6 +97,9 @@ impl AppState {
         } else {
             self.family_members.clear();
             self.family_join_requests.clear();
+            self.selected_member_id = None;
+            self.member_detail_return_screen = None;
+            self.member_detail_tx_filter = MemberTxFilter::All;
         }
 
         if let Some(settings_fid) = self
@@ -358,6 +361,9 @@ impl AppState {
         self.future_plans.clear();
         self.family_members.clear();
         self.family_join_requests.clear();
+        self.selected_member_id = None;
+        self.member_detail_return_screen = None;
+        self.member_detail_tx_filter = MemberTxFilter::All;
         self.pending_invites.clear();
         self.my_join_requests.clear();
         self.onboarding_invite_roles.clear();

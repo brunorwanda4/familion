@@ -1,3 +1,8 @@
+pub mod actions;
+pub mod detail_metrics;
+mod detail_sections;
+pub mod detail_view;
+
 use gpui_kit::prelude::*;
 use gpui_kit::{
     Context, ElementId, FontWeight, IntoElement, ParentElement, Styled, Window, div, px,
@@ -5,6 +10,7 @@ use gpui_kit::{
 use umuryango_core_domain::models::FamilyRole;
 use umuryango_i18n::{Translator, t, terms};
 
+use self::detail_view::MemberDetailView;
 use crate::RootView;
 use crate::common::{
     Button, ButtonGroup, ButtonGroupText, ButtonSize, Empty, EmptyContent, EmptyDescription,
@@ -47,6 +53,18 @@ impl MembersScreen {
         window: &Window,
         cx: &Context<RootView>,
     ) -> impl IntoElement {
+        if let Some(member_uid) = state.selected_member_id {
+            return MemberDetailView::render(
+                "screen-member-detail",
+                state,
+                member_uid,
+                theme,
+                window,
+                cx,
+            )
+            .into_any_element();
+        }
+
         let mobile = is_mobile(window);
         let pad = if mobile { 14.0 } else { 24.0 };
         let loc = state.locale;
@@ -219,6 +237,7 @@ impl MembersScreen {
             .bg(theme.bg_canvas)
             .font_family(theme.font_family)
             .child(content.child(body))
+            .into_any_element()
     }
 }
 
@@ -301,5 +320,57 @@ mod tests {
         assert_eq!(members[0].relationship_label.as_deref(), Some("Father"));
         assert_eq!(requests.len(), 1);
         assert_eq!(requests[0].relationship_label, "Brother");
+    }
+
+    #[test]
+    fn member_detail_state_roundtrips_filter_and_resets_on_navigation_scope_and_logout() {
+        use crate::state::{MemberTxFilter, Screen};
+
+        assert_eq!(MemberTxFilter::All.to_index(), 0);
+        assert_eq!(MemberTxFilter::Income.to_index(), 1);
+        assert_eq!(MemberTxFilter::Expense.to_index(), 2);
+        assert_eq!(MemberTxFilter::Handover.to_index(), 3);
+        assert_eq!(MemberTxFilter::from_index(1), MemberTxFilter::Income);
+        assert_eq!(MemberTxFilter::from_index(2), MemberTxFilter::Expense);
+        assert_eq!(MemberTxFilter::from_index(3), MemberTxFilter::Handover);
+        assert_eq!(MemberTxFilter::from_index(99), MemberTxFilter::All);
+
+        let uid = Uuid::new_v4();
+        let target = Uuid::new_v4();
+        let mut state = AppState {
+            user_id: uid,
+            is_authenticated: true,
+            selected_member_id: Some(target),
+            member_detail_return_screen: Some(Screen::Dashboard),
+            member_detail_tx_filter: MemberTxFilter::Expense,
+            ..Default::default()
+        };
+
+        state.select_screen(Screen::Members);
+        assert!(state.selected_member_id.is_none());
+        assert!(state.member_detail_return_screen.is_none());
+        assert_eq!(state.member_detail_tx_filter, MemberTxFilter::All);
+
+        state.selected_member_id = Some(target);
+        state.member_detail_return_screen = Some(Screen::Members);
+        state.member_detail_tx_filter = MemberTxFilter::Handover;
+        state.switch_scope(
+            LedgerScope::Personal { user_id: uid },
+            None,
+            None,
+            FamilyRole::Member,
+            None,
+        );
+        assert!(state.selected_member_id.is_none());
+        assert!(state.member_detail_return_screen.is_none());
+        assert_eq!(state.member_detail_tx_filter, MemberTxFilter::All);
+
+        state.selected_member_id = Some(target);
+        state.member_detail_return_screen = Some(Screen::Members);
+        state.member_detail_tx_filter = MemberTxFilter::Income;
+        state.reset_session();
+        assert!(state.selected_member_id.is_none());
+        assert!(state.member_detail_return_screen.is_none());
+        assert_eq!(state.member_detail_tx_filter, MemberTxFilter::All);
     }
 }

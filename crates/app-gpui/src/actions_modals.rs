@@ -167,6 +167,9 @@ impl RootView {
                 let target = self.state.close_notifications_screen();
                 self.select_screen(target, cx);
             }
+            Screen::Members if self.state.selected_member_id.is_some() => {
+                self.close_member_detail(cx);
+            }
             Screen::Settings => self.settings_go_back(cx),
             Screen::Auth if self.state.auth_view_mode != AuthViewMode::Welcome => {
                 self.set_auth_view_mode(AuthViewMode::Welcome, cx);

@@ -14,7 +14,7 @@ use crate::common::{
     Avatar, AvatarSize, Badge, Button, ButtonGroup, ButtonGroupText, ButtonSize, ButtonVariant,
     Select, SelectItem,
 };
-use crate::components::icon::AppIcon;
+use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::state::Screen;
 use crate::theme::SemanticTheme;
 
@@ -31,6 +31,7 @@ pub fn short_role_label(locale: Locale, role: FamilyRole) -> String {
 #[derive(Debug, Clone)]
 pub struct MemberNetworkItem {
     pub member_id: Uuid,
+    pub user_id: Uuid,
     pub name: String,
     pub phone: String,
     pub avatar_url: Option<String>,
@@ -62,6 +63,7 @@ impl MemberNetworkItem {
 
         Self {
             member_id: m.id,
+            user_id: m.user_id,
             name,
             phone: m.phone.clone(),
             avatar_url: m.avatar_url.clone(),
@@ -526,6 +528,7 @@ fn render_member_item(
     };
     let can_cycle = viewer_is_head && !m.is_you && !is_busy;
     let member_id = m.member_id;
+    let user_id = m.user_id;
     let next_role = m.next_role;
 
     let mut role_pill = div()
@@ -546,6 +549,7 @@ fn render_member_item(
             .cursor_pointer()
             .hover(|s| s.bg(role_color.opacity(0.28)))
             .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
                 this.handle_update_member_role(member_id, next_role, cx);
             }));
     }
@@ -573,6 +577,14 @@ fn render_member_item(
         .bg(theme.bg_canvas)
         .border_1()
         .border_color(theme.border_subtle.opacity(0.85))
+        .cursor_pointer()
+        .hover(|s| {
+            s.bg(theme.bg_surface.opacity(0.92))
+                .border_color(theme.primary.opacity(0.45))
+        })
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.open_member_detail(user_id, cx);
+        }))
         .flex()
         .flex_row()
         .flex_wrap()
@@ -648,7 +660,13 @@ fn render_member_item(
                 .items_center()
                 .gap(px(6.0))
                 .children(rel_badge)
-                .child(role_pill),
+                .child(role_pill)
+                .child(app_icon(
+                    AppIcon::ChevronRight,
+                    IconSize::Xs,
+                    IconTone::Muted,
+                    theme,
+                )),
         )
 }
 

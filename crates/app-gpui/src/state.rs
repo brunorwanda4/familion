@@ -145,6 +145,9 @@ pub struct AppState {
     pub future_plans: Vec<FuturePlan>,
     pub family_members: Vec<FamilyMemberView>,
     pub family_join_requests: Vec<FamilyJoinRequestView>,
+    pub selected_member_id: Option<Uuid>,
+    pub member_detail_return_screen: Option<Screen>,
+    pub member_detail_tx_filter: MemberTxFilter,
 
     pub sync_status: SyncStatus,
     pub is_busy: bool,
@@ -319,6 +322,9 @@ impl Default for AppState {
             future_plans: Vec::new(),
             family_members: Vec::new(),
             family_join_requests: Vec::new(),
+            selected_member_id: None,
+            member_detail_return_screen: None,
+            member_detail_tx_filter: MemberTxFilter::All,
 
             sync_status: SyncStatus::Synced,
             is_busy: false,
@@ -524,6 +530,9 @@ impl AppState {
         self.future_plans.clear();
         self.family_members.clear();
         self.family_join_requests.clear();
+        self.selected_member_id = None;
+        self.member_detail_return_screen = None;
+        self.member_detail_tx_filter = MemberTxFilter::All;
 
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(database) = db {
@@ -558,6 +567,9 @@ impl AppState {
         self.report_period_menu_open = false;
         self.report_export_menu_open = false;
         self.report_share_dialog_open = false;
+        self.selected_member_id = None;
+        self.member_detail_return_screen = None;
+        self.member_detail_tx_filter = MemberTxFilter::All;
         self.auth_prefs_open = false;
         self.show_command_palette = false;
         self.current_screen = screen;
