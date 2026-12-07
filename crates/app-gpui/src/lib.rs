@@ -362,7 +362,13 @@ impl RootView {
     }
 
     pub fn select_screen(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        let should_mark_notifications_read = self.state.current_screen == Screen::Notifications
+            && screen != Screen::Notifications
+            && self.state.has_unread_notifications();
         self.state.select_screen(screen);
+        if should_mark_notifications_read {
+            self.mark_all_notifications_read_backend(cx);
+        }
         if self.is_mobile_viewport {
             self.state.sidebar_open = false;
         }

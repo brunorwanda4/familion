@@ -763,3 +763,43 @@ fn cashflow_sub_tab_roundtrips_and_resets_on_scope_switch_and_logout() {
     assert_eq!(state.money_tab, MoneyTab::Overview);
     assert_eq!(state.cashflow_sub_tab, CashFlowSubTab::CashFlow);
 }
+
+#[test]
+fn leaving_notifications_screen_marks_all_notifications_as_read() {
+    let mut state = AppState {
+        is_authenticated: true,
+        current_screen: Screen::Dashboard,
+        notifications_unread_only: true,
+        ..Default::default()
+    };
+    state.apply_realtime_event(
+        RealtimeEvent::FamilyActivity {
+            family_id: Uuid::new_v4(),
+            activity_kind: "project_created".to_string(),
+            target_name: "School Fees".to_string(),
+            actor_name: "Mama".to_string(),
+            actor_avatar_url: None,
+        },
+        None,
+    );
+    assert_eq!(state.unread_notifications_count, 1);
+    assert!(!state.notifications[0].is_read);
+
+    // Opening Notifications keeps unread items highlighted so new items remain visible.
+    state.open_notifications_screen();
+    assert_eq!(state.current_screen, Screen::Notifications);
+    assert_eq!(state.unread_notifications_count, 1);
+    assert!(!state.notifications[0].is_read);
+
+    // Re-selecting Notifications while already on Notifications keeps items unread.
+    state.select_screen(Screen::Notifications);
+    assert_eq!(state.unread_notifications_count, 1);
+    assert!(!state.notifications[0].is_read);
+
+    // Navigating to any next screen marks all notifications as read and resets the unread filter.
+    state.select_screen(Screen::Transactions);
+    assert_eq!(state.current_screen, Screen::Transactions);
+    assert_eq!(state.unread_notifications_count, 0);
+    assert!(state.notifications[0].is_read);
+    assert!(!state.notifications_unread_only);
+}

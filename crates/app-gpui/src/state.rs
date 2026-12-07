@@ -544,6 +544,12 @@ impl AppState {
     }
 
     pub fn select_screen(&mut self, screen: Screen) {
+        if self.current_screen == Screen::Notifications && screen != Screen::Notifications {
+            if self.has_unread_notifications() {
+                self.mark_all_notifications_as_read();
+            }
+            self.notifications_unread_only = false;
+        }
         if screen == Screen::Onboarding {
             self.onboarding_step = OnboardingStep::Choose;
         }
@@ -684,6 +690,10 @@ impl AppState {
 
     pub fn clear_toast(&mut self) {
         self.toast_message = None;
+    }
+
+    pub fn has_unread_notifications(&self) -> bool {
+        self.unread_notifications_count > 0 || self.notifications.iter().any(|n| !n.is_read)
     }
 
     pub fn mark_all_notifications_as_read(&mut self) {
