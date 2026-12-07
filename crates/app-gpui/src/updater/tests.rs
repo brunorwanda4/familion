@@ -236,6 +236,45 @@ fn test_dismiss_does_not_clear_mandatory_update() {
     assert!(updater.dismissed_release.is_none());
 }
 
+#[cfg(feature = "native")]
+#[test]
+fn test_dismissed_release_persists_across_restarts_and_resets_for_newer_version() {
+    use crate::db_facade::LocalDatabase;
+
+    use super::checker::{restore_dismissed_release_from_db, save_dismissed_release_to_db};
+    use super::{AppUpdater, UpdateStatus};
+
+    let db = LocalDatabase::open_in_memory().expect("in-memory sqlite db");
+
+    let mut updater = AppUpdater::new("0.1.0");
+    updater.status = UpdateStatus::Available {
+        version: "0.1.2".to_string(),
+        build_number: 2,
+        download_url: "https://example.com/familion.exe".to_string(),
+        sha256_checksum: "abc".to_string(),
+        is_mandatory: false,
+        release_notes: String::new(),
+    };
+    updater.dismiss_current_update();
+    save_dismissed_release_to_db(&db, updater.dismissed_release.as_ref());
+
+    // Simulate closing and reopening the app with a fresh AppUpdater instance
+    let mut reopened = AppUpdater::new("0.1.0");
+    reopened.dismissed_release = restore_dismissed_release_from_db(&db);
+
+    assert!(reopened.is_release_dismissed("0.1.2", 2));
+    assert!(reopened.is_release_dismissed("v0.1.2", 2));
+    assert!(reopened.is_release_dismissed("0.1.2", 0));
+
+    // A newer build or a newer version should show again
+    assert!(!reopened.is_release_dismissed("0.1.2", 3));
+    assert!(!reopened.is_release_dismissed("0.1.3", 3));
+
+    // Clearing persistence removes the saved dismissal
+    save_dismissed_release_to_db(&db, None);
+    assert!(restore_dismissed_release_from_db(&db).is_none());
+}
+
 #[cfg(target_os = "windows")]
 #[test]
 fn test_windows_cleanup_old_executables_and_staged_swap() {

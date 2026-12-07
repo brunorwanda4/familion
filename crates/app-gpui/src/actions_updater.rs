@@ -51,6 +51,8 @@ impl RootView {
                     crate::updater::checker::restore_cached_ota_from_db(&locked);
                 self.state.updater.ota_bundle_hash = cached_hash;
                 self.state.runtime_rules = cached_rules;
+                self.state.updater.dismissed_release =
+                    crate::updater::checker::restore_dismissed_release_from_db(&locked);
             }
 
             self.check_for_updates(false, cx);
@@ -110,6 +112,15 @@ impl RootView {
         }
 
         self.state.updater.dismiss_current_update();
+        #[cfg(feature = "native")]
+        if let Some(ref db_arc) = self.db
+            && let Ok(locked) = db_arc.lock()
+        {
+            crate::updater::checker::save_dismissed_release_to_db(
+                &locked,
+                self.state.updater.dismissed_release.as_ref(),
+            );
+        }
         cx.notify();
     }
 
@@ -134,6 +145,11 @@ impl RootView {
 
             if manual {
                 self.state.updater.dismissed_release = None;
+                if let Some(ref db_arc) = self.db
+                    && let Ok(locked) = db_arc.lock()
+                {
+                    crate::updater::checker::save_dismissed_release_to_db(&locked, None);
+                }
             }
 
             self.state.updater.status = UpdateStatus::Checking;
@@ -224,6 +240,14 @@ impl RootView {
                                         this.state.updater.status = UpdateStatus::Idle;
                                     }
                                 } else {
+                                    if this.state.updater.dismissed_release.take().is_some()
+                                        && let Some(ref db_arc) = this.db
+                                        && let Ok(locked) = db_arc.lock()
+                                    {
+                                        crate::updater::checker::save_dismissed_release_to_db(
+                                            &locked, None,
+                                        );
+                                    }
                                     let notes = if locale == Locale::Rw
                                         && !rel.release_notes_rw.is_empty()
                                     {

@@ -18,6 +18,14 @@ use super::{OtaBundlePayload, RuntimeAppRules, compute_ota_bundle_hash, deep_mer
 
 pub const OTA_CACHE_KEY: &str = "updater.ota_bundle_json";
 pub const OTA_HASH_KEY: &str = "updater.ota_bundle_hash";
+pub const DISMISSED_RELEASE_KEY: &str = "updater.dismissed_release";
+
+#[cfg(feature = "native")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct PersistedDismissedRelease {
+    version: String,
+    build_number: u32,
+}
 pub const DEFAULT_GITHUB_RELEASE_MANIFEST_URL: &str =
     "https://github.com/brunorwanda4/familion/releases/latest/download/release-manifest.json";
 
@@ -204,6 +212,49 @@ pub fn restore_cached_ota_from_db(db: &LocalDatabase) -> (Option<String>, Runtim
     match apply_ota_bundle_in_memory(&payload, expected.as_deref()) {
         Ok((hash, rules)) => (Some(hash), rules),
         Err(_) => (None, RuntimeAppRules::default()),
+    }
+}
+
+pub fn save_dismissed_release_to_db(db: &LocalDatabase, release: Option<&(String, u32)>) {
+    #[cfg(feature = "native")]
+    {
+        match release {
+            Some((version, build_number)) => {
+                if let Ok(json) = serde_json::to_string(&PersistedDismissedRelease {
+                    version: version.clone(),
+                    build_number: *build_number,
+                }) {
+                    let _ = db.set_config(DISMISSED_RELEASE_KEY, &json);
+                }
+            }
+            None => {
+                let _ = db.set_config(DISMISSED_RELEASE_KEY, "");
+            }
+        }
+    }
+    #[cfg(not(feature = "native"))]
+    let _ = (db, release);
+}
+
+pub fn restore_dismissed_release_from_db(db: &LocalDatabase) -> Option<(String, u32)> {
+    #[cfg(feature = "native")]
+    {
+        let Ok(Some(raw)) = db.get_config(DISMISSED_RELEASE_KEY) else {
+            return None;
+        };
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        serde_json::from_str::<PersistedDismissedRelease>(trimmed)
+            .ok()
+            .filter(|d| !d.version.trim().is_empty())
+            .map(|d| (d.version, d.build_number))
+    }
+    #[cfg(not(feature = "native"))]
+    {
+        let _ = db;
+        None
     }
 }
 

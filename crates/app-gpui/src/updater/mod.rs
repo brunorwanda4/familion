@@ -215,9 +215,9 @@ impl AppUpdater {
     }
 
     pub fn is_release_dismissed(&self, version: &str, build_number: u32) -> bool {
-        self.dismissed_release
-            .as_ref()
-            .is_some_and(|(v, b)| v == version && (*b == 0 || *b == build_number))
+        self.dismissed_release.as_ref().is_some_and(|(v, b)| {
+            versions_match(v, version) && (*b == 0 || build_number == 0 || *b >= build_number)
+        })
     }
 
     pub fn dismiss_current_update(&mut self) {
@@ -229,13 +229,21 @@ impl AppUpdater {
                 version,
                 build_number,
                 ..
-            } => Some((version.clone(), *build_number)),
+            } => {
+                let build = self
+                    .pending_release
+                    .as_ref()
+                    .filter(|r| versions_match(&r.version_name, version))
+                    .map(|r| r.build_number)
+                    .unwrap_or(*build_number);
+                Some((version.clone(), build))
+            }
             UpdateStatus::Downloading { version, .. }
             | UpdateStatus::ReadyToRestart { version, .. } => {
                 let build = self
                     .pending_release
                     .as_ref()
-                    .filter(|r| r.version_name == *version)
+                    .filter(|r| versions_match(&r.version_name, version))
                     .map(|r| r.build_number)
                     .unwrap_or(0);
                 Some((version.clone(), build))
@@ -273,13 +281,19 @@ impl AppUpdater {
                     && self
                         .dismissed_release
                         .as_ref()
-                        .is_some_and(|(v, _)| v == version)
+                        .is_some_and(|(v, _)| versions_match(v, version))
                 {
                     return;
                 }
+                let known_build = self
+                    .pending_release
+                    .as_ref()
+                    .filter(|r| versions_match(&r.version_name, version))
+                    .map(|r| r.build_number)
+                    .unwrap_or(0);
                 self.status = UpdateStatus::Available {
                     version: version.clone(),
-                    build_number: self.current_build.saturating_add(1),
+                    build_number: known_build,
                     download_url: String::new(),
                     sha256_checksum: String::new(),
                     is_mandatory: *is_mandatory,
@@ -288,6 +302,12 @@ impl AppUpdater {
             }
         }
     }
+}
+
+fn versions_match(a: &str, b: &str) -> bool {
+    let clean_a = a.trim().trim_start_matches(['v', 'V']);
+    let clean_b = b.trim().trim_start_matches(['v', 'V']);
+    !clean_a.is_empty() && clean_a.eq_ignore_ascii_case(clean_b)
 }
 
 pub fn is_newer_release(
