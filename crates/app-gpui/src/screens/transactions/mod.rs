@@ -141,6 +141,7 @@ impl TransactionsScreen {
             .flex_1()
             .h_full()
             .overflow_y_scroll()
+            .restrict_scroll_to_axis()
             .pt(pad)
             .pb(pad + state.safe_area.total_bottom_px())
             .pl(pad + state.safe_area.left_px())
