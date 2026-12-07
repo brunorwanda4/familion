@@ -1,6 +1,6 @@
 {
   "name": "familion",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "scripts": {
     "build": "node init && cargo build -p umuryango-app",
