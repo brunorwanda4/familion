@@ -26,6 +26,7 @@ use crate::hooks::use_mobile::{MOBILE_BREAKPOINT, viewport_height, viewport_widt
 use crate::safe_area::SafeAreaInsets;
 use crate::state::{AppState, OnboardingStep};
 use crate::theme::{SemanticTheme, ThemeMode};
+use crate::updater::ui::UpdateBanner;
 
 struct OnboardingLayout {
     center_vertically: bool,
@@ -83,10 +84,14 @@ impl OnboardingScreen {
         window: &Window,
         cx: &Context<RootView>,
     ) -> impl IntoElement {
+        let mut effective_safe_area = state.safe_area;
+        if UpdateBanner::is_visible(&state.updater.status) {
+            effective_safe_area.top = 0.0;
+        }
         let layout = OnboardingLayout::compute(
             viewport_width(window),
             viewport_height(window),
-            state.safe_area,
+            effective_safe_area,
         );
 
         let (step_key, title, step_body) = match state.onboarding_step {
@@ -145,7 +150,11 @@ impl OnboardingScreen {
             .bg(theme.bg_canvas)
             .font_family(theme.font_family)
             // Architectural HUD SVG backdrop
-            .child(OnboardingBackdrop::render(window, state.safe_area, theme))
+            .child(OnboardingBackdrop::render(
+                window,
+                effective_safe_area,
+                theme,
+            ))
             // Scrollable Main Body aligned inside the vertical dashed rails
             .child(
                 div()
@@ -161,14 +170,14 @@ impl OnboardingScreen {
                     .cx_when(layout.center_vertically, |d| d.justify_center())
                     .cx_when(!layout.center_vertically, |d| d.justify_start())
                     .pt(px(if layout.center_vertically { 28.0 } else { 52.0 })
-                        + state.safe_area.top_px())
+                        + effective_safe_area.top_px())
                     .pb(if layout.center_vertically {
                         px(16.0)
                     } else {
-                        px(24.0) + state.safe_area.total_bottom_px()
+                        px(24.0) + effective_safe_area.total_bottom_px()
                     })
-                    .pl(px(layout.outer_px) + state.safe_area.left_px())
-                    .pr(px(layout.outer_px) + state.safe_area.right_px())
+                    .pl(px(layout.outer_px) + effective_safe_area.left_px())
+                    .pr(px(layout.outer_px) + effective_safe_area.right_px())
                     .child(
                         div()
                             .w_full()
@@ -192,7 +201,7 @@ impl OnboardingScreen {
                     .w_full()
                     .flex_shrink_0()
                     .pt(px(4.0))
-                    .pb(px(48.0) + state.safe_area.total_bottom_px())
+                    .pb(px(48.0) + effective_safe_area.total_bottom_px())
                     .flex()
                     .justify_center()
                     .child(render_prefs_popover(

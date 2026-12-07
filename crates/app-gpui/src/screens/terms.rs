@@ -7,8 +7,9 @@ use crate::RootView;
 use crate::common::{ActionButton, ButtonSize, Card, CardContent, CardHeader, CardSize};
 use crate::components::LangToggle;
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
-use crate::state::AppState;
+use crate::state::{AppState, Screen};
 use crate::theme::SemanticTheme;
+use crate::updater::ui::UpdateBanner;
 
 const LEGAL_RULES: [(&str, &str, AppIcon); 7] = [
     ("legal.free_app_title", "legal.free_app_body", AppIcon::Info),
@@ -56,6 +57,12 @@ impl TermsScreen {
         cx: &Context<RootView>,
     ) -> impl IntoElement {
         let locale = state.locale;
+        let in_public_shell = state.terms_return_screen == Some(Screen::Auth);
+        let top_safe_area = if in_public_shell && !UpdateBanner::is_visible(&state.updater.status) {
+            state.safe_area.top_px()
+        } else {
+            px(0.0)
+        };
 
         div()
             .id(id)
@@ -84,7 +91,7 @@ impl TermsScreen {
                             .gap(px(12.0))
                             .pl(px(16.0) + state.safe_area.left_px())
                             .pr(px(16.0) + state.safe_area.right_px())
-                            .pt(px(14.0) + state.safe_area.top_px())
+                            .pt(px(14.0) + top_safe_area)
                             .pb(px(14.0))
                             .child(
                                 ActionButton::go_back("terms-back-btn", locale, theme).on_click(

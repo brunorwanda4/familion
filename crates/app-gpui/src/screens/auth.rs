@@ -19,6 +19,7 @@ use crate::hooks::use_mobile::{MOBILE_BREAKPOINT, viewport_height, viewport_widt
 use crate::safe_area::SafeAreaInsets;
 use crate::state::{AppState, AuthViewMode};
 use crate::theme::SemanticTheme;
+use crate::updater::ui::UpdateBanner;
 
 const AUTH_MAX_WIDTH_PX: f32 = 380.0;
 const NARROW_SCREEN_WIDTH_PX: f32 = 420.0;
@@ -106,10 +107,14 @@ impl AuthScreen {
     ) -> impl IntoElement {
         let is_register = state.auth_view_mode == AuthViewMode::Register;
         let show_back = state.auth_view_mode != AuthViewMode::Welcome;
+        let mut effective_safe_area = state.safe_area;
+        if UpdateBanner::is_visible(&state.updater.status) {
+            effective_safe_area.top = 0.0;
+        }
         let layout = AuthResponsiveLayout::compute(
             viewport_width(window),
             viewport_height(window),
-            state.safe_area,
+            effective_safe_area,
             is_register,
         );
 
@@ -170,10 +175,10 @@ impl AuthScreen {
                     .flex_row()
                     .items_center()
                     .justify_start()
-                    .pt(px(layout.top_bar_pt) + state.safe_area.top_px())
+                    .pt(px(layout.top_bar_pt) + effective_safe_area.top_px())
                     .pb(px(8.0))
-                    .pl(px(layout.outer_px) + state.safe_area.left_px())
-                    .pr(px(layout.outer_px) + state.safe_area.right_px())
+                    .pl(px(layout.outer_px) + effective_safe_area.left_px())
+                    .pr(px(layout.outer_px) + effective_safe_area.right_px())
                     .child(if show_back {
                         Button::new("auth-top-back-btn")
                             .ghost()
@@ -207,10 +212,10 @@ impl AuthScreen {
                     .pb(if layout.center_vertically {
                         px(layout.body_pb)
                     } else {
-                        px(layout.body_pb) + state.safe_area.total_bottom_px()
+                        px(layout.body_pb) + effective_safe_area.total_bottom_px()
                     })
-                    .pl(px(layout.outer_px) + state.safe_area.left_px())
-                    .pr(px(layout.outer_px) + state.safe_area.right_px())
+                    .pl(px(layout.outer_px) + effective_safe_area.left_px())
+                    .pr(px(layout.outer_px) + effective_safe_area.right_px())
                     .child(
                         div()
                             .w_full()
@@ -234,9 +239,9 @@ impl AuthScreen {
                     .w_full()
                     .flex_shrink_0()
                     .pt(px(6.0))
-                    .pb(px(32.0) + state.safe_area.total_bottom_px())
-                    .pl(px(layout.outer_px) + state.safe_area.left_px())
-                    .pr(px(layout.outer_px) + state.safe_area.right_px())
+                    .pb(px(32.0) + effective_safe_area.total_bottom_px())
+                    .pl(px(layout.outer_px) + effective_safe_area.left_px())
+                    .pr(px(layout.outer_px) + effective_safe_area.right_px())
                     .child(render_auth_footer(state, theme, cx))
             }))
     }

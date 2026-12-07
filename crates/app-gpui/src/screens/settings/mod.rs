@@ -24,9 +24,11 @@ use crate::RootView;
 use crate::common::{Button, ButtonSize, ButtonVariant};
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon};
 use crate::hooks::use_mobile::is_mobile;
+use crate::safe_area::SafeAreaInsets;
 use crate::screens::onboarding_inputs::OnboardingInputs;
 use crate::state::{AppState, SettingsSubpage};
 use crate::theme::SemanticTheme;
+use crate::updater::ui::{UpdateBanner, UpdateBannerPlacement};
 
 pub struct SettingsScreen;
 
@@ -70,6 +72,20 @@ impl SettingsScreen {
             SettingsSubpage::About => about_view::render(state, theme, cx).into_any_element(),
         };
 
+        let mobile_banner = mobile
+            .then(|| {
+                UpdateBanner::render(
+                    "settings-mobile-update-banner",
+                    &state.updater.status,
+                    locale,
+                    theme,
+                    UpdateBannerPlacement::new(state.safe_area, false, 720.0),
+                    window,
+                    cx,
+                )
+            })
+            .flatten();
+
         div()
             .id(id)
             .flex_1()
@@ -79,7 +95,15 @@ impl SettingsScreen {
             .flex_col()
             .bg(theme.bg_canvas)
             .font_family(theme.font_family)
-            .child(render_sticky_header(title, top_pad, mobile, theme, cx))
+            .child(render_sticky_header(
+                title,
+                top_pad,
+                state.safe_area,
+                mobile,
+                theme,
+                cx,
+            ))
+            .children(mobile_banner)
             .child(
                 div()
                     .id("settings-scroll-body")
@@ -121,6 +145,7 @@ fn subpage_title(locale: Locale, subpage: SettingsSubpage) -> String {
 fn render_sticky_header(
     title: String,
     top_pad: gpui_kit::Pixels,
+    safe_area: SafeAreaInsets,
     mobile: bool,
     theme: &SemanticTheme,
     cx: &Context<RootView>,
@@ -131,7 +156,8 @@ fn render_sticky_header(
         .w_full()
         .flex_shrink_0()
         .pt(top_pad)
-        .px(px(horizontal))
+        .pl(px(horizontal) + safe_area.left_px())
+        .pr(px(horizontal) + safe_area.right_px())
         .bg(theme.bg_canvas)
         .border_b_1()
         .border_color(theme.border_subtle.opacity(0.45))

@@ -26,12 +26,12 @@ pub mod image_prefetch;
 pub mod mobile;
 mod navigation_persistence;
 pub mod notifications_native;
-mod offline_sync;
+pub mod offline_sync;
 pub mod safe_area;
 pub mod screens;
 pub mod state;
-mod state_persistence;
-mod state_types;
+pub mod state_persistence;
+pub mod state_types;
 pub mod theme;
 pub mod updater;
 pub mod web;
@@ -72,6 +72,15 @@ use umuryango_core_domain::realtime::RealtimeEvent;
 
 pub const APP_ICON_256_PNG: &[u8] = include_bytes!("../assets/icons/icon-256.png");
 pub const APP_LOGO_256_PNG: &[u8] = include_bytes!("../assets/icons/logo-256.png");
+
+fn update_banner_max_width(screen: Screen) -> f32 {
+    match screen {
+        Screen::Auth | Screen::Onboarding => 520.0,
+        Screen::Settings => 720.0,
+        Screen::Terms | Screen::Notifications => 760.0,
+        _ => 1440.0,
+    }
+}
 
 pub struct RootView {
     pub state: AppState,
@@ -755,6 +764,7 @@ impl Render for RootView {
         let is_maximized = window.is_maximized();
 
         let screen_element = self.render_active_screen(window, cx);
+        let banner_max_w = update_banner_max_width(self.state.current_screen);
         let show_public_shell =
             matches!(self.state.current_screen, Screen::Auth | Screen::Onboarding)
                 || (self.state.current_screen == Screen::Terms
@@ -775,12 +785,19 @@ impl Render for RootView {
                         &self.state.updater.status,
                         self.state.locale,
                         &theme,
+                        updater::ui::UpdateBannerPlacement::new(
+                            self.state.safe_area,
+                            true,
+                            banner_max_w,
+                        ),
+                        window,
                         cx,
                     ))
                     .child(screen_element)
                     .children(self.render_toast(&theme, cx))
                     .into_any_element()
             } else {
+                let hide_navbar = is_mobile && self.state.current_screen == Screen::Settings;
                 div()
                     .id("protected-app-shell")
                     .flex()
@@ -801,25 +818,34 @@ impl Render for RootView {
                             .flex()
                             .flex_col()
                             .relative()
+                            .children((!hide_navbar).then(|| {
+                                components::Navbar::render(
+                                    "app-navbar",
+                                    &self.state,
+                                    is_mobile,
+                                    &theme,
+                                    cx,
+                                )
+                            }))
                             .children(
-                                (!(is_mobile && self.state.current_screen == Screen::Settings))
+                                (!hide_navbar)
                                     .then(|| {
-                                        components::Navbar::render(
-                                            "app-navbar",
-                                            &self.state,
-                                            is_mobile,
+                                        updater::ui::UpdateBanner::render(
+                                            "app-update-banner",
+                                            &self.state.updater.status,
+                                            self.state.locale,
                                             &theme,
+                                            updater::ui::UpdateBannerPlacement::new(
+                                                self.state.safe_area,
+                                                false,
+                                                banner_max_w,
+                                            ),
+                                            window,
                                             cx,
                                         )
-                                    }),
+                                    })
+                                    .flatten(),
                             )
-                            .children(updater::ui::UpdateBanner::render(
-                                "app-update-banner",
-                                &self.state.updater.status,
-                                self.state.locale,
-                                &theme,
-                                cx,
-                            ))
                             .child(
                                 div()
                                     .flex_1()
