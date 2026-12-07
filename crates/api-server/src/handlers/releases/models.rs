@@ -13,6 +13,9 @@ pub struct LatestReleaseQuery {
     pub platform: String,
     #[schema(example = 1)]
     pub current_build: Option<u32>,
+    #[serde(default)]
+    #[schema(example = "0.1.2")]
+    pub current_version: Option<String>,
     #[schema(example = "")]
     pub current_ota_hash: Option<String>,
 }

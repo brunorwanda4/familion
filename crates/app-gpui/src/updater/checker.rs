@@ -263,11 +263,14 @@ pub async fn fetch_latest_release(
     api_base_url: &str,
     platform: &str,
     current_build: u32,
+    current_version: &str,
     current_ota_hash: Option<&str>,
 ) -> Result<LatestReleaseResponse, String> {
     let base = api_base_url.trim_end_matches('/');
-    let mut url =
-        format!("{base}/api/v1/releases/latest?platform={platform}&current_build={current_build}");
+    let clean_ver = current_version.trim().trim_start_matches(['v', 'V']);
+    let mut url = format!(
+        "{base}/api/v1/releases/latest?platform={platform}&current_build={current_build}&current_version={clean_ver}"
+    );
     if let Some(hash) = current_ota_hash.map(str::trim).filter(|s| !s.is_empty()) {
         url.push_str("&current_ota_hash=");
         url.push_str(hash);
@@ -354,12 +357,19 @@ pub fn pick_preferred_update_outcome(
             let prefer_manifest = match (api_rel, man_rel) {
                 (None, Some(_)) => true,
                 (Some(_), None) => false,
-                (Some(a), Some(m)) => is_newer_release(
-                    a.build_number,
-                    &a.version_name,
-                    m.build_number,
-                    &m.version_name,
-                ),
+                (Some(a), Some(m)) => {
+                    is_newer_release(
+                        a.build_number,
+                        &a.version_name,
+                        m.build_number,
+                        &m.version_name,
+                    ) || (!is_newer_release(
+                        m.build_number,
+                        &m.version_name,
+                        a.build_number,
+                        &a.version_name,
+                    ) && m.build_number > a.build_number)
+                }
                 (None, None) => !api.has_ota_update && manifest.release.has_ota_update,
             };
 
@@ -404,7 +414,13 @@ pub async fn fetch_updates_combined(
         return manifest_fut.await;
     }
 
-    let api_fut = fetch_latest_release(api_base_url, platform, current_build, current_ota_hash);
+    let api_fut = fetch_latest_release(
+        api_base_url,
+        platform,
+        current_build,
+        current_version,
+        current_ota_hash,
+    );
     let (api_res, manifest_res) = tokio::join!(api_fut, manifest_fut);
     pick_preferred_update_outcome(api_res, manifest_res)
 }

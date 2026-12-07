@@ -277,6 +277,9 @@ impl AppUpdater {
                 "Realtime update broadcast received"
             );
             if !platform.eq_ignore_ascii_case("OTA") {
+                if !is_version_newer(&self.current_version, version) {
+                    return;
+                }
                 if !*is_mandatory
                     && self
                         .dismissed_release
@@ -310,20 +313,26 @@ fn versions_match(a: &str, b: &str) -> bool {
     !clean_a.is_empty() && clean_a.eq_ignore_ascii_case(clean_b)
 }
 
+pub fn is_version_newer(current_version: &str, latest_version: &str) -> bool {
+    let clean_curr = current_version.trim().trim_start_matches(['v', 'V']);
+    let clean_latest = latest_version.trim().trim_start_matches(['v', 'V']);
+    match (Version::parse(clean_curr), Version::parse(clean_latest)) {
+        (Ok(curr), Ok(latest)) => latest > curr,
+        _ => false,
+    }
+}
+
 pub fn is_newer_release(
     current_build: u32,
     current_version: &str,
     latest_build: u32,
     latest_version: &str,
 ) -> bool {
-    if latest_build != current_build {
-        return latest_build > current_build;
-    }
-    let clean_curr = current_version.trim().trim_start_matches('v');
-    let clean_latest = latest_version.trim().trim_start_matches('v');
+    let clean_curr = current_version.trim().trim_start_matches(['v', 'V']);
+    let clean_latest = latest_version.trim().trim_start_matches(['v', 'V']);
     match (Version::parse(clean_curr), Version::parse(clean_latest)) {
         (Ok(curr), Ok(latest)) => latest > curr,
-        _ => false,
+        _ => !versions_match(clean_curr, clean_latest) && latest_build > current_build,
     }
 }
 

@@ -3,12 +3,23 @@ use serial_test::serial;
 use sqlx::postgres::PgPoolOptions;
 use tempfile::TempDir;
 
+use super::handlers::has_newer_binary_release;
 use super::models::{
     LatestReleaseResponse, OtaBundleResponse, PublishReleaseResponse, compute_ota_bundle_hash,
     deep_merge_json, normalize_platform,
 };
 use super::storage::{artifact_content_type, compute_bytes_sha256, sanitize_artifact_filename};
 use crate::{AppState, configure_app, run_migrations};
+
+#[test]
+fn test_has_newer_binary_release_ignores_same_or_older_version() {
+    assert!(!has_newer_binary_release("0.1.2", 25, Some("0.1.2"), 1));
+    assert!(!has_newer_binary_release("v0.1.2", 25, Some("0.1.2"), 1));
+    assert!(!has_newer_binary_release("0.1.2", 25, Some("0.1.3"), 1));
+    assert!(has_newer_binary_release("0.1.3", 25, Some("0.1.2"), 25));
+    assert!(has_newer_binary_release("0.1.2", 25, None, 1));
+    assert!(!has_newer_binary_release("0.1.2", 25, None, 25));
+}
 
 #[test]
 fn test_platform_normalization_and_filename_sanitization() {
@@ -163,6 +174,14 @@ async fn test_releases_publish_multipart_latest_ota_and_artifact_download() {
     assert_eq!(latest_resp.status(), StatusCode::OK);
     let latest: LatestReleaseResponse = actix_test::read_body_json(latest_resp).await;
     assert!(latest.has_binary_update);
+
+    let same_ver_req = actix_test::TestRequest::get()
+        .uri("/api/v1/releases/latest?platform=windows&current_build=1&current_version=0.2.0")
+        .to_request();
+    let same_ver_resp = actix_test::call_service(&app, same_ver_req).await;
+    assert_eq!(same_ver_resp.status(), StatusCode::OK);
+    let same_ver: LatestReleaseResponse = actix_test::read_body_json(same_ver_resp).await;
+    assert!(!same_ver.has_binary_update);
     assert!(latest.has_ota_update);
     assert_eq!(
         latest.latest_release.as_ref().map(|r| r.build_number),

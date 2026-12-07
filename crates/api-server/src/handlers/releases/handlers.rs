@@ -130,6 +130,27 @@ pub(crate) async fn load_effective_ota_bundle(
     })
 }
 
+pub(crate) fn has_newer_binary_release(
+    latest_version: &str,
+    latest_build: u32,
+    current_version: Option<&str>,
+    current_build: u32,
+) -> bool {
+    let clean_curr = current_version
+        .map(str::trim)
+        .map(|v| v.trim_start_matches(['v', 'V']))
+        .filter(|v| !v.is_empty());
+    if let Some(curr_str) = clean_curr
+        && let (Ok(curr_ver), Ok(latest_ver)) = (
+            Version::parse(curr_str),
+            Version::parse(latest_version.trim().trim_start_matches(['v', 'V'])),
+        )
+    {
+        return latest_ver > curr_ver;
+    }
+    latest_build > current_build
+}
+
 /// Check latest binary release & live OTA bundle status by build number
 #[utoipa::path(
     get,
@@ -182,9 +203,14 @@ pub async fn get_latest_release(
     .map_err(|e| ApiError::database(e, loc))?;
 
     let latest_release = row_opt.map(ReleaseMetadata::from);
-    let has_binary_update = latest_release
-        .as_ref()
-        .is_some_and(|rel| rel.build_number > current_build);
+    let has_binary_update = latest_release.as_ref().is_some_and(|rel| {
+        has_newer_binary_release(
+            &rel.version_name,
+            rel.build_number,
+            query.current_version.as_deref(),
+            current_build,
+        )
+    });
 
     let ota = load_effective_ota_bundle(&data.db, loc).await?;
     let has_ota_update = !ota.bundle_hash.is_empty()

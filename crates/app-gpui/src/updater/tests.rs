@@ -27,10 +27,45 @@ fn test_sha256_verification_succeeds_and_detects_tampering() {
 
 #[test]
 fn test_build_and_semver_version_comparison() {
-    assert!(is_newer_release(1, "0.1.0", 2, "0.1.0"));
-    assert!(!is_newer_release(5, "0.2.0", 4, "0.2.1"));
+    // Same version must never prompt for update even when CI build numbers differ.
+    assert!(!is_newer_release(1, "0.1.2", 25, "0.1.2"));
+    assert!(!is_newer_release(1, "v0.1.2", 25, "0.1.2"));
     assert!(!is_newer_release(5, "0.1.0", 5, "0.1.0"));
+    // Older/downgrade versions must never trigger an update.
+    assert!(!is_newer_release(1, "0.2.0", 99, "0.1.9"));
+    // Higher semver versions always trigger an update.
+    assert!(is_newer_release(5, "0.2.0", 4, "0.2.1"));
     assert!(is_newer_release(5, "0.1.0", 5, "0.1.1"));
+    assert!(is_newer_release(1, "0.1.2", 25, "0.1.3"));
+}
+
+#[test]
+fn test_realtime_update_ignores_same_or_older_version() {
+    use umuryango_core_domain::realtime::RealtimeEvent;
+
+    use super::{AppUpdater, UpdateStatus};
+
+    let mut updater = AppUpdater::new("0.1.2");
+    updater.handle_realtime_event(&RealtimeEvent::AppUpdateAvailable {
+        version: "0.1.2".to_string(),
+        platform: "ALL".to_string(),
+        is_mandatory: true,
+    });
+    assert!(matches!(updater.status, UpdateStatus::Idle));
+
+    updater.handle_realtime_event(&RealtimeEvent::AppUpdateAvailable {
+        version: "0.1.1".to_string(),
+        platform: "ALL".to_string(),
+        is_mandatory: true,
+    });
+    assert!(matches!(updater.status, UpdateStatus::Idle));
+
+    updater.handle_realtime_event(&RealtimeEvent::AppUpdateAvailable {
+        version: "0.1.3".to_string(),
+        platform: "ALL".to_string(),
+        is_mandatory: false,
+    });
+    assert!(matches!(updater.status, UpdateStatus::Available { .. }));
 }
 
 #[test]
