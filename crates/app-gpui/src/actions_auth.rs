@@ -308,7 +308,6 @@ impl RootView {
         cx.spawn(async move |this, cx| {
             let res = fut.await;
             let _ = this.update(cx, |this, cx| {
-                this.startup_verify_pending = false;
                 match res {
                     Ok(snap) => {
                         this.state.apply_scope_snapshot(snap);
@@ -326,9 +325,6 @@ impl RootView {
                     Err(err) => {
                         if err.is_unauthorized() {
                             this.handle_session_expired(cx);
-                            if this.startup_min_elapsed {
-                                this.finish_startup_loading(cx);
-                            }
                             return;
                         }
                         if err.is_network_error() {
@@ -337,9 +333,6 @@ impl RootView {
                         this.start_offline_sync_loop(cx);
                         this.sync_android_notifications_after_auth(cx);
                     }
-                }
-                if this.startup_min_elapsed {
-                    this.finish_startup_loading(cx);
                 }
                 cx.notify();
             });

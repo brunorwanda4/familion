@@ -16,7 +16,6 @@ pub mod onboarding_invites;
 pub mod projects;
 pub mod report;
 pub mod settings;
-pub mod splash;
 pub mod terms;
 pub mod transactions;
 
@@ -30,6 +29,5 @@ pub use onboarding::OnboardingScreen;
 pub use projects::ProjectsScreen;
 pub use report::ReportViewScreen;
 pub use settings::SettingsScreen;
-pub use splash::SplashScreen;
 pub use terms::TermsScreen;
 pub use transactions::TransactionsScreen;

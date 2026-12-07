@@ -1,4 +1,4 @@
-//! Background startup splash coordination and automatic offline-to-online sync recovery.
+//! Automatic offline-to-online sync recovery.
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, Mutex};
@@ -14,13 +14,7 @@ use gpui_kit::Context;
 use crate::RootView;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::db_facade::{LocalDatabase, SyncQueueRepository, SyncWorker};
-#[cfg(not(target_arch = "wasm32"))]
-use crate::theme::ThemeMode;
 
-#[cfg(not(target_arch = "wasm32"))]
-const SPLASH_MIN_DURATION: Duration = Duration::from_millis(900);
-#[cfg(not(target_arch = "wasm32"))]
-const SPLASH_MAX_WAIT_DURATION: Duration = Duration::from_millis(2500);
 #[cfg(not(target_arch = "wasm32"))]
 const OFFLINE_SYNC_POLL_INTERVAL: Duration = Duration::from_secs(8);
 
@@ -33,50 +27,6 @@ enum OfflinePollAction {
 }
 
 impl RootView {
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn finish_startup_loading(&mut self, cx: &mut Context<Self>) {
-        if !self.is_startup_loading {
-            return;
-        }
-        self.is_startup_loading = false;
-        self._startup_tasks.clear();
-        crate::safe_area::platform::set_system_bars_contrast(
-            self.state.theme_mode != ThemeMode::Dark,
-        );
-        self.apply_pending_notification_deep_link(cx);
-        cx.notify();
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn schedule_startup_splash(
-        &mut self,
-        has_restored_token: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let min_task = cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(SPLASH_MIN_DURATION).await;
-            let _ = this.update(cx, |this, cx| {
-                this.startup_min_elapsed = true;
-                if !this.startup_verify_pending {
-                    this.finish_startup_loading(cx);
-                }
-            });
-        });
-        self._startup_tasks.push(min_task);
-
-        if has_restored_token {
-            let max_task = cx.spawn(async move |this, cx| {
-                cx.background_executor()
-                    .timer(SPLASH_MAX_WAIT_DURATION)
-                    .await;
-                let _ = this.update(cx, |this, cx| {
-                    this.finish_startup_loading(cx);
-                });
-            });
-            self._startup_tasks.push(max_task);
-        }
-    }
-
     /// Starts a lightweight background loop that automatically flushes queued offline mutations
     /// and probes connectivity whenever the app is offline or has pending local changes.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]

@@ -581,11 +581,6 @@ impl RootView {
         if self.state.pending_notification_deep_link.is_none() {
             self.state.pending_notification_deep_link = consume_launch_deep_link();
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        if self.is_startup_loading || !self.state.is_authenticated {
-            return;
-        }
-        #[cfg(target_arch = "wasm32")]
         if !self.state.is_authenticated {
             return;
         }

@@ -87,7 +87,7 @@ impl RootView {
     }
 
     pub fn has_android_back_target(&self) -> bool {
-        if self.is_startup_loading || self.state.updater.status.is_mandatory() {
+        if self.state.updater.status.is_mandatory() {
             return false;
         }
         self.state.show_command_palette
@@ -118,7 +118,7 @@ impl RootView {
     }
 
     pub fn handle_android_back(&mut self, cx: &mut Context<Self>) {
-        if self.is_startup_loading || self.state.updater.status.is_mandatory() {
+        if self.state.updater.status.is_mandatory() {
             return;
         }
         if self.state.show_command_palette {

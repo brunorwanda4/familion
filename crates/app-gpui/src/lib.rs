@@ -63,7 +63,8 @@ use screens::onboarding_inputs::OnboardingInputs;
 use screens::settings::SettingsScreenInputs;
 use screens::transactions::inputs::MoneyScreenInputs;
 use state::{AppState, AuthViewMode, OnboardingStep, Screen};
-use theme::{SemanticTheme, ThemeMode};
+#[cfg(not(target_arch = "wasm32"))]
+use theme::ThemeMode;
 #[cfg(not(target_arch = "wasm32"))]
 use umuryango_api_client::{RealtimeClient, RealtimeHandle};
 #[cfg(not(target_arch = "wasm32"))]
@@ -88,13 +89,6 @@ pub struct RootView {
     root_focus: FocusHandle,
     is_mobile_viewport: bool,
     last_viewport_width: f32,
-    is_startup_loading: bool,
-    #[cfg(not(target_arch = "wasm32"))]
-    startup_min_elapsed: bool,
-    #[cfg(not(target_arch = "wasm32"))]
-    startup_verify_pending: bool,
-    #[cfg(not(target_arch = "wasm32"))]
-    _startup_tasks: Vec<Task<()>>,
     #[cfg(not(target_arch = "wasm32"))]
     _realtime_handle: Option<RealtimeHandle>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -160,9 +154,6 @@ impl RootView {
             state.restore_navigation_from_db(&locked);
             token
         });
-        #[cfg(not(target_arch = "wasm32"))]
-        let has_restored_token = restored_token.is_some();
-
         let api = ApiBridge::new(state.locale);
         state.api_base_url = api.base_url();
         state.theme.apply_to_kit(cx);
@@ -279,13 +270,6 @@ impl RootView {
             root_focus,
             is_mobile_viewport: initial_mobile,
             last_viewport_width: initial_width,
-            is_startup_loading: cfg!(not(target_arch = "wasm32")),
-            #[cfg(not(target_arch = "wasm32"))]
-            startup_min_elapsed: false,
-            #[cfg(not(target_arch = "wasm32"))]
-            startup_verify_pending: has_restored_token,
-            #[cfg(not(target_arch = "wasm32"))]
-            _startup_tasks: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
             _realtime_handle: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -315,16 +299,17 @@ impl RootView {
             let _ = view.record_window_bounds(window, cx);
         }
 
+        let _ = view.sync_system_appearance(window, cx);
         #[cfg(not(target_arch = "wasm32"))]
         {
-            crate::safe_area::platform::set_system_bars_contrast(false);
+            crate::safe_area::platform::set_system_bars_contrast(
+                view.state.theme_mode != ThemeMode::Dark,
+            );
             if let Some(token) = restored_token {
                 view.verify_restored_session(token, cx);
             }
-            view.schedule_startup_splash(has_restored_token, cx);
+            view.apply_pending_notification_deep_link(cx);
         }
-
-        let _ = view.sync_system_appearance(window, cx);
         view.init_updater(window, cx);
         #[cfg(all(target_os = "android", feature = "native"))]
         {
@@ -553,11 +538,10 @@ impl RootView {
             return;
         }
 
-        let is_protected = !self.is_startup_loading
-            && !matches!(
-                self.state.current_screen,
-                Screen::Auth | Screen::Onboarding | Screen::Terms
-            );
+        let is_protected = !matches!(
+            self.state.current_screen,
+            Screen::Auth | Screen::Onboarding | Screen::Terms
+        );
         if is_protected && (mods.platform || mods.control) {
             if ev.keystroke.key.eq_ignore_ascii_case("k") {
                 let next = !self.state.show_command_palette;
@@ -766,27 +750,16 @@ impl Render for RootView {
         self.is_mobile_viewport = is_mobile;
 
         let theme = self.state.theme.clone();
-        let titlebar_theme = if self.is_startup_loading {
-            SemanticTheme::from_config_with_radius(
-                &self.state.theme_config,
-                ThemeMode::Dark,
-                self.state.radius_preset.base_px(),
-            )
-        } else {
-            theme.clone()
-        };
         let show_titlebar =
             components::titlebar::is_desktop_titlebar_enabled() && !window.is_fullscreen();
         let is_maximized = window.is_maximized();
 
-        let body_element = if self.is_startup_loading {
-            screens::SplashScreen::render("screen-splash", &self.state, window).into_any_element()
-        } else {
-            let screen_element = self.render_active_screen(window, cx);
-            let show_public_shell =
-                matches!(self.state.current_screen, Screen::Auth | Screen::Onboarding)
-                    || (self.state.current_screen == Screen::Terms
-                        && self.state.terms_return_screen == Some(Screen::Auth));
+        let screen_element = self.render_active_screen(window, cx);
+        let show_public_shell =
+            matches!(self.state.current_screen, Screen::Auth | Screen::Onboarding)
+                || (self.state.current_screen == Screen::Terms
+                    && self.state.terms_return_screen == Some(Screen::Auth));
+        let body_element =
             if show_public_shell {
                 div()
                     .id("public-app-shell")
@@ -908,8 +881,7 @@ impl Render for RootView {
                     }))
                     .children(self.render_toast(&theme, cx))
                     .into_any_element()
-            }
-        };
+            };
 
         div()
             .id("app-root-shell")
@@ -919,14 +891,14 @@ impl Render for RootView {
             .flex_col()
             .w_full()
             .h_full()
-            .bg(titlebar_theme.bg_canvas)
+            .bg(theme.bg_canvas)
             .font_family(theme.font_family)
             .rounded_none()
             .children(show_titlebar.then(|| {
                 components::TitleBar::render(
                     "app-desktop-titlebar",
                     &self.state,
-                    &titlebar_theme,
+                    &theme,
                     is_maximized,
                 )
             }))
@@ -938,19 +910,13 @@ impl Render for RootView {
                     .overflow_hidden()
                     .child(body_element),
             )
-            .children(
-                (!self.is_startup_loading)
-                    .then(|| {
-                        updater::ui::MandatoryUpdateDialog::render(
-                            "app-mandatory-update-dialog",
-                            &self.state.updater.status,
-                            self.state.locale,
-                            &theme,
-                            cx,
-                        )
-                    })
-                    .flatten(),
-            )
+            .children(updater::ui::MandatoryUpdateDialog::render(
+                "app-mandatory-update-dialog",
+                &self.state.updater.status,
+                self.state.locale,
+                &theme,
+                cx,
+            ))
     }
 }
 
