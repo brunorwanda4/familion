@@ -26,6 +26,10 @@ use self::metrics::ProjectsBoardSnapshot;
 pub struct ProjectsScreen;
 
 impl ProjectsScreen {
+    pub const fn show_page_header(mobile: bool) -> bool {
+        !mobile
+    }
+
     pub fn render(
         id: impl Into<ElementId>,
         state: &AppState,
@@ -55,9 +59,10 @@ impl ProjectsScreen {
             .mx_auto()
             .flex()
             .flex_col()
-            .gap(px(14.0))
-            // Header row: Page title + "+ New" action
-            .child(
+            .gap(px(14.0));
+
+        if Self::show_page_header(mobile) {
+            content = content.child(
                 div()
                     .w_full()
                     .flex()
@@ -79,17 +84,16 @@ impl ProjectsScreen {
                         Button::new("projects-add-btn")
                             .size(ButtonSize::Sm)
                             .icon_start(AppIcon::Add)
-                            .label(if mobile {
-                                t(locale, "projects.new_short_btn")
-                            } else {
-                                t(locale, "projects.new_project")
-                            })
+                            .label(t(locale, "projects.new_project"))
                             .theme(theme)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_modal(ActiveModal::AddProject, window, cx);
                             })),
                     ),
-            )
+            );
+        }
+
+        content = content
             // Top Projects & Savings Committed Hero Card
             .child(ProjectsHeroCard::render(&snap.hero, locale, mobile, theme))
             // 4-tab filter bar: All | Savings Projects | Events & Birthdays | To-Do List
@@ -178,5 +182,16 @@ impl ProjectsScreen {
             .bg(theme.bg_canvas)
             .font_family(theme.font_family)
             .child(content)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ProjectsScreen;
+
+    #[test]
+    fn projects_page_header_renders_only_on_non_mobile() {
+        assert!(ProjectsScreen::show_page_header(false));
+        assert!(!ProjectsScreen::show_page_header(true));
     }
 }
