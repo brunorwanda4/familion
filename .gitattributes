@@ -1,0 +1,3 @@
+# Ensure SQLx migration files always use LF line endings so Windows and Linux
+# compute identical SHA-384 migration checksums.
+migrations/*.sql text eol=lf

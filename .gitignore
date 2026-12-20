@@ -24,8 +24,6 @@ next-env.d.ts
 *.sqlite3
 
 # Environment & Local Secrets
-.env
-.env.*
 !.env.example
 
 # Android build outputs, keystores & Release artifacts
@@ -50,5 +48,3 @@ Thumbs.db
 config.bat
 node_modules
 .env.production.local
-.env
-.env.production
