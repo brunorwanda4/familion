@@ -19,6 +19,7 @@ use rust_decimal::Decimal;
 use crate::common::field::Field;
 use crate::common::input::{Input, InputState};
 use crate::common::label::Label;
+use crate::safe_area::SoftKeyboardType;
 use crate::theme::{SemanticTheme, ThemeMode};
 
 pub const DEFAULT_MONEY_CURRENCY: &str = "RWF";
@@ -314,6 +315,7 @@ impl RenderOnce for MoneyInput {
                 div().flex_1().min_w_0().px(px(12.0)).child(
                     Input::new(&self.state)
                         .borderless(true)
+                        .soft_keyboard_type(SoftKeyboardType::Decimal)
                         .disabled(self.disabled)
                         .invalid(self.invalid)
                         .theme(theme),

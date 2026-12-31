@@ -19,6 +19,11 @@ import android.widget.EditText;
 /** NativeActivity with a UI-thread InputConnection for multistage IMEs. */
 public class GpuiInputActivity extends NativeActivity {
     private InputProxy input;
+    private volatile int preferredKeyboardType = 0;
+
+    public void gpuiSetPreferredKeyboardType(int keyboardType) {
+        preferredKeyboardType = keyboardType;
+    }
 
     @Override protected void onCreate(Bundle state) {
         // NativeActivity's dlopen alone does not register JNI native methods.
@@ -41,8 +46,11 @@ public class GpuiInputActivity extends NativeActivity {
                 addContentView(input, new ViewGroup.LayoutParams(1, 1));
             }
             input.reset(session);
+            int effectiveType = (keyboardType == 0 && preferredKeyboardType != 0)
+                    ? preferredKeyboardType
+                    : keyboardType;
             int type = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
-            switch (keyboardType) {
+            switch (effectiveType) {
                 case 1: type = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS; break;
                 case 2: type = InputType.TYPE_CLASS_PHONE; break;
                 case 3: type = InputType.TYPE_CLASS_NUMBER; break;

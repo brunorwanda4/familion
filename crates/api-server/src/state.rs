@@ -21,6 +21,28 @@ pub struct GoogleOAuthConfig {
 }
 
 impl GoogleOAuthConfig {
+    pub fn resolve_redirect_uri(
+        explicit_redirect: Option<&str>,
+        public_base_url: Option<&str>,
+        render_external_url: Option<&str>,
+    ) -> String {
+        if let Some(uri) = explicit_redirect
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+        {
+            return uri.to_string();
+        }
+        if let Some(base) = public_base_url
+            .or(render_external_url)
+            .map(str::trim)
+            .map(|v| v.trim_end_matches('/'))
+            .filter(|v| !v.is_empty())
+        {
+            return format!("{base}/api/v1/auth/google/callback");
+        }
+        "http://localhost:4433/api/v1/auth/google/callback".to_string()
+    }
+
     pub fn from_env() -> Option<Self> {
         let client_id = std::env::var("GOOGLE_CLIENT_ID").ok()?.trim().to_string();
         let client_secret = std::env::var("GOOGLE_CLIENT_SECRET")
@@ -30,11 +52,14 @@ impl GoogleOAuthConfig {
         if client_id.is_empty() || client_secret.is_empty() {
             return None;
         }
-        let redirect_uri = std::env::var("GOOGLE_REDIRECT_URI")
-            .ok()
-            .map(|v| v.trim().to_string())
-            .filter(|v| !v.is_empty())
-            .unwrap_or_else(|| "http://localhost:4433/api/v1/auth/google/callback".to_string());
+        let explicit = std::env::var("GOOGLE_REDIRECT_URI").ok();
+        let public_base = std::env::var("PUBLIC_BASE_URL").ok();
+        let render_external = std::env::var("RENDER_EXTERNAL_URL").ok();
+        let redirect_uri = Self::resolve_redirect_uri(
+            explicit.as_deref(),
+            public_base.as_deref(),
+            render_external.as_deref(),
+        );
         Some(Self {
             client_id,
             client_secret,
@@ -152,5 +177,42 @@ impl AppState {
                     .map(|cfg| cfg.client_id.trim())
                     .filter(|s| !s.is_empty())
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GoogleOAuthConfig;
+
+    #[test]
+    fn resolves_google_redirect_uri_with_public_and_render_fallbacks() {
+        assert_eq!(
+            GoogleOAuthConfig::resolve_redirect_uri(
+                Some(" https://familion-khsh.onrender.com/api/v1/auth/google/callback "),
+                Some("https://other.example.com"),
+                Some("https://render.example.com"),
+            ),
+            "https://familion-khsh.onrender.com/api/v1/auth/google/callback"
+        );
+        assert_eq!(
+            GoogleOAuthConfig::resolve_redirect_uri(
+                Some("   "),
+                Some("https://familion-khsh.onrender.com/"),
+                Some("https://render.example.com"),
+            ),
+            "https://familion-khsh.onrender.com/api/v1/auth/google/callback"
+        );
+        assert_eq!(
+            GoogleOAuthConfig::resolve_redirect_uri(
+                None,
+                None,
+                Some("https://familion-khsh.onrender.com"),
+            ),
+            "https://familion-khsh.onrender.com/api/v1/auth/google/callback"
+        );
+        assert_eq!(
+            GoogleOAuthConfig::resolve_redirect_uri(None, None, None),
+            "http://localhost:4433/api/v1/auth/google/callback"
+        );
     }
 }

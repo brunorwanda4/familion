@@ -17,6 +17,7 @@ use crate::common::input::{Input, InputContentType, InputState};
 use crate::common::label::Label;
 use crate::common::utils::StyleComposeExt as _;
 use crate::components::icon::{AppIcon, IconSize, IconTone, app_icon, locale_flag};
+use crate::safe_area::SoftKeyboardType;
 use crate::theme::{SemanticTheme, ThemeMode, hex_to_hsla};
 
 pub const DEFAULT_PHONE_COUNTRY_CODE: &str = "+250";
@@ -235,6 +236,7 @@ impl RenderOnce for PhoneInput {
                     Input::new(&self.state)
                         .borderless(true)
                         .content_type(InputContentType::TelephoneNumber)
+                        .soft_keyboard_type(SoftKeyboardType::NumberPad)
                         .disabled(self.disabled)
                         .invalid(self.invalid)
                         .theme(theme),

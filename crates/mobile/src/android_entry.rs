@@ -20,7 +20,7 @@ use umuryango_app::notifications_native::{
     notify_android_permission_result, parse_notification_tap_json,
     register_android_notification_bridge,
 };
-use umuryango_app::safe_area::SafeAreaInsets;
+use umuryango_app::safe_area::{SafeAreaInsets, SoftKeyboardType};
 use umuryango_app::sms_capture::{
     AndroidSmsBridge, notify_android_sms_action, notify_android_sms_permission_result,
     register_android_sms_bridge,
@@ -69,6 +69,28 @@ impl AndroidPlatformBridge {
             Ok(())
         }) {
             warn!("Unable to update Android system bar contrast: {err}");
+        }
+    }
+
+    fn set_preferred_soft_keyboard_type(&self, kind: SoftKeyboardType) {
+        let code = match kind {
+            SoftKeyboardType::Default => 0,
+            SoftKeyboardType::EmailAddress => 1,
+            SoftKeyboardType::Phone => 2,
+            SoftKeyboardType::NumberPad => 3,
+            SoftKeyboardType::Url => 4,
+            SoftKeyboardType::Decimal => 5,
+        };
+        if let Err(err) = self.with_env(|env, activity| {
+            env.call_method(
+                activity,
+                "gpuiSetPreferredKeyboardType",
+                "(I)V",
+                &[JValue::Int(code)],
+            )?;
+            Ok(())
+        }) {
+            warn!("Unable to update Android preferred keyboard type: {err}");
         }
     }
 }
@@ -571,6 +593,23 @@ pub extern "C" fn android_main(app: android_activity::AndroidApp) {
     let contrast_bridge = Arc::clone(&bridge);
     umuryango_app::safe_area::platform::register_system_bars_contrast_handler(Arc::new(
         move |dark_icons| contrast_bridge.set_system_bars_contrast(dark_icons),
+    ));
+    let keyboard_pref_bridge = Arc::clone(&bridge);
+    umuryango_app::safe_area::platform::register_preferred_soft_keyboard_handler(Arc::new(
+        move |kind| keyboard_pref_bridge.set_preferred_soft_keyboard_type(kind),
+    ));
+    umuryango_app::safe_area::platform::register_show_soft_keyboard_handler(Arc::new(
+        move |kind| {
+            let mobile_kind = match kind {
+                SoftKeyboardType::Default => gpui_mobile::KeyboardType::Default,
+                SoftKeyboardType::EmailAddress => gpui_mobile::KeyboardType::EmailAddress,
+                SoftKeyboardType::Phone => gpui_mobile::KeyboardType::Phone,
+                SoftKeyboardType::NumberPad => gpui_mobile::KeyboardType::NumberPad,
+                SoftKeyboardType::Url => gpui_mobile::KeyboardType::URL,
+                SoftKeyboardType::Decimal => gpui_mobile::KeyboardType::Decimal,
+            };
+            gpui_mobile::show_keyboard_with_type(mobile_kind);
+        },
     ));
 
     let db = open_mobile_database(&app);

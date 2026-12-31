@@ -97,17 +97,39 @@ pub enum AndroidUiSignal {
     InsetsChanged,
 }
 
+/// Preferred mobile software keyboard layout for a focused text input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SoftKeyboardType {
+    /// Standard text keyboard.
+    #[default]
+    Default,
+    /// Keyboard optimized for email addresses.
+    EmailAddress,
+    /// Telephone dialpad.
+    Phone,
+    /// Digits-only numeric keypad (`0-9`).
+    NumberPad,
+    /// Keyboard optimized for URLs.
+    Url,
+    /// Numeric keypad with decimal separator.
+    Decimal,
+}
+
 /// Android-specific system window insets and back-button integration
 #[cfg(target_os = "android")]
 pub mod platform {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
-    use super::{AndroidUiSignal, SafeAreaInsets};
+    use super::{AndroidUiSignal, SafeAreaInsets, SoftKeyboardType};
     use tracing::info;
 
     static CURRENT_INSETS: OnceLock<RwLock<SafeAreaInsets>> = OnceLock::new();
     static CONTRAST_HANDLER: OnceLock<Arc<dyn Fn(bool) + Send + Sync>> = OnceLock::new();
+    static PREFERRED_KEYBOARD_HANDLER: OnceLock<Arc<dyn Fn(SoftKeyboardType) + Send + Sync>> =
+        OnceLock::new();
+    static SHOW_KEYBOARD_HANDLER: OnceLock<Arc<dyn Fn(SoftKeyboardType) + Send + Sync>> =
+        OnceLock::new();
     static BACK_AVAILABLE: AtomicBool = AtomicBool::new(false);
     #[cfg(feature = "native")]
     static UI_SIGNAL_TX: OnceLock<
@@ -175,6 +197,37 @@ pub mod platform {
         CONTRAST_HANDLER.set(handler).is_ok()
     }
 
+    /// Registers a platform callback that sets the preferred Android IME input type before
+    /// `GpuiInputActivity.gpuiShowKeyboard` runs.
+    pub fn register_preferred_soft_keyboard_handler(
+        handler: Arc<dyn Fn(SoftKeyboardType) + Send + Sync>,
+    ) -> bool {
+        PREFERRED_KEYBOARD_HANDLER.set(handler).is_ok()
+    }
+
+    /// Registers a platform callback that explicitly shows or switches the Android soft keyboard
+    /// to a specific [`SoftKeyboardType`].
+    pub fn register_show_soft_keyboard_handler(
+        handler: Arc<dyn Fn(SoftKeyboardType) + Send + Sync>,
+    ) -> bool {
+        SHOW_KEYBOARD_HANDLER.set(handler).is_ok()
+    }
+
+    /// Updates the preferred Android soft keyboard layout without forcing the keyboard open.
+    pub fn set_preferred_soft_keyboard_type(keyboard_type: SoftKeyboardType) {
+        if let Some(handler) = PREFERRED_KEYBOARD_HANDLER.get() {
+            handler(keyboard_type);
+        }
+    }
+
+    /// Switches/opens the Android soft keyboard using the requested [`SoftKeyboardType`].
+    pub fn show_soft_keyboard_type(keyboard_type: SoftKeyboardType) {
+        set_preferred_soft_keyboard_type(keyboard_type);
+        if let Some(handler) = SHOW_KEYBOARD_HANDLER.get() {
+            handler(keyboard_type);
+        }
+    }
+
     /// Queries the live Android WindowInsets reported by `GpuiActivity`.
     pub fn query_system_window_insets() -> SafeAreaInsets {
         insets_cell()
@@ -200,7 +253,7 @@ pub mod platform {
 /// Non-Android desktop/WASM fallback (Windows, Linux, macOS, Browser)
 #[cfg(not(target_os = "android"))]
 pub mod platform {
-    use super::SafeAreaInsets;
+    use super::{SafeAreaInsets, SoftKeyboardType};
 
     pub fn set_system_window_insets(_insets: SafeAreaInsets) {}
 
@@ -209,6 +262,10 @@ pub mod platform {
     }
 
     pub fn set_system_bars_contrast(_dark_icons: bool) {}
+
+    pub fn set_preferred_soft_keyboard_type(_keyboard_type: SoftKeyboardType) {}
+
+    pub fn show_soft_keyboard_type(_keyboard_type: SoftKeyboardType) {}
 
     pub fn set_android_back_available(_available: bool) {}
 

@@ -11,7 +11,9 @@ use gpui_kit::{
     RenderOnce, SharedString, StyleRefinement, Styled, Window, div, px,
 };
 
+use crate::common::input::sync_soft_keyboard_focus;
 use crate::common::utils::{PresetTokens, StyleComposeExt};
+use crate::safe_area::SoftKeyboardType;
 use crate::theme::{FONT_FAMILY, SemanticTheme};
 
 /// Multi-line underline text input matching `Textarea` in `web/src/components/ui/textarea.tsx`.
@@ -95,6 +97,12 @@ impl RenderOnce for Textarea {
         let tokens = PresetTokens::from_theme(theme);
 
         let is_focused = self.state.read(cx).focus_handle(cx).is_focused(window);
+        sync_soft_keyboard_focus(
+            self.state.entity_id().as_u64(),
+            is_focused,
+            SoftKeyboardType::Default,
+            window,
+        );
         let border_bottom = if self.invalid {
             tokens.destructive
         } else if is_focused {

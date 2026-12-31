@@ -5,6 +5,8 @@
 //! - Preserves `text_field` and `password_field` labeled compound helpers used across
 //!   auth, onboarding, quick-entry, and entity modal screens.
 
+use std::sync::{Mutex, OnceLock};
+
 use gpui_kit::component::StyledExt as _;
 pub use gpui_kit::component::input::{Input as KitInput, InputContentType, InputState};
 use gpui_kit::{
@@ -18,7 +20,78 @@ use crate::common::field::Field;
 use crate::common::label::Label;
 use crate::common::utils::{PresetSpacing, PresetTokens, StyleComposeExt};
 use crate::components::icon::AppIcon;
+use crate::safe_area::SoftKeyboardType;
 use crate::theme::{FONT_FAMILY, SemanticTheme};
+
+#[derive(Debug, Default)]
+struct SoftKeyboardFocusTracker {
+    focused_entity: Option<u64>,
+    active_type: SoftKeyboardType,
+}
+
+impl SoftKeyboardFocusTracker {
+    fn update(
+        &mut self,
+        entity_id: u64,
+        is_focused: bool,
+        desired_type: SoftKeyboardType,
+    ) -> Option<(SoftKeyboardType, bool)> {
+        if !is_focused {
+            if self.focused_entity == Some(entity_id) {
+                self.focused_entity = None;
+                if self.active_type != SoftKeyboardType::Default {
+                    return Some((SoftKeyboardType::Default, false));
+                }
+            }
+            return None;
+        }
+
+        if self.focused_entity == Some(entity_id) && self.active_type == desired_type {
+            return None;
+        }
+
+        self.focused_entity = Some(entity_id);
+        if desired_type != SoftKeyboardType::Default || self.active_type != SoftKeyboardType::Default
+        {
+            self.active_type = desired_type;
+            return Some((desired_type, true));
+        }
+        None
+    }
+}
+
+static SOFT_KEYBOARD_TRACKER: OnceLock<Mutex<SoftKeyboardFocusTracker>> = OnceLock::new();
+
+pub(crate) fn sync_soft_keyboard_focus(
+    entity_id: u64,
+    is_focused: bool,
+    desired_type: SoftKeyboardType,
+    window: &mut Window,
+) {
+    let tracker = SOFT_KEYBOARD_TRACKER.get_or_init(|| Mutex::new(SoftKeyboardFocusTracker::default()));
+    let transition = tracker
+        .lock()
+        .ok()
+        .and_then(|mut guard| guard.update(entity_id, is_focused, desired_type));
+
+    if let Some((keyboard_type, should_show)) = transition {
+        crate::safe_area::platform::set_preferred_soft_keyboard_type(keyboard_type);
+        if should_show {
+            window.on_next_frame(move |_, _| {
+                crate::safe_area::platform::show_soft_keyboard_type(keyboard_type);
+            });
+        }
+    }
+}
+
+fn default_soft_keyboard_for_content_type(
+    content_type: Option<InputContentType>,
+) -> SoftKeyboardType {
+    match content_type {
+        Some(InputContentType::TelephoneNumber) => SoftKeyboardType::NumberPad,
+        _ => SoftKeyboardType::Default,
+    }
+}
 
 /// Underline text input matching `Input` in `web/src/components/ui/input.tsx`.
 #[derive(IntoElement)]
@@ -26,6 +99,7 @@ pub struct Input {
     id: Option<ElementId>,
     state: Entity<InputState>,
     content_type: Option<InputContentType>,
+    soft_keyboard_type: Option<SoftKeyboardType>,
     disabled: bool,
     invalid: bool,
     borderless: bool,
@@ -41,6 +115,7 @@ impl Input {
             id: None,
             state: state.clone(),
             content_type: None,
+            soft_keyboard_type: None,
             disabled: false,
             invalid: false,
             borderless: false,
@@ -58,6 +133,11 @@ impl Input {
 
     pub fn content_type(mut self, content_type: InputContentType) -> Self {
         self.content_type = Some(content_type);
+        self
+    }
+
+    pub fn soft_keyboard_type(mut self, keyboard_type: SoftKeyboardType) -> Self {
+        self.soft_keyboard_type = Some(keyboard_type);
         self
     }
 
@@ -106,6 +186,15 @@ impl RenderOnce for Input {
         let tokens = PresetTokens::from_theme(theme);
 
         let is_focused = self.state.read(cx).focus_handle(cx).is_focused(window);
+        let desired_keyboard = self
+            .soft_keyboard_type
+            .unwrap_or_else(|| default_soft_keyboard_for_content_type(self.content_type));
+        sync_soft_keyboard_focus(
+            self.state.entity_id().as_u64(),
+            is_focused,
+            desired_keyboard,
+            window,
+        );
         let border_bottom = if self.invalid {
             tokens.destructive
         } else if is_focused {
@@ -259,4 +348,62 @@ fn labeled(
         .theme(theme)
         .child(Label::new(label).theme(theme))
         .child(input)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn phone_content_type_defaults_to_number_pad() {
+        assert_eq!(
+            default_soft_keyboard_for_content_type(Some(InputContentType::TelephoneNumber)),
+            SoftKeyboardType::NumberPad
+        );
+        assert_eq!(
+            default_soft_keyboard_for_content_type(None),
+            SoftKeyboardType::Default
+        );
+    }
+
+    #[test]
+    fn soft_keyboard_tracker_switches_between_numeric_and_text_inputs() {
+        let mut tracker = SoftKeyboardFocusTracker::default();
+
+        // Focusing phone input requests NumberPad once.
+        assert_eq!(
+            tracker.update(1, true, SoftKeyboardType::NumberPad),
+            Some((SoftKeyboardType::NumberPad, true))
+        );
+        // Subsequent frames while still focused do not re-trigger IME restart.
+        assert_eq!(tracker.update(1, true, SoftKeyboardType::NumberPad), None);
+
+        // Moving focus directly to a text input switches back to Default.
+        assert_eq!(
+            tracker.update(1, false, SoftKeyboardType::NumberPad),
+            Some((SoftKeyboardType::Default, false))
+        );
+        assert_eq!(
+            tracker.update(2, true, SoftKeyboardType::Default),
+            Some((SoftKeyboardType::Default, true))
+        );
+
+        // Moving between two standard text inputs is a no-op.
+        assert_eq!(tracker.update(2, false, SoftKeyboardType::Default), None);
+        assert_eq!(tracker.update(3, true, SoftKeyboardType::Default), None);
+
+        // Blurring phone input and refocusing it re-requests NumberPad.
+        assert_eq!(
+            tracker.update(1, true, SoftKeyboardType::NumberPad),
+            Some((SoftKeyboardType::NumberPad, true))
+        );
+        assert_eq!(
+            tracker.update(1, false, SoftKeyboardType::NumberPad),
+            Some((SoftKeyboardType::Default, false))
+        );
+        assert_eq!(
+            tracker.update(1, true, SoftKeyboardType::NumberPad),
+            Some((SoftKeyboardType::NumberPad, true))
+        );
+    }
 }
